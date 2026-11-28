@@ -6,6 +6,6 @@ Games post a score with a three letter tag and an optional link through one smal
 
 Live at 2026-10-30-orange-scores.vercel.app
 
-Latest change. 2026-11-19, v2026.11.19r. Raised the Raineurysm Puzzle score ceiling for its new levels.
+Latest change. 2026-11-27, v2026.11.27c. Registered Rogue Rail on the score hub.
 
 Full history is in CHANGELOG.md.

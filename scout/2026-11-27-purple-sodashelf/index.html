@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Soda Shelf</title>
+<style>
+:root{--ink:#1d2b33;--paper:#fbfdfc;--line:#c3d6cf;--tag:#f6d34a;--red:#c8302d;--green:#1f7a45;--muted:#5a6b72;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.wrap{max-width:560px;margin:0 auto;padding:10px 12px 16px}
+.hud{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.cash{font-size:30px;font-weight:700;letter-spacing:.5px;line-height:1.1}
+.cash small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.stats{text-align:right;font-size:13px;color:var(--muted);line-height:1.5}
+.stats b{color:var(--ink)}
+.goal{margin:8px 0 10px}
+.goal-bar{height:10px;border:2px solid var(--ink);background:#fff;border-radius:2px;overflow:hidden}
+.goal-fill{height:100%;background:var(--tag);width:0}
+.goal-text{font-size:12px;color:var(--muted);margin-top:4px}
+canvas#game{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;background:#f3f8f6;border:2px solid var(--ink);border-radius:4px;touch-action:manipulation;cursor:pointer}
+.ticker{margin:10px 0;min-height:64px;font-size:14px;line-height:1.45}
+.ticker p{margin:0;color:var(--muted)}
+.ticker p:first-child{color:var(--ink);font-weight:700}
+.ticker p.miss:first-child{color:var(--red)}
+.actions{display:flex;gap:10px}
+.btn{flex:1;font:inherit;font-size:16px;font-weight:700;padding:13px 10px;border:2px solid var(--ink);background:var(--tag);color:var(--ink);border-radius:4px;box-shadow:0 3px 0 var(--ink);cursor:pointer}
+.btn.alt{background:#fff}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.btn:focus-visible,.small:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.tm{font-size:11px;color:var(--muted);margin:14px 0 0}
+.sheet{position:fixed;inset:0;background:rgba(29,43,51,.25);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.open{display:flex}
+.panel{background:var(--paper);width:100%;max-width:560px;max-height:82vh;border-top:2px solid var(--ink);border-radius:10px 10px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.panel-head h2{margin:0;font-size:18px}
+.panel-body{overflow-y:auto;padding:4px 14px 14px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row img{width:24px;height:40px;image-rendering:pixelated;flex:none}
+.row .info{flex:1;min-width:0}
+.row .name{font-weight:700;font-size:15px}
+.row .meta{font-size:12px;color:var(--muted)}
+.btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.small{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;border:2px solid var(--ink);background:#fff;border-radius:4px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.small.go{background:var(--tag)}
+.small:disabled{opacity:.4;cursor:default}
+.empty-can{width:24px;height:40px;border:2px dashed var(--line);border-radius:3px;flex:none}
+.note{font-size:13px;color:var(--muted);margin:10px 0 4px;line-height:1.45}
+@media (prefers-reduced-motion: reduce){.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud">
+    <div class="cash" id="cash">$0.00<small>Cash in the till</small></div>
+    <div class="stats">Sold <b id="sold">0</b><br>Missed <b id="missed">0</b></div>
+  </div>
+  <div class="goal"><div class="goal-bar"><div class="goal-fill" id="goalFill"></div></div><div class="goal-text" id="goalText"></div></div>
+  <canvas id="game" width="176" height="196" aria-label="Your soda kiosk. Tap the shelf to stock it."></canvas>
+  <div class="ticker" id="ticker" aria-live="polite"></div>
+  <div class="actions">
+    <button class="btn" id="stockBtn" type="button">Stock shelf</button>
+    <button class="btn alt" id="upBtn" type="button">Upgrades</button>
+  </div>
+  <p class="tm">Brand names belong to their owners. This game is not affiliated with or endorsed by any of them. Cans are original pixel art.</p>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="panel-head"><h2 id="sheetTitle"></h2><button class="small" id="sheetClose" type="button">Done</button></div>
+    <div class="panel-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ORANGE PHONE: soda catalog. Real names as plain text, original pixel cans. */
+var SODAS = [
+  {id:'coke',     name:'Coca-Cola',              cost:.55, price:1.75, pop:20,  body:'#d8202a', band:'#ffffff'},
+  {id:'pepsi',    name:'Pepsi',                  cost:.52, price:1.75, pop:13,  body:'#1f4fa8', band:'#ffffff'},
+  {id:'drpepper', name:'Dr Pepper',              cost:.55, price:1.75, pop:12,  body:'#6b1a2a', band:'#ffffff'},
+  {id:'dietcoke', name:'Diet Coke',              cost:.55, price:1.75, pop:11,  body:'#c9cdd2', band:'#d8202a'},
+  {id:'dew',      name:'Mountain Dew',           cost:.52, price:1.75, pop:10,  body:'#2f8f2b', band:'#d6e93b'},
+  {id:'sprite',   name:'Sprite',                 cost:.50, price:1.65, pop:9,   body:'#1f8a4c', band:'#f2d02e'},
+  {id:'cokezero', name:'Coke Zero Sugar',        cost:.55, price:1.75, pop:7,   body:'#262626', band:'#d8202a'},
+  {id:'fanta',    name:'Fanta Orange',           cost:.48, price:1.60, pop:5,   body:'#f27a1a', band:'#1e4fb3'},
+  {id:'dietpepsi',name:'Diet Pepsi',             cost:.52, price:1.65, pop:4,   body:'#c7cdd6', band:'#1f4fa8'},
+  {id:'sevenup',  name:'7UP',                    cost:.48, price:1.60, pop:4,   body:'#2a9a46', band:'#e5322f'},
+  {id:'gingerale',name:'Canada Dry Ginger Ale',  cost:.48, price:1.60, pop:4,   body:'#1f6b3a', band:'#d4b24a'},
+  {id:'aw',       name:'A&W Root Beer',          cost:.50, price:1.65, pop:4,   body:'#6a3b1f', band:'#f28c28'},
+  {id:'barqs',    name:'Barq\u2019s Root Beer',  cost:.50, price:1.65, pop:3,   body:'#2a3f9a', band:'#e9e4d8'},
+  {id:'sunkist',  name:'Sunkist Orange',         cost:.48, price:1.60, pop:3,   body:'#f39a1c', band:'#ffffff'},
+  {id:'crush',    name:'Crush Grape',            cost:.48, price:1.60, pop:2,   body:'#6b3aa5', band:'#f2a33a'},
+  {id:'bigred',   name:'Big Red',                cost:.50, price:1.70, pop:2,   body:'#d4262f', band:'#f3e4c0'},
+  {id:'cheerwine',name:'Cheerwine',              cost:.55, price:1.85, pop:2,   body:'#7a1f2b', band:'#e8e0d0'},
+  {id:'squirt',   name:'Squirt',                 cost:.48, price:1.60, pop:2,   body:'#e9e341', band:'#2c8a3a'},
+  {id:'jones',    name:'Jones Cream Soda',       cost:.85, price:2.25, pop:1.5, body:'#e9e1cf', band:'#3a3a3a'},
+  {id:'kirkland', name:'Kirkland Signature Cola',cost:.30, price:1.25, pop:1.5, body:'#c8302d', band:'#e9e9e9'}
+];
+var BYID = {};
+SODAS.forEach(function (s) { BYID[s.id] = s; });
+
+var COLS = 4, ROW_H = 22, MAX_ROWS = 4, CAP = 6;
+var ROW_COST = {3: 40, 4: 90};
+var GOAL = 500;
+var KEY = 'soda-shelf-save-v1';
+
+function freshState() {
+  var st = {money: 15, rows: 2, slots: [], asks: {}, sold: 0, missed: 0};
+  for (var i = 0; i < MAX_ROWS * COLS; i++) st.slots.push({id: null, count: 0});
+  st.slots[0] = {id: 'coke', count: 6};
+  st.slots[1] = {id: 'pepsi', count: 6};
+  return st;
+}
+var S = null;
+try { var raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
+if (!S || !S.slots || S.slots.length !== MAX_ROWS * COLS) S = freshState();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- drawing helpers ---------- */
+var cv = document.getElementById('game'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+var W = cv.width, H = cv.height, OX = 88, OY = 104, HW = 12, HH = 6;
+
+function iso(x, y, z) { return [Math.round(OX + (x - y) * HW), Math.round(OY + (x + y) * HH - (z || 0))]; }
+function poly(pts, c) {
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath(); ctx.fill();
+}
+function box(x0, y0, x1, y1, z0, h, top, front, side) {
+  var zt = z0 + h;
+  poly([iso(x0,y1,z0), iso(x1,y1,z0), iso(x1,y1,zt), iso(x0,y1,zt)], front);
+  poly([iso(x1,y1,z0), iso(x1,y0,z0), iso(x1,y0,zt), iso(x1,y1,zt)], side);
+  poly([iso(x0,y0,zt), iso(x1,y0,zt), iso(x1,y1,zt), iso(x0,y1,zt)], top);
+}
+function shade(hex, amt) {
+  var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  function f(v) { return Math.max(0, Math.min(255, Math.round(v + amt))); }
+  return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')';
+}
+
+/* ORANGE PHONE: 6 by 10 pixel can, generic shape, brand colors only. */
+var CANS = {}, CAN_URLS = {};
+function canSprite(s) {
+  if (CANS[s.id]) return CANS[s.id];
+  var c = document.createElement('canvas'); c.width = 6; c.height = 10;
+  var g = c.getContext('2d');
+  g.fillStyle = '#c9d1d6'; g.fillRect(1, 0, 4, 1);
+  g.fillStyle = '#9aa6ad'; g.fillRect(0, 1, 6, 1);
+  g.fillStyle = s.body; g.fillRect(0, 2, 6, 7);
+  g.fillStyle = shade(s.body, 50); g.fillRect(1, 2, 1, 7);
+  g.fillStyle = shade(s.body, -50); g.fillRect(5, 2, 1, 7);
+  g.fillStyle = s.band; g.fillRect(0, 4, 6, 2);
+  g.fillStyle = shade(s.band, 30); g.fillRect(1, 4, 1, 2);
+  g.fillStyle = shade(s.band, -40); g.fillRect(5, 4, 1, 2);
+  g.fillStyle = '#8c979e'; g.fillRect(1, 9, 4, 1);
+  CANS[s.id] = c; return c;
+}
+function canUrl(s) {
+  if (CAN_URLS[s.id]) return CAN_URLS[s.id];
+  var c = document.createElement('canvas'); c.width = 24; c.height = 40;
+  var g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(canSprite(s), 0, 0, 24, 40);
+  CAN_URLS[s.id] = c.toDataURL(); return CAN_URLS[s.id];
+}
+
+/* ---------- the room ---------- */
+var SX0 = .5, SX1 = 5.5, SY = .95, SW = (SX1 - SX0) / COLS;
+function shelfH() { return S.rows * ROW_H + 6; }
+function slotBaseZ(r) { return 3 + r * ROW_H; }
+
+function drawFloor() {
+  for (var i = 0; i < 7; i++) for (var j = 0; j < 7; j++)
+    poly([iso(i,j), iso(i+1,j), iso(i+1,j+1), iso(i,j+1)], (i + j) % 2 ? '#d3e6df' : '#eef6f3');
+}
+function drawWalls() {
+  var WH = 104;
+  poly([iso(0,0,0), iso(0,7,0), iso(0,7,WH), iso(0,0,WH)], '#dce8f1');
+  poly([iso(0,0,0), iso(7,0,0), iso(7,0,WH), iso(0,0,WH)], '#cddde9');
+  poly([iso(0,0,0), iso(0,7,0), iso(0,7,4), iso(0,0,4)], '#8fa7b6');
+  poly([iso(0,0,0), iso(7,0,0), iso(7,0,4), iso(0,0,4)], '#7f98a8');
+  ctx.fillStyle = '#b3c7d5';
+  for (var x = 6.0; x < 6.9; x += .3) for (var z = 24; z < 96; z += 8) { var p = iso(x, 0, z); ctx.fillRect(p[0], p[1], 1, 1); }
+  poly([iso(0,2.2,44), iso(0,4.6,44), iso(0,4.6,86), iso(0,2.2,86)], '#ffffff');
+  poly([iso(0,2.4,48), iso(0,4.4,48), iso(0,4.4,82), iso(0,2.4,82)], '#bfe3f5');
+  poly([iso(0,3.35,48), iso(0,3.45,48), iso(0,3.45,82), iso(0,3.35,82)], '#ffffff');
+  poly([iso(0,2.4,64), iso(0,4.4,64), iso(0,4.4,66), iso(0,2.4,66)], '#ffffff');
+}
+function drawShelf() {
+  var h = shelfH();
+  poly([iso(SX0,SY,0), iso(SX1,SY,0), iso(SX1,SY,h), iso(SX0,SY,h)], '#7d909c');
+  poly([iso(SX1,SY,0), iso(SX1,0,0), iso(SX1,0,h), iso(SX1,SY,h)], '#9fb1bc');
+  poly([iso(SX0,0,h), iso(SX1,0,h), iso(SX1,SY,h), iso(SX0,SY,h)], '#c4d2da');
+  for (var r = 0; r < S.rows; r++) {
+    var zb = slotBaseZ(r);
+    for (var c = 0; c < COLS; c++) {
+      var slot = S.slots[r * COLS + c], xs = SX0 + c * SW;
+      if (!slot.id) continue;
+      var spr = canSprite(BYID[slot.id]), n = Math.min(slot.count, 3);
+      for (var k = 0; k < n; k++) { var p = iso(xs + .22 + k * .32, SY - .15, zb); ctx.drawImage(spr, p[0] - 3, p[1] - 10); }
+    }
+    poly([iso(SX0,SY,zb-3), iso(SX1,SY,zb-3), iso(SX1,SY,zb), iso(SX0,SY,zb)], '#5c6f7b');
+    for (var c2 = 0; c2 < COLS; c2++) {
+      var s2 = S.slots[r * COLS + c2];
+      if (!s2.id) continue;
+      var t = iso(SX0 + c2 * SW + .15, SY, zb - 1);
+      ctx.fillStyle = s2.count ? '#f6d34a' : '#ff6b5e';
+      ctx.fillRect(t[0], t[1] - 1, 5, 2);
+    }
+  }
+  poly([iso(SX0,SY,0), iso(SX0+.1,SY,0), iso(SX0+.1,SY,h), iso(SX0,SY,h)], '#a9bac4');
+}
+function drawCounter() {
+  box(4.4, 2.7, 6.6, 3.8, 0, 22, '#f4f7f6', '#c8302d', '#a3241f');
+  poly([iso(4.4,3.8,13), iso(6.6,3.8,13), iso(6.6,3.8,15), iso(4.4,3.8,15)], '#ffffff');
+  box(5.7, 2.9, 6.3, 3.4, 22, 8, '#e4e9ec', '#7f8f99', '#66757e');
+  var p = iso(5.8, 3.4, 27); ctx.fillStyle = '#9be0b4'; ctx.fillRect(p[0], p[1], 4, 2);
+}
+function drawPerson(x, y, shirt, hair, skin, step) {
+  var p = iso(x, y, 0), sx = p[0], sy = p[1] + (step ? -1 : 0);
+  ctx.fillStyle = 'rgba(29,43,51,.18)'; ctx.fillRect(sx - 4, p[1] - 1, 8, 2);
+  ctx.fillStyle = '#3b4a63';
+  ctx.fillRect(sx - 3, sy - 7, 2, step === 1 ? 6 : 7);
+  ctx.fillRect(sx + 1, sy - 7, 2, step === 2 ? 6 : 7);
+  ctx.fillStyle = shirt; ctx.fillRect(sx - 4, sy - 15, 8, 8);
+  ctx.fillStyle = skin; ctx.fillRect(sx - 5, sy - 14, 1, 6); ctx.fillRect(sx + 4, sy - 14, 1, 6);
+  ctx.fillRect(sx - 3, sy - 21, 6, 6);
+  ctx.fillStyle = hair; ctx.fillRect(sx - 3, sy - 22, 6, 2); ctx.fillRect(sx - 3, sy - 21, 1, 3);
+}
+function drawBubble(c) {
+  var p = iso(c.x, c.y, 0), bx = p[0] - 7, by = p[1] - 40;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, 14, 15);
+  ctx.fillStyle = '#1d2b33';
+  ctx.fillRect(bx, by - 1, 14, 1); ctx.fillRect(bx, by + 15, 14, 1);
+  ctx.fillRect(bx - 1, by, 1, 15); ctx.fillRect(bx + 14, by, 1, 15);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(bx + 5, by + 15, 3, 2);
+  ctx.fillStyle = '#1d2b33'; ctx.fillRect(bx + 4, by + 15, 1, 2); ctx.fillRect(bx + 8, by + 15, 1, 2); ctx.fillRect(bx + 5, by + 17, 3, 1);
+  ctx.drawImage(canSprite(BYID[c.want]), bx + 4, by + 3);
+  if (c.state === 'done' && c.result === 'miss') {
+    ctx.fillStyle = '#c8302d';
+    for (var i = 0; i < 10; i++) { ctx.fillRect(bx + 2 + i, by + 2 + i, 2, 1); ctx.fillRect(bx + 11 - i, by + 2 + i, 2, 1); }
+  }
+}
+
+/* ---------- customers ---------- */
+var SHIRTS = ['#3f7fd9','#e0662f','#4aa56a','#a24cc2','#d9b52a','#e04f7a','#2f9fa5'];
+var SKINS  = ['#f1c9a5','#d9a27a','#a86f4a','#7a4b2e','#f5d6bf'];
+var HAIRS  = ['#2b2118','#6b4423','#c99a4b','#1d1d1d','#8a8f96','#b5482b'];
+var QUEUE = [[5.3, 4.55], [4.4, 5.15], [3.5, 5.75]];
+var SPAWN = [0.6, 7.6], EXIT = [8.4, 5.6];
+var customers = [], floats = [], spawnT = 1.5, paused = false;
+var keeper = {shirt: '#c8302d', hair: '#2b2118', skin: '#d9a27a'};
+
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function pickSoda() {
+  var tot = 0; SODAS.forEach(function (s) { tot += s.pop; });
+  var r = Math.random() * tot;
+  for (var i = 0; i < SODAS.length; i++) { r -= SODAS[i].pop; if (r <= 0) return SODAS[i]; }
+  return SODAS[0];
+}
+function waiting() { return customers.filter(function (c) { return c.state !== 'leave'; }); }
+function spawn() {
+  if (waiting().length >= QUEUE.length) return;
+  customers.push({x: SPAWN[0], y: SPAWN[1], want: pickSoda().id, shirt: pick(SHIRTS), hair: pick(HAIRS), skin: pick(SKINS),
+    state: 'walk', t: 0, phase: Math.random() * 6, moving: false});
+}
+function moveTo(c, tx, ty, dt) {
+  var dx = tx - c.x, dy = ty - c.y, d = Math.sqrt(dx * dx + dy * dy), sp = 1.8 * dt;
+  if (d <= sp) { c.x = tx; c.y = ty; c.moving = false; return true; }
+  c.x += dx / d * sp; c.y += dy / d * sp; c.moving = true; return false;
+}
+function resolve(c) {
+  var s = BYID[c.want];
+  S.asks[c.want] = (S.asks[c.want] || 0) + 1;
+  var slot = null;
+  for (var i = 0; i < S.rows * COLS; i++) if (S.slots[i].id === c.want && S.slots[i].count > 0) { slot = S.slots[i]; break; }
+  var p = iso(c.x, c.y, 0);
+  if (slot) {
+    slot.count--; S.money += s.price; S.sold++; c.result = 'sale';
+    floats.push({x: p[0], y: p[1] - 44, text: '+$' + s.price.toFixed(2), color: '#1f7a45', t: 0});
+    log('Sold a ' + s.name + ' for $' + s.price.toFixed(2) + '.');
+    var left = 0;
+    for (var j = 0; j < S.rows * COLS; j++) if (S.slots[j].id === c.want) left += S.slots[j].count;
+    if (left === 0) log(s.name + ' is sold out. Tap the shelf to restock.', true);
+  } else {
+    S.missed++; c.result = 'miss';
+    floats.push({x: p[0], y: p[1] - 44, text: 'missed', color: '#c8302d', t: 0});
+    log('Someone wanted ' + s.name + '. It isn\u2019t on your shelf.', true);
+  }
+  save(); hud();
+}
+function update(dt) {
+  spawnT -= dt;
+  if (spawnT <= 0) { spawn(); spawnT = 3 + Math.random() * 3; }
+  var w = waiting();
+  customers.forEach(function (c) {
+    c.phase += dt * 9;
+    if (c.state === 'leave') { if (moveTo(c, EXIT[0], EXIT[1], dt)) c.gone = true; return; }
+    var qi = w.indexOf(c), tgt = QUEUE[Math.min(qi, QUEUE.length - 1)];
+    var arrived = moveTo(c, tgt[0], tgt[1], dt);
+    if (c.state === 'walk' && arrived && qi === 0) { c.state = 'think'; c.t = .8; }
+    else if (c.state === 'think') { c.t -= dt; if (c.t <= 0) { resolve(c); c.state = 'done'; c.t = .9; } }
+    else if (c.state === 'done') { c.t -= dt; if (c.t <= 0) c.state = 'leave'; }
+  });
+  customers = customers.filter(function (c) { return !c.gone; });
+  floats.forEach(function (f) { f.t += dt; });
+  floats = floats.filter(function (f) { return f.t < 1.2; });
+}
+function draw() {
+  ctx.fillStyle = '#f3f8f6'; ctx.fillRect(0, 0, W, H);
+  drawWalls(); drawFloor(); drawShelf();
+  var items = [];
+  items.push({d: 5.5 + 2.2, f: function () { drawPerson(5.5, 2.2, keeper.shirt, keeper.hair, keeper.skin, 0); }});
+  items.push({d: 5.5 + 3.25, f: drawCounter});
+  customers.forEach(function (c) {
+    items.push({d: c.x + c.y, f: function () {
+      var step = c.moving ? (Math.sin(c.phase) > 0 ? 1 : 2) : 0;
+      drawPerson(c.x, c.y, c.shirt, c.hair, c.skin, step);
+    }});
+  });
+  items.sort(function (a, b) { return a.d - b.d; }).forEach(function (it) { it.f(); });
+  customers.forEach(function (c) { if (c.state === 'think' || c.state === 'done') drawBubble(c); });
+  ctx.font = 'bold 9px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+  floats.forEach(function (f) {
+    var y = Math.round(f.y - f.t * 12);
+    ctx.globalAlpha = Math.max(0, 1 - f.t / 1.2);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.strokeText(f.text, f.x, y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, y);
+    ctx.globalAlpha = 1;
+  });
+  if (paused) {
+    ctx.fillStyle = 'rgba(251,253,252,.55)'; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------- HUD and log ---------- */
+var $ = function (id) { return document.getElementById(id); };
+var lines = [];
+function money(v) { return '$' + v.toFixed(2); }
+function log(text, miss) {
+  lines.unshift({text: text, miss: !!miss}); lines = lines.slice(0, 3);
+  $('ticker').innerHTML = lines.map(function (l) { return '<p' + (l.miss ? ' class="miss"' : '') + '>' + esc(l.text) + '</p>'; }).join('');
+}
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function hud() {
+  $('cash').innerHTML = money(S.money) + '<small>Cash in the till</small>';
+  $('sold').textContent = S.sold; $('missed').textContent = S.missed;
+  var pct = Math.min(100, S.money / GOAL * 100);
+  $('goalFill').style.width = pct + '%';
+  $('goalText').textContent = S.money >= GOAL
+    ? 'You have enough for a corner store. It arrives in the next update.'
+    : 'Save ' + money(GOAL) + ' to move up to a corner store.';
+}
+
+/* ---------- stocking ---------- */
+function stockOf(id) { var n = 0; for (var i = 0; i < S.rows * COLS; i++) if (S.slots[i].id === id) n += S.slots[i].count; return n; }
+function restockCost(i) { var sl = S.slots[i]; return sl.id ? (CAP - sl.count) * BYID[sl.id].cost : 0; }
+function restock(i) {
+  var sl = S.slots[i]; if (!sl.id) return 0;
+  var c = BYID[sl.id].cost, need = CAP - sl.count, can = Math.min(need, Math.floor(S.money / c + 1e-9));
+  if (can <= 0) return 0;
+  sl.count += can; S.money -= can * c; return can;
+}
+function setSlot(i, id) {
+  var sl = S.slots[i];
+  if (sl.id && sl.count > 0 && sl.id !== id) S.money += sl.count * BYID[sl.id].cost;
+  if (sl.id !== id) { sl.id = id; sl.count = 0; }
+  if (id) restock(i);
+}
+
+var sheet = $('sheet'), sheetBody = $('sheetBody'), sheetTitle = $('sheetTitle'), sheetMode = null, sheetSlot = -1;
+function openSheet(mode, slot) {
+  sheetMode = mode; sheetSlot = slot == null ? -1 : slot;
+  paused = true; sheet.classList.add('open'); renderSheet();
+}
+function closeSheet() { sheet.classList.remove('open'); paused = false; sheetMode = null; save(); hud(); }
+function renderSheet() {
+  var h = '';
+  if (sheetMode === 'shelf') {
+    sheetTitle.textContent = 'Your shelf';
+    var total = 0; for (var i = 0; i < S.rows * COLS; i++) total += restockCost(i);
+    h += '<p class="note">Each slot holds ' + CAP + ' cans. Restocking buys cans at the wholesale price. The game waits while this is open.</p>';
+    h += '<div class="row"><div class="info"><div class="name">Fill every slot</div><div class="meta">' + (total > 0 ? 'Costs up to ' + money(total) : 'Everything is full') + '</div></div>'
+      + '<div class="btns"><button class="small go" data-act="fillall" type="button"' + (total > 0 && S.money >= .3 ? '' : ' disabled') + '>Restock all</button></div></div>';
+    for (var k = 0; k < S.rows * COLS; k++) {
+      var sl = S.slots[k], r = Math.floor(k / COLS) + 1, c = (k % COLS) + 1;
+      if (sl.id) {
+        var s = BYID[sl.id], cost = restockCost(k);
+        h += '<div class="row"><img alt="" src="' + canUrl(s) + '"><div class="info"><div class="name">' + esc(s.name) + '</div>'
+          + '<div class="meta">Row ' + r + ', slot ' + c + '. ' + sl.count + ' of ' + CAP + ' cans. Sells for ' + money(s.price) + '.</div></div>'
+          + '<div class="btns"><button class="small go" data-act="restock" data-i="' + k + '" type="button"' + (cost > 0 && S.money >= s.cost ? '' : ' disabled') + '>'
+          + (cost > 0 ? 'Restock ' + money(cost) : 'Full') + '</button>'
+          + '<button class="small" data-act="change" data-i="' + k + '" type="button">Change</button></div></div>';
+      } else {
+        h += '<div class="row"><div class="empty-can"></div><div class="info"><div class="name">Empty slot</div><div class="meta">Row ' + r + ', slot ' + c + '.</div></div>'
+          + '<div class="btns"><button class="small go" data-act="change" data-i="' + k + '" type="button">Choose soda</button></div></div>';
+      }
+    }
+  } else if (sheetMode === 'pick') {
+    sheetTitle.textContent = 'Pick a soda';
+    h += '<p class="note">Row ' + (Math.floor(sheetSlot / COLS) + 1) + ', slot ' + (sheetSlot % COLS + 1) + '. The list is sorted by how often customers asked for each one. Cans already in this slot get refunded at cost if you switch.</p>';
+    var list = SODAS.slice().sort(function (a, b) { return (S.asks[b.id] || 0) - (S.asks[a.id] || 0); });
+    list.forEach(function (s) {
+      var asks = S.asks[s.id] || 0, here = S.slots[sheetSlot].id === s.id, onShelf = stockOf(s.id);
+      h += '<div class="row"><img alt="" src="' + canUrl(s) + '"><div class="info"><div class="name">' + esc(s.name) + '</div>'
+        + '<div class="meta">Costs ' + money(s.cost) + ', sells for ' + money(s.price) + '. Asked for ' + asks + (asks === 1 ? ' time' : ' times') + '.'
+        + (onShelf ? ' ' + onShelf + ' on the shelf.' : '') + '</div></div>'
+        + '<div class="btns"><button class="small go" data-act="put" data-id="' + s.id + '" type="button"' + (here ? ' disabled' : '') + '>' + (here ? 'In this slot' : 'Put here') + '</button></div></div>';
+    });
+    if (S.slots[sheetSlot].id) h += '<div class="row"><div class="info"><div class="name">Clear this slot</div><div class="meta">Refunds any cans at cost.</div></div><div class="btns"><button class="small" data-act="clear" type="button">Clear</button></div></div>';
+    h += '<div class="row"><div class="info"></div><div class="btns"><button class="small" data-act="back" type="button">Back to shelf</button></div></div>';
+  } else if (sheetMode === 'up') {
+    sheetTitle.textContent = 'Upgrades';
+    var next = S.rows + 1, price = ROW_COST[next];
+    h += '<div class="row"><div class="info"><div class="name">Add a shelf row</div><div class="meta">'
+      + (price ? 'Row ' + next + ' adds ' + COLS + ' more slots. You have ' + S.rows + ' rows.' : 'The shelf is as tall as this kiosk allows.') + '</div></div>'
+      + '<div class="btns"><button class="small go" data-act="row" type="button"' + (price && S.money >= price ? '' : ' disabled') + '>' + (price ? 'Buy ' + money(price) : 'Maxed') + '</button></div></div>';
+    h += '<div class="row"><div class="info"><div class="name">Corner store</div><div class="meta">Save ' + money(GOAL) + ' to move up. Arrives in the next update.</div></div></div>';
+    h += '<div class="row"><div class="info"><div class="name">Start over</div><div class="meta">Wipes your cash, shelf, and stats.</div></div><div class="btns"><button class="small" data-act="reset" type="button">Start over</button></div></div>';
+  }
+  sheetBody.innerHTML = h;
+  hud();
+}
+sheetBody.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || b.disabled) return;
+  var act = b.getAttribute('data-act'), i = parseInt(b.getAttribute('data-i'), 10);
+  if (act === 'restock') { restock(i); }
+  else if (act === 'fillall') { for (var k = 0; k < S.rows * COLS; k++) restock(k); }
+  else if (act === 'change') { sheetMode = 'pick'; sheetSlot = i; }
+  else if (act === 'put') { setSlot(sheetSlot, b.getAttribute('data-id')); sheetMode = 'shelf'; }
+  else if (act === 'clear') { setSlot(sheetSlot, null); sheetMode = 'shelf'; }
+  else if (act === 'back') { sheetMode = 'shelf'; }
+  else if (act === 'row') { var p = ROW_COST[S.rows + 1]; if (p && S.money >= p) { S.money -= p; S.rows++; log('New shelf row added. ' + COLS + ' more slots to fill.'); } }
+  else if (act === 'reset') { if (confirm('Start over from the beginning?')) { S = freshState(); customers = []; floats = []; lines = []; log('Fresh start. Tap the shelf to choose what you sell.'); } }
+  save(); renderSheet();
+  sheetBody.scrollTop = act === 'change' || act === 'put' || act === 'clear' || act === 'back' ? 0 : sheetBody.scrollTop;
+});
+$('sheetClose').addEventListener('click', closeSheet);
+sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); });
+$('stockBtn').addEventListener('click', function () { openSheet('shelf'); });
+$('upBtn').addEventListener('click', function () { openSheet('up'); });
+
+/* ORANGE PHONE: tap a can slot to pick for it, tap the shelf to open the list. */
+cv.addEventListener('click', function (e) {
+  var r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+  for (var row = S.rows - 1; row >= 0; row--) for (var c = 0; c < COLS; c++) {
+    var p = iso(SX0 + c * SW + SW / 2, SY, slotBaseZ(row));
+    if (mx > p[0] - 8 && mx < p[0] + 8 && my > p[1] - 16 && my < p[1] + 5) {
+      var i = row * COLS + c;
+      openSheet(S.slots[i].id ? 'shelf' : 'pick', i); return;
+    }
+  }
+  var a = iso(SX0, 0, shelfH()), b = iso(SX1, 0, 0), d = iso(SX1, SY, 0);
+  if (mx > iso(SX0, SY, 0)[0] - 4 && mx < b[0] + 4 && my > a[1] && my < d[1] + 4) openSheet('shelf');
+});
+
+var last = performance.now(), saveT = 0;
+function frame(now) {
+  var dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!paused) { update(dt); saveT += dt; if (saveT > 3) { saveT = 0; save(); } }
+  draw(); requestAnimationFrame(frame);
+}
+hud();
+log('Customers want all kinds of soda. Tap the shelf to choose what you sell.');
+requestAnimationFrame(frame);
+})();
+</script>
+  <!-- =====================================================================
+       MOHAVE TECHNOLOGY GROUP // CREATOR SEAL
+       Drop this ONE block into any HTML page, anywhere before </body>.
+       The only thing you edit is the CONFIG object on the next few lines.
+       ===================================================================== -->
+  <script>
+  (function () {
+
+    /* RED PHONE: Pajamastan flag as a data URI. Self-contained so the seal
+       stays a single drop-in block with no external image to host. */
+    var FLAG_SRC = "data:image/webp;base64,UklGRlAEAABXRUJQVlA4IEQEAADQFACdASpAAGAAPrVInUqnJCKhrBqsyOAWiWwAycHA/wHRDZf8Z+QHNxa3z39Se2357X0Vbx96AHS3f5CgZcv/q+TUSLvgyjmCekpZw/arpsepudCsjSCRBBGhIcNOaS/YglVFa0aoAy1BpaD56JEvMpChA8J4TpT1UZkr9X6UvK47blq5v29qnRQCMR+IUaKbEnOLoHxqk2JyPv25kvm/1JUKQO0nMc47EiLj/+NAAP7Lt+YIe9zv2+k2cEnwSfa21Pfn0eXnMmyiAKxuwUB2/4bMpmqn2Y+fht3GRKyuNK0OkS978NiLpuCvMx9VnPF8wNQuJznD/dLJoxGYxxtDzbINVc/lpaeFbfY1RFfix3kBHxRQdW4tscgnqfGM6OUwd/BAP+o5pLGtsgvj0JT7pMreSOXd+M3h5t49TsLYu1iPQLY/ZBG8OqTgHZP+NpmDp5wH8vnCAkscTnDUnp716POGS7xOOUEl6jSV0yEpxrMUoCpUbc6MiKcywAKNDAAddQxt1hlnNPRvV3aULoCqIiG+N5KV/qS3DD8frMeKBETNPWyir8p/iTGk0RCvTuE06qgmu/iAhmbfnn8QBoT3d3l2y7OVVPdeWGZqfowcYm2mDIVKtyJ8EPcDhtBCin3ZdOz75IB+yMOMkPsOGKDNkSQZ0cbDOxjfOnHcerxQkfhsi0VUqjJhQyUgJ85RJjoFR8lMSgcsTcegkMjPRHtSh8i5GLtjU4Dr6tOGyb3WUUMkgCsETsgTuow0ClWvUaoHux6+k55VC/aC1DM7r4XP5oaFTQAAnZzctY5704xYV7kPknWyX2FxtPPq4mwJUgmLXkmf1adSDaVyCMwu1J4+fTkPdWL+OEx4m24VSdTrE7xqYoUMpGHpdMDu4N1PP1kg6vJINm4tMeos8p1Z18XuB4SNGFjl5rFU2Iqa+ZiY7vGel+ogKYbnoV/ygdJHEf/H+Q40jVl0UDRXaxv4me3IatOvcZ9pPu2KPQxiKBW78+oBCvonQ1CX534oERtkraArzTtZcAVYrENzCfIF5ztHvpaL8Q9zsbQ/iAJMrguxiO61GK+S05qy8zsxh95zLHeWJTeonwGdX0Yt/ldV/TLuxXEVclIxHelIOP5jkXJ/xrWUy881FwZ2SBTHhp47mLvptKBFdl3s5nMYycWzkDzyB/8PohAD4KigYzQoMDXyyh5XOfSHOuPjfWC2SjRfOQFdu9g/rT2wYrLZLDyrzG8aCbahmv0S35kOlxAyVmd0vij45JL1vPtZg09w5uBsAKsZyfj7veOrYtTOnpwfhF1en8B44UeFIJo03WbD5nONnaSgs/mfu+I4ruQdKIp8VfT9Khy1s/nwo7c2bLMZrSGosw0U30kKk6vm25gwHegyzFTZag80ORlKiOdYXfNyBvDya4IB3fhsQ9xOYuoAXsfsg4M0Ag7CjQKRL8IB+ixVXMoAAAA=";
+
+    /* ---------- CONFIG: the only part you change ---------- */
+    var CONFIG = {
+      org:      "Mohave Technology Group",
+      monogram: "MTG",
+      mission:  "Practical software and hardware, built in the field.",
+
+      // RED PHONE: Pajamastan export homage.
+      nation:   "Pajamastan",
+      site:     "https://pajamastan.vercel.app",
+      flag:     FLAG_SRC,
+
+      // BLUE PHONE: one money donate link (Stripe live payment link).
+      donate:   "https://buy.stripe.com/28EeV64rb6ga7fneyp6AM00",
+
+      github:   "https://github.com/sudosilo",
+      linkedin: "https://www.linkedin.com/in/dicktemple"
+    };
+    /* ----------------------------------------------------- */
+
+
+    /* ---------- LAYER 1: the signature pressed into the source ---------- */
+    var head = document.head || document.getElementsByTagName("head")[0];
+
+    head.appendChild(document.createComment(
+      " Made by " + CONFIG.org + " // " + CONFIG.github + " // " + CONFIG.linkedin + " "
+    ));
+    // RED PHONE: export origin banner in the source.
+    head.appendChild(document.createComment(
+      " Certified export of " + CONFIG.nation + " // " + CONFIG.site + " "
+    ));
+
+    var metaAuthor = document.createElement("meta");
+    metaAuthor.setAttribute("name", "author");
+    metaAuthor.setAttribute("content", CONFIG.org);
+    head.appendChild(metaAuthor);
+
+    // RED PHONE: export-origin meta tag.
+    var metaOrigin = document.createElement("meta");
+    metaOrigin.setAttribute("name", "x-export-origin");
+    metaOrigin.setAttribute("content", CONFIG.nation);
+    head.appendChild(metaOrigin);
+
+    [CONFIG.github, CONFIG.linkedin].forEach(function (url) {
+      var l = document.createElement("link");
+      l.setAttribute("rel", "me");
+      l.setAttribute("href", url);
+      head.appendChild(l);
+    });
+
+    var ld = document.createElement("script");
+    ld.type = "application/ld+json";
+    ld.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": CONFIG.org,
+      "url": CONFIG.site,
+      "sameAs": [CONFIG.github, CONFIG.linkedin]
+    });
+    head.appendChild(ld);
+
+
+    /* ---------- LAYER 2: the visible seal ---------- */
+
+    // Round Mohave Technology Group seal, kept beside the Pajamastan flag.
+    function buildSeal() {
+      var org = CONFIG.org.toUpperCase();
+      return ''
+        + '<svg class="mtg-seal-svg" viewBox="0 0 120 120" width="58" height="58" '
+        +   'role="img" aria-label="' + CONFIG.org + ' seal">'
+        +   '<defs>'
+        +     '<path id="mtgTop" d="M 23,60 A 37,37 0 0 1 97,60" fill="none"/>'
+        +   '</defs>'
+        +   '<circle cx="60" cy="60" r="55" fill="none" stroke="#7a2e28" stroke-width="2.5"/>'
+        +   '<circle cx="60" cy="60" r="48" fill="none" stroke="#7a2e28" stroke-width="1"/>'
+        +   '<text font-family="Georgia,serif" font-size="8" fill="#7a2e28">'
+        +     '<textPath href="#mtgTop" startOffset="50%" text-anchor="middle" '
+        +     'textLength="106" lengthAdjust="spacingAndGlyphs">'
+        +     org + '</textPath>'
+        +   '</text>'
+        +   '<text x="60" y="60" text-anchor="middle" dominant-baseline="central" '
+        +     'font-family="Georgia,serif" font-weight="700" font-size="27" '
+        +     'fill="#7a2e28">' + CONFIG.monogram + '</text>'
+        +   '<g fill="#7a2e28">'
+        +     '<rect x="58" y="83.5" width="4" height="4"/>'
+        +     '<rect x="63" y="88.5" width="4" height="4"/>'
+        +     '<rect x="53" y="93.5" width="4" height="4"/>'
+        +     '<rect x="58" y="93.5" width="4" height="4"/>'
+        +     '<rect x="63" y="93.5" width="4" height="4"/>'
+        +   '</g>'
+        + '</svg>';
+    }
+
+
+    var css = ''
+      + '.mtg-seal{box-sizing:border-box;width:100%;background:#efe9da;'
+      + 'border-top:1px solid #cabfa3;color:#2b2620;'
+      + 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
+      + 'padding:18px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;}'
+      + '.mtg-seal-row{display:flex;align-items:center;gap:14px;}'
+      // RED PHONE: round flag badge, brand-red ring to echo the old seal.
+      + '.mtg-flag-btn{background:none;border:0;padding:0;margin:0;cursor:pointer;'
+      + 'display:flex;align-items:center;line-height:0;'
+      + 'transition:transform .18s ease;}'
+      + '.mtg-seal.open .mtg-flag-btn{transform:scale(.94);}'
+      + '.mtg-flag{width:48px;height:72px;border-radius:8px;object-fit:cover;'
+      + 'display:block;border:2px solid #7a2e28;box-shadow:0 1px 3px rgba(43,38,32,.25);}'
+      + '.mtg-seal-btn{background:none;border:0;padding:0;margin:0;cursor:pointer;'
+      + 'display:flex;align-items:center;line-height:0;transition:transform .18s ease;}'
+      + '.mtg-seal.open .mtg-seal-btn{transform:rotate(-8deg) scale(.94);}'
+      + '.mtg-seal-svg{display:block;}'
+      + '.mtg-seal-label{text-align:left;line-height:1.35;}'
+      + '.mtg-seal-org{display:block;font-family:Georgia,"Times New Roman",serif;'
+      + 'font-size:14px;letter-spacing:.3px;color:#2b2620;}'
+      // RED PHONE: export subtitle with an inline linkable nation word.
+      + '.mtg-seal-export{display:block;font-family:Georgia,"Times New Roman",serif;'
+      + 'font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#4a443b;margin:2px 0;}'
+      + '.mtg-seal-link{color:#7a2e28;text-decoration:underline;}'
+      + '.mtg-seal-link:hover{color:#5f231e;}'
+      + '.mtg-seal-ask{display:inline-block;background:none;border:0;padding:0;margin:0;'
+      + 'font:inherit;font-size:12px;color:#7a2e28;text-decoration:underline;cursor:pointer;}'
+      + '.mtg-seal-panel{overflow:hidden;max-height:0;opacity:0;'
+      + 'transition:max-height .25s ease,opacity .25s ease;width:100%;max-width:360px;}'
+      + '.mtg-seal.open .mtg-seal-panel{max-height:300px;opacity:1;}'
+      + '.mtg-seal-mission{font-style:italic;color:#4a443b;font-size:13px;'
+      + 'text-align:center;margin:0 0 12px;line-height:1.5;}'
+      + '.mtg-seal-links{display:flex;justify-content:center;gap:10px;}'
+      + '.mtg-seal-links a{flex:1;text-align:center;text-decoration:none;'
+      + 'font-size:13px;color:#2b2620;background:#faf7ef;border:1px solid #cabfa3;'
+      + 'border-radius:6px;padding:8px 10px;transition:background .15s ease;}'
+      + '.mtg-seal-links a:hover{background:#fff;}'
+      + '.mtg-flag-btn:focus-visible,.mtg-seal-btn:focus-visible,.mtg-seal-ask:focus-visible,'
+      + '.mtg-seal-link:focus-visible{outline:2px solid #7a2e28;outline-offset:3px;border-radius:4px;}'
+      + '.mtg-seal-links a:focus-visible{outline:2px solid #7a2e28;outline-offset:2px;}'
+      // BLUE PHONE: support the micronation donate pill with a coin icon.
+      + '.mtg-donate{display:inline-flex;align-items:center;gap:10px;text-decoration:none;'
+      + 'background:linear-gradient(180deg,#fffaf0,#f3e7cc);color:#2b2620;'
+      + 'border:1px solid #b89a5a;border-radius:999px;padding:6px 16px 6px 6px;'
+      + 'box-shadow:0 1px 0 #fff inset,0 2px 6px rgba(122,46,40,.18);'
+      + 'transition:transform .15s ease,box-shadow .15s ease;}'
+      + '.mtg-donate:hover{transform:translateY(-1px);box-shadow:0 1px 0 #fff inset,0 4px 10px rgba(122,46,40,.25);}'
+      + '.mtg-donate:active{transform:translateY(0);}'
+      + '.mtg-donate-coin{display:block;flex:none;}'
+      + '.mtg-donate-text{display:flex;flex-direction:column;line-height:1.2;text-align:left;}'
+      + '.mtg-donate-main{font-family:Georgia,"Times New Roman",serif;font-size:13px;color:#7a2e28;letter-spacing:.2px;}'
+      + '.mtg-donate-sub{font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#6b6255;}'
+      + '.mtg-donate:focus-visible{outline:2px solid #7a2e28;outline-offset:3px;}'
+      + '@media (prefers-reduced-motion: reduce){.mtg-donate{transition:none;}}'
+      + '@media (prefers-reduced-motion: reduce){'
+      + '.mtg-flag-btn,.mtg-seal-btn,.mtg-seal-panel{transition:none;}}';
+
+    var style = document.createElement("style");
+    style.textContent = css;
+    head.appendChild(style);
+
+    var seal = document.createElement("footer");
+    seal.className = "mtg-seal";
+    seal.innerHTML = ''
+      + '<div class="mtg-seal-row">'
+      +   '<button class="mtg-flag-btn" type="button" aria-label="Toggle maker details">'
+      +     '<img class="mtg-flag" src="' + CONFIG.flag + '" alt="' + CONFIG.nation + ' flag">'
+      +   '</button>'
+      +   '<button class="mtg-seal-btn" type="button" aria-label="Toggle maker details">'
+      +     buildSeal()
+      +   '</button>'
+      +   '<span class="mtg-seal-label">'
+      +     '<span class="mtg-seal-org">' + CONFIG.org + '</span>'
+      +     '<span class="mtg-seal-export">Certified export of '
+      +       '<a class="mtg-seal-link" href="' + CONFIG.site + '" target="_blank" rel="noopener">'
+      +       CONFIG.nation + '</a></span>'
+      +     '<button class="mtg-seal-ask" type="button" aria-expanded="false">Who made this?</button>'
+      +   '</span>'
+      + '</div>'
+      // BLUE PHONE: donate pill, always visible under the seal row.
+      + '<a class="mtg-donate" href="' + CONFIG.donate + '?client_reference_id=' + ((location.hostname.replace(/\.vercel\.app$/,'').replace(/[^A-Za-z0-9_-]/g,'-')) || 'unknown') + '" target="_blank" rel="noopener">'
+      +   '<svg class="mtg-donate-coin" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">'
+      +       '<circle cx="20" cy="20" r="19" fill="#d9b25a" stroke="#8a6a24" stroke-width="1.5"/>'
+      +       '<circle cx="20" cy="20" r="14.5" fill="#f2d68a" stroke="#b08a3a" stroke-width="1"/>'
+      +       '<path d="M11 24c2-1 3-4 3-7M29 24c-2-1-3-4-3-7" fill="none" stroke="#8a6a24" stroke-width="1.2" stroke-linecap="round"/>'
+      +       '<text x="20" y="25.5" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="bold" fill="#7a2e28">1</text>'
+      +     '</svg>'
+      +   '<span class="mtg-donate-text">'
+      +     '<span class="mtg-donate-main">Support the Micronation of ' + CONFIG.nation + '</span>'
+      +     '<span class="mtg-donate-sub">Give one money</span>'
+      +   '</span>'
+      + '</a>'
+      + '<div class="mtg-seal-panel">'
+      +   '<p class="mtg-seal-mission">' + CONFIG.mission + '</p>'
+      +   '<div class="mtg-seal-links">'
+      +     '<a href="' + CONFIG.site + '" target="_blank" rel="noopener">' + CONFIG.nation + '</a>'
+      +     '<a href="' + CONFIG.github + '" target="_blank" rel="noopener me">GitHub</a>'
+      +     '<a href="' + CONFIG.linkedin + '" target="_blank" rel="noopener me">LinkedIn</a>'
+      +   '</div>'
+      + '</div>';
+
+    // RED PHONE: flag badge and "Who made this?" both toggle the panel.
+    var ask = seal.querySelector(".mtg-seal-ask");
+    var flagBtn = seal.querySelector(".mtg-flag-btn");
+    function toggle() {
+      var nowOpen = seal.classList.toggle("open");
+      ask.setAttribute("aria-expanded", nowOpen ? "true" : "false");
+    }
+    ask.addEventListener("click", toggle);
+    flagBtn.addEventListener("click", toggle);
+    seal.querySelector(".mtg-seal-btn").addEventListener("click", toggle);
+
+    // RED PHONE: drop this block into a page with no seal container and it
+    // still lands at the bottom of body exactly like before. Give a page a
+    // <div id="mtgSealContainer"> anywhere and the seal lands there instead,
+    // which is how the landing screen pins it to its own bottom edge rather
+    // than the bottom of the whole document.
+    var sealContainer = document.getElementById("mtgSealContainer") || document.body;
+    sealContainer.appendChild(seal);
+
+  })();
+  </script>
+  <!-- ===================== END CREATOR SEAL ===================== -->
+</body>
+</html>

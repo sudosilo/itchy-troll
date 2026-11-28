@@ -8,6 +8,6 @@ Live at rogue-rail.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. First release. A rail shooter set to drum and bass with pause, mute, hull repair, music preload, a countdown, and a best score.
+Latest change. World scores, fake curves and hills, six changing zones, new enemy types and fruit bonuses.
 
 See CHANGELOG.md for the full history.
