@@ -52,5 +52,9 @@ module.exports = {
   'just-five-more-cable': { name: 'Just Five More Cables', max: 100000, perSecond: 3 },
   'centipede-text': { name: 'Centipede Text Edition', max: 9999999, perSecond: 3000 },
   'final-victor': { name: 'Who Is The Final Victor', max: 50000000, perSecond: 3000 },
-  'rogue-rail': { name: 'Rogue Rail', max: 50000000, perSecond: 5000 }
+  'rogue-rail': { name: 'Rogue Rail', max: 50000000, perSecond: 5000 },
+  'trebuchet-treb': { name: 'Trebuchet (Trebuchet)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
+  'trebuchet-bungee': { name: 'Trebuchet (Bungee launcher)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
+  'trebuchet-onager': { name: 'Trebuchet (Onager)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
+  'trebuchet-cannon': { name: 'Trebuchet (Air cannon)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' }
 };

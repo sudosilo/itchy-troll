@@ -8,6 +8,6 @@ It also has a Record tab, an in app recording library, stop motion capture, a Ma
 
 Live at downfree-foundry.vercel.app
 
-Latest change. 2026-11-22, v2026.11.22. The Composite length is now a picker from 6 seconds up to 5 minutes, or as long as the clips allow, with 30 seconds as the default instead of 6. When a clip limits the length, the status says which clip it is and how to get a longer build.
+Latest change. 2026-11-26, v2026.11.26. The Library is now grouped by drive, with pictures, length, miles and a route sketch. The map popup cues every recording to the tapped spot. Composite now reads Make the video, then it plays, then Save video to phone.
 
 Full history is in CHANGELOG.md.

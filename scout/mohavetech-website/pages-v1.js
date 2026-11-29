@@ -124,7 +124,7 @@
       .then(function (j) {
         sites = (j && j.sites) || [];
         addView();
-        addLists();
+        /* rows now go into the main lists through hosts-v1.js, with a G mark instead of their own section */
         addButtons();
         var n = 0, t = setInterval(function () { addButtons(); if (++n > 20) clearInterval(t); }, 1500);
       })

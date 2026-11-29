@@ -43,3 +43,5 @@ Score Hub changelog
 2026-11-28, v2026.11.28. Added update manifests. Every shipped copy of a game can ask the new manifest endpoint for the newest version and the code modules to load, from any server or a file on disk. MobbyHill is the first game with a manifest, at version 1.0.0.
 
 2026-11-28, v2026.11.28b. The MobbyHill manifest now lists its two code modules, data and game, with a fingerprint for each so a changed or broken file is never run.
+
+2026-11-28, v2026.11.28c. The MobbyHill manifest now points its download to the Gumroad store page.

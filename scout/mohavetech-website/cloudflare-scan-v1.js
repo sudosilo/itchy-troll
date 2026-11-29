@@ -1,49 +1,57 @@
-// Run in Termux from the mohavetech-website folder.
-// Finds every sudosilo repo that uses Cloudflare (Workers, Pages, R2, wrangler), saves cloudflare-v1.json, and pushes it.
+/* Finds every Cloudflare Pages project and Worker on the account and checks which ones serve a web page.
+   Saves cloudflare-sites-v1.json for the hub. Needs a CLOUDFLARE_TOKEN secret with read access to Pages and Workers. */
 const fs = require("fs");
-const { execSync } = require("child_process");
+const API = "https://api.cloudflare.com/client/v4";
+const token = process.env.CLOUDFLARE_TOKEN;
 
-function run(cmd) {
-  try { return execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 180000, maxBuffer: 64 * 1024 * 1024 }); } catch (e) { return (e && e.stdout) || ""; }
+async function cf(path) {
+  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + token } });
+  const j = await r.json().catch(() => ({}));
+  if (!j.success) throw new Error(path + ": " + JSON.stringify(j.errors || r.status).slice(0, 200));
+  return j.result;
+}
+async function probe(domain) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try {
+    const r = await fetch("https://" + domain + "/", { signal: c.signal, redirect: "follow" });
+    const type = r.headers.get("content-type") || "";
+    return { code: r.status, kind: /text\/html/i.test(type) && r.ok ? "site" : r.ok ? "api" : "error" };
+  } catch (e) { return { code: 0, kind: "down" }; } finally { clearTimeout(t); }
 }
 
-function search(q, extra) {
-  run("sleep 7");
-  const out = run("gh search code " + JSON.stringify(q) + " --owner sudosilo --limit 1000 " + (extra || "") + " --json repository,path,textMatches");
-  try { return JSON.parse(out); } catch (e) { return []; }
-}
-
-const repos = {};
-function add(hit, kind) {
-  const name = String((hit.repository && (hit.repository.name || hit.repository.nameWithOwner)) || "").split("/").pop().toLowerCase();
-  if (!name || name === "mohavetech-website") return null;
-  if (!repos[name]) repos[name] = { kinds: [], worker: null };
-  if (kind && !repos[name].kinds.includes(kind)) repos[name].kinds.push(kind);
-  return repos[name];
-}
-
-search("name", "--filename wrangler.toml").forEach(hit => {
-  const r = add(hit, "worker");
-  if (!r) return;
-  (hit.textMatches || []).forEach(m => {
-    const w = String(m.fragment || "").match(/^\s*name\s*=\s*"([^"]+)"/m);
-    if (w && !r.worker) r.worker = w[1];
-  });
-});
-search("name", "--filename wrangler.json").forEach(hit => add(hit, "worker"));
-search("name", "--filename wrangler.jsonc").forEach(hit => add(hit, "worker"));
-search("workers.dev").forEach(hit => add(hit, "worker"));
-search("pages.dev").forEach(hit => add(hit, "pages"));
-search("r2.cloudflarestorage.com").forEach(hit => add(hit, "r2"));
-search("r2.dev").forEach(hit => add(hit, "r2"));
-search("api.cloudflare.com").forEach(hit => add(hit, "api"));
-search("cloudflare").forEach(hit => add(hit, "cloudflare"));
-
-const out = { generated: new Date().toISOString(), repos };
-fs.writeFileSync("cloudflare-v1.json", JSON.stringify(out, null, 1));
-console.log("CLOUDFLARE APPS FOUND: " + Object.keys(repos).length);
-run("git add cloudflare-v1.json");
-run('git commit -m "Cloudflare app list"');
-run("git pull --rebase origin master");
-const pushed = run("git push origin master 2>&1 && echo PUSHED");
-console.log(/PUSHED/.test(pushed) ? "CLOUDFLARE LIST PUSHED" : "CLOUDFLARE LIST PUSH FAILED");
+(async () => {
+  if (!token) { console.log("CLOUDFLARE_TOKEN secret is missing"); process.exit(1); }
+  const accounts = await cf("/accounts?per_page=50");
+  const sites = [];
+  for (const a of accounts) {
+    let pages = [];
+    try {
+      for (let n = 1; n <= 20; n++) {
+        const batch = await cf(`/accounts/${a.id}/pages/projects?page=${n}`);
+        if (!batch || !batch.length) break;
+        pages = pages.concat(batch);
+        if (batch.length < 10) break;
+      }
+    } catch (e) { console.log("pages:", e.message); }
+    for (const p of pages || []) {
+      const domain = (p.domains || []).find(d => !/\.pages\.dev$/.test(d)) || p.subdomain || (p.name + ".pages.dev");
+      const r = await probe(domain);
+      sites.push({ name: p.name, type: "pages", domain, kind: r.kind, code: r.code, lastDeploy: String((p.latest_deployment && p.latest_deployment.created_on) || p.created_on || "").slice(0, 10), repo: p.source && p.source.config ? p.source.config.owner + "/" + p.source.config.repo_name : null });
+      console.log("pages", r.kind, r.code, domain);
+    }
+    let sub = null;
+    try { sub = (await cf(`/accounts/${a.id}/workers/subdomain`)).subdomain; } catch (e) {}
+    let workers = [];
+    try { workers = await cf(`/accounts/${a.id}/workers/scripts`); } catch (e) { console.log("workers:", e.message); }
+    for (const w of workers || []) {
+      if (!sub) continue;
+      const domain = w.id + "." + sub + ".workers.dev";
+      const r = await probe(domain);
+      sites.push({ name: w.id, type: "worker", domain, kind: r.kind, code: r.code, lastDeploy: String(w.modified_on || "").slice(0, 10), repo: null });
+      console.log("worker", r.kind, r.code, domain);
+    }
+  }
+  sites.sort((a, b) => a.name.localeCompare(b.name));
+  fs.writeFileSync("cloudflare-sites-v1.json", JSON.stringify({ generated: new Date().toISOString(), sites }, null, 1) + "\n");
+  console.log("saved", sites.length, "Cloudflare addresses,", sites.filter(s => s.kind === "site").length, "web pages");
+})().catch(e => { console.log(e.message); process.exit(1); });

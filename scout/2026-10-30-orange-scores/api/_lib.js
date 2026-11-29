@@ -10,7 +10,8 @@ const ORIGINS = [
   /^https:\/\/[a-z0-9-]+\.vercel\.app$/,
   /^https:\/\/([a-z0-9-]+\.)*itch\.zone$/,
   /^https:\/\/([a-z0-9-]+\.)*itch\.io$/,
-  /^https:\/\/([a-z0-9-]+\.)*hwcdn\.net$/
+  /^https:\/\/([a-z0-9-]+\.)*hwcdn\.net$/,
+  /^https:\/\/sudosilo\.github\.io$/
 ];
 
 async function redis(cmds) {

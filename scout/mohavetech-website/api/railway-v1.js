@@ -56,6 +56,9 @@ const Q_PROJECTS = `query P($w: String) {
   }
 }`;
 
+// Same query plus each service's public addresses. Falls back to the plain query if Railway rejects the extra field.
+const Q_PROJECTS_DOM = Q_PROJECTS.replace("latestDeployment { status createdAt staticUrl }", "latestDeployment { status createdAt staticUrl }\n          domains { serviceDomains { domain } customDomains { domain } }");
+
 function price(m, v) { return (PRICE[m] || 0) * (v || 0); }
 
 async function workspaceData(token, ws) {
@@ -65,7 +68,7 @@ async function workspaceData(token, ws) {
   const start = bp.start || new Date(Date.now() - 30 * 86400000).toISOString();
   const end = new Date().toISOString();
   const [pr, us, es] = await Promise.all([
-    gql(token, Q_PROJECTS, { w: ws.id }).catch(() => gql(token, Q_PROJECTS.replace("source { repo image }", ""), { w: ws.id })),
+    gql(token, Q_PROJECTS_DOM, { w: ws.id }).catch(() => gql(token, Q_PROJECTS, { w: ws.id })).catch(() => gql(token, Q_PROJECTS.replace("source { repo image }", ""), { w: ws.id })),
     gql(token, Q_USAGE, { w: ws.id, m: MEASURES, s: start, e: end }).catch(() => ({})),
     gql(token, Q_EST, { w: ws.id, m: MEASURES }).catch(() => ({}))
   ]);
@@ -98,7 +101,8 @@ async function workspaceData(token, ws) {
         url: "https://railway.com/project/" + p.id + "/service/" + s.id + (main.environmentId ? "?environmentId=" + main.environmentId : ""),
         status: dep.status || "NONE",
         lastDeploy: dep.createdAt || null,
-        domain: dep.staticUrl || null,
+        domain: ((main.domains && main.domains.customDomains || [])[0] || {}).domain || ((main.domains && main.domains.serviceDomains || [])[0] || {}).domain || dep.staticUrl || null,
+        domains: [].concat(((main.domains && main.domains.customDomains) || []).map(x => x.domain), ((main.domains && main.domains.serviceDomains) || []).map(x => x.domain)).filter(Boolean),
         sleeping: !!main.sleepApplication,
         updatedAt: s.updatedAt,
         cost: svcCost[s.id] || 0
