@@ -3,9 +3,12 @@
    used up each month and all of it went into code, so idle or wasted tokens raise the cost per line. */
 (function () {
   var BLUE = "#4d8dff", GRAY = "#888888";
-  var SPEND = [["Claude, three $20 plans", 60], ["Claude Team", 50], ["Grok", 30], ["ElevenLabs", 11]];
+  /* Monthly plans: name, dollars a month, start date (blank means since the stats start). */
+  var SPEND = [["Claude, three $20 plans", 60, ""], ["Claude Team", 50, "2026-09-29"], ["Grok", 30, ""], ["ElevenLabs", 11, ""]];
+  /* Paid usage bills: name, date, dollars. */
+  var BILLS = [["Railway", "2026-11-29", 26.91]];
   var MONTHLY = SPEND.reduce(function (s, x) { return s + x[1]; }, 0);
-  window.MOHAVE_SPEND = { items: SPEND, monthly: MONTHLY };
+  window.MOHAVE_SPEND = { items: SPEND, bills: BILLS, monthly: MONTHLY };
 
   function money(n) { return n >= 100 ? "$" + Math.round(n).toLocaleString("en-US") : n >= 1 ? "$" + n.toFixed(2) : (n * 100).toFixed(1) + " cents"; }
   function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
@@ -13,8 +16,14 @@
   function costModel(d) {
     var repos = d.repos || [], lines = 0, hours = 0;
     repos.forEach(function (r) { lines += r.lines; hours += r.hours; });
-    var days = Math.max(1, (Date.now() - new Date(d.start + "T00:00:00").getTime()) / 86400000);
-    var spent = MONTHLY * days / 30.44;
+    var day = 86400000, now = Date.now(), start = new Date(d.start + "T00:00:00").getTime();
+    var days = Math.max(1, (now - start) / day);
+    var spent = 0;
+    SPEND.forEach(function (x) {
+      var from = Math.max(start, x[2] ? new Date(x[2] + "T00:00:00").getTime() : start);
+      spent += x[1] * Math.max(0, (now - from) / day) / 30.44;
+    });
+    BILLS.forEach(function (b) { spent += b[2]; });
     return { lines: lines, hours: hours, spent: spent, perLine: lines ? spent / lines : 0, perHour: hours ? spent / hours : 0, days: days };
   }
   window.mohaveCostModel = costModel;

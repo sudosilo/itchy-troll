@@ -3,11 +3,60 @@
 (function () {
   var HOSTS = [
     { test: /\.vercel\.app$|(^|\.)mohave\.wtf$/, name: "Vercel", mark: String.fromCharCode(0x25b2), color: "#222222" },
-    { test: /\.up\.railway\.app$|\.railway\.app$/, name: "Railway", mark: "R", color: "#7a3cff" },
-    { test: /\.github\.io$/, name: "GitHub Pages", mark: "G", color: "#2da44e" },
-    { test: /\.pages\.dev$|\.workers\.dev$/, name: "Cloudflare", mark: "C", color: "#f38020" },
-    { test: /\.netlify\.app$/, name: "Netlify", mark: "N", color: "#00a7b5" }
+    { test: /\.up\.railway\.app$|\.railway\.app$/, name: "Railway", mark: String.fromCodePoint(0x1f682), color: "#7a3cff", emoji: true },
+    { test: /\.github\.io$/, name: "GitHub Pages", mark: String.fromCodePoint(0x1f4c3), color: "#2da44e", emoji: true },
+    { test: /\.pages\.dev$|\.workers\.dev$/, name: "Cloudflare", mark: String.fromCodePoint(0x2601, 0xfe0f), color: "#f38020", emoji: true },
+    { test: /\.netlify\.app$/, name: "Netlify", mark: String.fromCodePoint(0x1f310), color: "#00a7b5", emoji: true },
+    { test: /\.itch\.io$/, name: "itch.io", mark: "i", color: "#fa5c5c" },
+    { test: /(^|\.)etsy\.com$/, name: "Etsy", mark: String.fromCodePoint(0x1f9f6), color: "#f1641e", emoji: true },
+    { test: /\.myshopify\.com$|(^|\.)shop\.app$/, name: "Shopify", mark: String.fromCodePoint(0x1f6d2), color: "#5e8e3e", emoji: true },
+    { test: /(^|\.)gumroad\.com$/, name: "Gumroad", mark: String.fromCodePoint(0x1f36c), color: "#ff5ec8", emoji: true },
+    { test: /(^|\.)newgrounds\.com$/, name: "Newgrounds", mark: String.fromCodePoint(0x1f4a5), color: "#ff7f00", emoji: true },
+    { test: /(^|\.)crazygames\.com$/, name: "CrazyGames", mark: String.fromCodePoint(0x1f92a), color: "#6842ff", emoji: true }
   ];
+  var PAD = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="vertical-align:middle;fill:currentColor"><path d="M4.6 3.5h6.8c1.6 0 2.7 1 3.1 2.6l1.1 4.6c.4 1.7-.6 2.8-1.9 2.8-.9 0-1.5-.5-2-1.2l-.8-1.1H5.1l-.8 1.1c-.5.7-1.1 1.2-2 1.2-1.3 0-2.3-1.1-1.9-2.8l1.1-4.6c.4-1.6 1.5-2.6 3.1-2.6z"/><path d="M4.1 6.2h1v1.1h1.1v1h-1.1v1.1h-1V8.3H3V7.3h1.1z" fill="#000"/><circle cx="11.2" cy="6.9" r=".8" fill="#000"/><circle cx="12.6" cy="8.4" r=".8" fill="#000"/></svg><span style="display:none">itch</span>';
+  /* itch.io always shows as the game controller button, the same one the Itchy Troll ledger adds */
+  function itchPad(p, page) {
+    if (p.getAttribute("data-itch")) return;
+    var a = p.querySelector("a");
+    if (!a) return;
+    var name = a.textContent.trim();
+    p.setAttribute("data-itch", "1");
+    var b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = PAD;
+    b.title = "Play " + name + " on itch.io";
+    b.setAttribute("aria-label", b.title);
+    b.style.cssText = "margin-left:8px;background:black;color:#b48cf0;border:1px solid #888888;padding:1px 5px;cursor:pointer;line-height:1;";
+    b.onclick = function () { window.open(page, "_blank", "noopener"); };
+    var gh = p.querySelector(".gh-btn");
+    (gh || a).insertAdjacentElement("afterend", b);
+  }
+  /* store links sit with the GitHub and game controller buttons, boxed the same way */
+  /* hosts that already have their own boxed button from another script */
+  var OWN = { "GitHub Pages": ".gp-btn", "Railway": ".rw-btn", "Cloudflare": ".cf-btn" };
+  function storeBtn(p, h, href) {
+    if (OWN[h.name] && p.querySelector(OWN[h.name])) return;
+    if (p.querySelector('.store-btn[data-h="' + h.name + '"]')) return;
+    var a = p.querySelector("a");
+    if (!a) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "store-btn";
+    b.setAttribute("data-h", h.name);
+    b.innerHTML = '<span style="display:inline-block;width:14px;height:14px;font-size:12px;line-height:14px;text-align:center;vertical-align:middle">' + h.mark + '</span>';
+    b.title = "Open " + a.textContent.trim() + " on " + h.name;
+    b.setAttribute("aria-label", b.title);
+    b.style.cssText = "margin-left:8px;background:black;color:#ffffff;border:1px solid #888888;padding:1px 5px;cursor:pointer;line-height:1;";
+    b.onclick = function () { window.open(href, "_blank", "noopener"); };
+    storeSpot(p).insertAdjacentElement("afterend", b);
+  }
+  /* right after the GitHub, link and game controller buttons */
+  function storeSpot(p) {
+    var a = p.querySelector("a"), last = a, n = a.nextElementSibling;
+    while (n && (n.classList.contains("gh-btn") || n.classList.contains("store-btn") || (n.tagName === "BUTTON" && !n.classList.contains("troll-toggle") && /itch|link|open|visit/i.test(n.title || n.getAttribute("aria-label") || "")) || (n.tagName === "A" && n !== a && !n.classList.contains("host-mark")))) { last = n; n = n.nextElementSibling; }
+    return last;
+  }
   function hostOf(href) {
     var h = "";
     try { h = new URL(href, location.href).hostname; } catch (e) { return null; }
@@ -17,6 +66,8 @@
   function css() {
     var s = document.createElement("style");
     s.textContent = ".host-mark{display:inline-block;min-width:1.1em;height:1.1em;line-height:1.1em;margin-left:10px;font-size:.72em;font-weight:700;text-align:center;border-radius:3px;color:#fff;-webkit-text-fill-color:#fff;vertical-align:.12em;font-family:system-ui,sans-serif}"
+      + "a.host-mark{text-decoration:none;cursor:pointer}a.host-mark:hover{filter:brightness(1.15)}"
+      + ".host-mark.emoji{background:transparent!important;font-size:.95em;font-weight:400;min-width:auto;-webkit-text-fill-color:initial}"
       + ".host-mark.vercel{background:transparent!important;color:inherit;-webkit-text-fill-color:currentColor;opacity:.75}";
     document.head.appendChild(s);
   }
@@ -34,16 +85,21 @@
     Array.prototype.forEach.call(links, function (a) {
       var p = a.parentNode;
       if (!p) return;
+      Array.prototype.forEach.call(p.querySelectorAll(".store-btn"), function (x) { var o = OWN[x.getAttribute("data-h")]; if (o && p.querySelector(o)) x.remove(); });
+      var sb = p.querySelectorAll(".store-btn");
+      for (var j = 0; j < sb.length; j++) { var spot = storeSpot(p); if (spot !== sb[j] && spot.nextElementSibling !== sb[j]) spot.insertAdjacentElement("afterend", sb[j]); }
       var have = p.querySelector(".host-mark:not(.host-extra)");
       if (have) { place(p, have); return; }
       var h = hostOf(a.getAttribute("href") || "");
       if (!h) return;
+      if (h.name === "itch.io") { itchPad(p, a.href); return; }
+      if (h.emoji) { storeBtn(p, h, a.href); return; }
       var m = document.createElement("span");
       m.className = "host-mark" + (h.name === "Vercel" ? " vercel" : "");
       m.textContent = h.mark;
       m.title = "Hosted on " + h.name;
       m.setAttribute("aria-label", m.title);
-      if (h.name !== "Vercel") m.style.background = h.color;
+      if (h.emoji) m.className += " emoji"; else if (h.name !== "Vercel") m.style.background = h.color;
       place(p, m);
     });
   }
@@ -55,7 +111,17 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   /* Sites on other hosts join the normal lists: Unsorted in Category View (or the category named in CATS),
      and their sorted spot in Alphabetical View. A site that already has a row gets an extra host mark instead. */
-  var CATS = {};
+  var CATS = {
+    "2026-11-28-green-buffet-tycoon": "Games", "welcome-to-the-madness": "Games", "skwiglemint": "Games",
+    "termbeat": "Music and Visualizers", "bitfield-synth": "Music and Visualizers",
+    "pipeline-builder": "Tools", "dollar-stumbler": "Tools",
+    "Matop-railway": "Business and Equipment",
+    "buffet-tycoon": "Games", "2026-11-26-green-ghostwing": "Games", "2026-11-27-purple-sodashelf": "Games",
+    "2026-11-28-blue-supplydrop": "Games", "2026-11-28-blue-trebuchet": "Games", "2026-11-28-orange-balloondrop": "Games",
+    "skwiggle-mint-pin": "Backends, not for visitors", "sudosilo.github.io": "Backends, not for visitors"
+  };
+  /* store listing title to hub row, when the names differ */
+  var ALIAS = { packetbaron: "2026-11-19-orange-packets", skyflow: "skyflow-orange" };
   function key(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
   function rowName(p) { var a = p.querySelector("a"); return a ? a.textContent.trim() : ""; }
   function section(box, title) {
@@ -69,15 +135,18 @@
     while (n && n.tagName === "DIV" && n.className.indexOf("troll-panel") >= 0) n = n.nextElementSibling;
     box.insertBefore(row, n || null);
   }
-  function extraMark(p, h) {
+  function extraMark(p, h, href) {
+    if (h.emoji) { if (href) storeBtn(p, h, href); return; }
+    if (h.name === "itch.io") { if (href) itchPad(p, href); return; }
     if (p.querySelector('.host-extra[data-h="' + h.name + '"]')) return;
-    var m = document.createElement("span");
+    var m = document.createElement(href ? "a" : "span");
+    if (href) { m.href = href; m.target = "_blank"; m.rel = "noopener"; }
     m.className = "host-mark host-extra";
     m.setAttribute("data-h", h.name);
     m.textContent = h.mark;
-    m.title = "Also on " + h.name;
+    m.title = href ? "Open on " + h.name : "Also on " + h.name;
     m.setAttribute("aria-label", m.title);
-    m.style.background = h.color;
+    if (h.emoji) m.className += " emoji"; else m.style.background = h.color;
     p.appendChild(m);
   }
   function addSites(list) {
@@ -90,7 +159,9 @@
       web.forEach(function (s) {
         var h = hostOf("https://" + s.domain);
         var old = have[key(s.name)];
-        if (old) { if (!old.getAttribute("data-xhost")) { if (hostOf(old.querySelector("a").getAttribute("href") || "").name !== h.name) extraMark(old, h); } return; }
+        if (!old && s.store) { var sk = key(s.name); for (var al in ALIAS) if (sk.indexOf(al) === 0) old = have[key(ALIAS[al])]; }
+        if (!old && s.store) { var k = key(s.name); for (var n in have) if (n.length >= 5 && (k.indexOf(n) >= 0 || n.indexOf(k) >= 0) && (!old || n.length > key(rowName(old)).length)) old = have[n]; }
+        if (old) { if (s.store || !old.getAttribute("data-xhost")) { if (hostOf(old.querySelector("a").getAttribute("href") || "").name !== h.name) extraMark(old, h, "https://" + s.domain); } return; }
         var p = document.createElement("p");
         p.setAttribute("data-xhost", h.name);
         p.innerHTML = '<a href="https://' + esc(s.domain) + '" style="color:' + ageColor(s.lastDeploy) + '">' + esc(s.name) + '</a>';
@@ -109,9 +180,9 @@
   function start() {
     css();
     var load = function (f) { return fetch(f + "?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { sites: [] }; }).catch(function () { return { sites: [] }; }); };
-    Promise.all([load("railway-sites-v1.json"), load("cloudflare-sites-v1.json"), load("pages-v1.json")]).then(function (j) {
+    Promise.all([load("railway-sites-v1.json"), load("cloudflare-sites-v1.json"), load("pages-v1.json"), load("stores-v1.json")]).then(function (j) {
       var pages = ((j[2] && j[2].sites) || []).map(function (g) { return { name: g.name, domain: String(g.url).replace(/^https?:\/\//, "").replace(/\/$/, ""), kind: "site", lastDeploy: g.built || g.pushed }; });
-      addSites(((j[0] && j[0].sites) || []).concat((j[1] && j[1].sites) || [], pages));
+      addSites(((j[0] && j[0].sites) || []).concat((j[1] && j[1].sites) || [], pages, (j[3] && j[3].sites) || []));
       mark();
     });
     var n = 0, t = setInterval(function () { mark(); if (++n > 16) clearInterval(t); }, 1500);
