@@ -180,6 +180,30 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--blue)}
 .liftghost.drop{transition:transform .25s ease}
 .liftghost.go{transition:transform .4s ease,opacity .4s ease;opacity:0}
 @media (prefers-reduced-motion:reduce){#lift{transition:none}.liftghost.drop,.liftghost.go{transition:none}}
+#figBar{position:absolute;left:8px;right:8px;bottom:8px;display:none;gap:6px;z-index:3}
+#figBar.open{display:flex}
+#figBar button{flex:1;height:46px;box-shadow:0 2px 8px rgba(20,40,80,.25)}
+#figBar #fbDel{color:#b3261e}
+#figlib{position:fixed;inset:0;background:var(--bg);z-index:16;display:none;flex-direction:column}
+#figlib.open{display:flex}
+#flTop{height:56px;display:flex;align-items:center;gap:8px;padding:8px;background:#fff;border-bottom:3px solid var(--blue);font-weight:700;color:var(--blue)}
+#flTop span{flex:1}
+#flBody{flex:1;overflow:auto;padding:10px}
+#flGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-content:start}
+.fl{background:#fff;border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:6px;min-height:290px}
+.fl canvas{width:100%;height:130px;object-fit:contain;background:#eef2f7;border-radius:6px;display:block}
+.fl input{height:38px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-weight:700;color:var(--ink);min-width:0}
+.fl .meta{font-size:12px;color:#506078}
+.fl .act{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+.fl .act button{height:36px;padding:0;font-size:13px}
+.fl .act .del{color:#b3261e}
+.fl.gone{background:#f7f8fa;border-left-color:#b3261e}
+.fl .gonebox{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#506078;font-size:13px}
+.bpage .pin{position:absolute;z-index:4;width:0;height:0}
+.bpage .pin i{position:absolute;left:-.8em;top:-2.1em;width:1.6em;height:1.6em;background:#1e6fd9;border:.18em solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 .15em .4em rgba(0,0,0,.35)}
+.bpage .pin span{position:absolute;left:-6em;top:-3.35em;width:12em;text-align:center;color:#1b2430;pointer-events:none;line-height:1}
+.bpage .pin span b{display:inline-block;max-width:100%;background:#fff;border:1px solid #1e6fd9;border-radius:.4em;padding:.15em .45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 .58em system-ui,sans-serif}
+.bpage .pin::before{content:'';position:absolute;left:-1.6em;top:-2.8em;width:3.2em;height:3.4em}
 </style>
 </head>
 <body>
@@ -209,6 +233,7 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--blue)}
       <button class="primary" id="addFirst">Add photos</button>
     </div>
     <div id="status"></div>
+    <div id="figBar"><button id="fbDel">Delete</button><button id="fbCancel">Cancel</button><button id="fbSave" class="primary">Keep figure</button></div>
   </div>
   <div id="hint"></div>
   <h3>Page text</h3>
@@ -258,6 +283,13 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--blue)}
   </details>
   <details>
     <summary>Text</summary>
+    <label>Text reader</label>
+    <select id="reader">
+      <option value="claude-sonnet-5-5">Claude Sonnet, best reading</option>
+      <option value="claude-haiku-5-5">Claude Haiku, faster and cheaper</option>
+      <option value="claude-opus-5-5">Claude Opus, hardest pages</option>
+      <option value="builtin">Built in reader, works offline</option>
+    </select>
     <label>Manual language</label>
     <select id="lang">
       <option value="eng">English</option>
@@ -271,11 +303,13 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--blue)}
     </select>
     <div class="grid">
       <button class="full" id="ocrAll">Read every page not read yet</button>
+      <button class="full" id="ocrRedo">Read again every page the built in reader did</button>
       <button class="full" id="copyAll">Copy all text</button>
     </div>
   </details>
   <details>
     <summary>Parts studio</summary>
+    <button class="primary" id="openFigLib" style="width:100%;margin:4px 0">Figures library</button>
     <div id="figList"></div>
   </details>
   <details>
@@ -343,8 +377,12 @@ h3{margin:14px 0 6px;font-size:15px;color:var(--blue)}
     <div class="row"><label>Depth <input id="lfDepth" type="range" min="0" max="300" value="100"></label><button id="lfSizes" class="on">Sizes</button><button id="lfPage" class="on">Page</button><button id="lfReset">Reset sizes</button></div>
   </div>
 </div>
+<div id="figlib">
+  <div id="flTop"><span>Figures library</span><button id="flClose">Done</button></div>
+  <div id="flBody"><div id="flGrid"></div></div>
+</div>
 <div id="pages">
-  <div id="pagesTop"><span>All pages</span><button id="pagesAdd">Add photos</button><button id="pagesClose">Done</button></div>
+  <div id="pagesTop"><span>All pages</span><button id="pagesFigs">Figures</button><button id="pagesAdd">Add photos</button><button id="pagesClose">Done</button></div>
   <div id="grid"></div>
 </div>
 
@@ -491,8 +529,10 @@ function drawResult(){
   const x=cv.getContext('2d'),s=cssScale();x.drawImage(pc,0,0);
   if(mode==='figure'){
     x.lineWidth=3*s;x.strokeStyle='#1e6fd9';x.fillStyle='rgba(30,111,217,.12)';
-    page.figures.forEach(f=>{x.fillRect(f.x*pc.width,f.y*pc.height,f.w*pc.width,f.h*pc.height);x.strokeRect(f.x*pc.width,f.y*pc.height,f.w*pc.width,f.h*pc.height)});
-    if(figDrag){const r=normRect(figDrag);x.setLineDash([10*s,6*s]);x.strokeRect(r.x,r.y,r.w,r.h);x.setLineDash([])}
+    page.figures.forEach((f,i)=>{if(FE&&FE.idx===i)return;x.fillRect(f.x*pc.width,f.y*pc.height,f.w*pc.width,f.h*pc.height);x.strokeRect(f.x*pc.width,f.y*pc.height,f.w*pc.width,f.h*pc.height)});
+    if(FE){const r=FE.r;x.save();x.beginPath();x.rect(0,0,pc.width,pc.height);x.rect(r.x,r.y,r.w,r.h);x.fillStyle='rgba(15,25,40,.38)';x.fill('evenodd');
+      x.setLineDash(FE.idx<0?[12*s,7*s]:[]);x.lineWidth=4*s;x.strokeStyle='#1e6fd9';x.strokeRect(r.x,r.y,r.w,r.h);x.setLineDash([]);
+      feCorners().forEach(([hx,hy])=>{x.beginPath();x.arc(hx,hy,14*s,0,7);x.fillStyle='#fff';x.fill();x.lineWidth=3*s;x.stroke()});x.restore()}
   }
 }
 function normRect(d){return{x:Math.min(d.x0,d.x1),y:Math.min(d.y0,d.y1),w:Math.abs(d.x1-d.x0),h:Math.abs(d.y1-d.y0)}}
@@ -500,24 +540,78 @@ function normRect(d){return{x:Math.min(d.x0,d.x1),y:Math.min(d.y0,d.y1),w:Math.a
 cv.addEventListener('pointerdown',e=>{
   if(!page)return;const[x,y,s]=pt(e);
   if(mode==='corners'){let best=-1,bd=1e9;page.corners.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;best=i}});if(bd<60*s){drag=best;cv.setPointerCapture(e.pointerId);drawCorners()}}
-  else if(mode==='figure'&&procCanvas){figDrag={x0:x,y0:y,x1:x,y1:y};cv.setPointerCapture(e.pointerId)}
+  else if(mode==='figure'&&procCanvas){
+    if(FE){const k=feCorners().findIndex(([hx,hy])=>Math.hypot(hx-x,hy-y)<44*s);
+      if(k>=0){const o=feCorners()[(k+2)%4];FE.op={ox:o[0],oy:o[1]};cv.setPointerCapture(e.pointerId);return}
+      const r=FE.r;if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h){FE.op={move:true,dx:x-r.x,dy:y-r.y};cv.setPointerCapture(e.pointerId);return}
+      if(FE.idx>=0){FE=null;feBar()}}
+    if(!FE){const W=procCanvas.width,H=procCanvas.height,hit=page.figures.findIndex(f=>x>=f.x*W&&x<=(f.x+f.w)*W&&y>=f.y*H&&y<=(f.y+f.h)*H);
+      if(hit>=0){const f=page.figures[hit];FE={idx:hit,r:{x:f.x*W,y:f.y*H,w:f.w*W,h:f.h*H}};feBar();drawResult();status('Drag the box or its corners, then save');return}}
+    figDrag={x0:x,y0:y,x1:x,y1:y};FE=null;feBar();cv.setPointerCapture(e.pointerId)}
 });
 cv.addEventListener('pointermove',e=>{
   if(mode==='corners'&&drag>=0){const[x,y]=pt(e);page.corners[drag]=[Math.min(Math.max(x,0),page.w),Math.min(Math.max(y,0),page.h)];drawCorners()}
+  else if(mode==='figure'&&FE&&FE.op){const[x0,y0]=pt(e),W=cv.width,H=cv.height,x=Math.min(Math.max(x0,0),W),y=Math.min(Math.max(y0,0),H),r=FE.r;
+    if(FE.op.move){r.x=Math.min(Math.max(x-FE.op.dx,0),W-r.w);r.y=Math.min(Math.max(y-FE.op.dy,0),H-r.h)}
+    else{const ox=FE.op.ox,oy=FE.op.oy;FE.r={x:Math.min(ox,x),y:Math.min(oy,y),w:Math.max(12,Math.abs(x-ox)),h:Math.max(12,Math.abs(y-oy))}}
+    drawResult()}
   else if(mode==='figure'&&figDrag){const[x,y]=pt(e);figDrag.x1=Math.min(Math.max(x,0),cv.width);figDrag.y1=Math.min(Math.max(y,0),cv.height);drawResult()}
 });
 async function endDrag(){
   if(mode==='corners'&&drag>=0){drag=-1;invalidate(page);await putPage(page);drawCorners()}
-  else if(mode==='figure'&&figDrag){const r=normRect(figDrag);figDrag=null;const W=procCanvas.width,H=procCanvas.height;
-    if(r.w>20&&r.h>20){page.figures.push({x:r.x/W,y:r.y/H,w:r.w/W,h:r.h/H});await putPage(page);renderFigures();status('Figure saved')}
-    drawResult()}
+  else if(mode==='figure'&&FE&&FE.op){FE.op=null;drawResult()}
+  else if(mode==='figure'&&figDrag){const r=normRect(figDrag);figDrag=null;
+    if(r.w>20&&r.h>20){FE={idx:-1,r};status('Adjust the box if needed, then tap Keep figure')}
+    feBar();drawResult()}
 }
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 
+let FE=null;
+function feCorners(){const r=FE.r;return[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]]}
+function feBar(){const b=$('#figBar');b.classList.toggle('open',!!FE&&mode==='figure');if(!FE)return;$('#fbDel').style.display=FE.idx>=0?'':'none';$('#fbSave').textContent=FE.idx>=0?'Save box':'Keep figure'}
+function feClear(){if(FE){FE=null;feBar()}}
+const TRACED=['parts','tw','th','wire','words','dims','trace','drawn','wd'];
+$('#fbCancel').onclick=()=>{FE=null;feBar();drawResult()};
+$('#fbSave').onclick=()=>guard(async()=>{if(!FE)return;const W=procCanvas.width,H=procCanvas.height,r=FE.r,box={x:r.x/W,y:r.y/H,w:r.w/W,h:r.h/H};
+  if(FE.idx<0){page.figures.push(Object.assign({id:uid(),name:'Figure '+(page.figures.length+1)},box));status('Figure kept')}
+  else{const f=page.figures[FE.idx],moved=['x','y','w','h'].some(k=>Math.abs(f[k]-box[k])>.002);
+    if(moved){if(f.parts&&f.parts.length&&!confirm('Changing the box clears the parts traced from it. Save the new box?'))return;TRACED.forEach(k=>delete f[k]);Object.assign(f,box)}status('Figure saved')}
+  await putPage(page);FE=null;feBar();renderFigures();drawResult()});
+$('#fbDel').onclick=()=>guard(async()=>{if(!FE||FE.idx<0)return;const f=page.figures[FE.idx];if(!confirm('Delete '+(f.name||'this figure')+'?'))return;
+  page.figures.splice(FE.idx,1);await putPage(page);FE=null;feBar();renderFigures();drawResult();status('Figure deleted')});
+
+/* figures library */
+async function figThumb(p,f){const pc=await ensureProc(p),sx=f.x*pc.width,sy=f.y*pc.height,sw=f.w*pc.width,sh=f.h*pc.height,s=Math.min(1,320/Math.max(sw,sh)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(sw*s));c.height=Math.max(1,Math.round(sh*s));c.getContext('2d').drawImage(pc,sx,sy,sw,sh,0,0,c.width,c.height);return c}
+async function openFigLib(){
+  closeMenu();$('#pages').classList.remove('open');const g=$('#flGrid');g.innerHTML='';$('#figlib').classList.add('open');let n=0;
+  for(let pi=0;pi<proj.order.length;pi++){const p=await getPage(proj.order[pi]);if(!p||!p.figures||!p.figures.length)continue;let fix=false;
+    p.figures.forEach(f=>{if(!f.id){f.id=uid();fix=true}});if(fix)await putPage(p);
+    for(const f of p.figures){n++;const t=document.createElement('div');t.className='fl';g.append(t);await flTile(t,pi,p.id,f.id)}}
+  if(!n)g.innerHTML='<div class="cap">No figures yet. On a page, tap Figure and drag a box around a drawing.</div>'}
+async function flFind(pid,fid){const p=await getPage(pid);const fi=p?p.figures.findIndex(f=>f.id===fid):-1;return{p,fi,f:fi>=0?p.figures[fi]:null}}
+async function flTile(t,pi,pid,fid){
+  const{p,f}=await flFind(pid,fid);if(!f)return;t.className='fl';t.innerHTML='';const c=await figThumb(p,f);
+  const nm=document.createElement('input');nm.value=f.name||'';nm.placeholder='Figure name';
+  nm.addEventListener('input',()=>{clearTimeout(nm._t);nm._t=setTimeout(async()=>{const q=await flFind(pid,fid);if(!q.f)return;q.f.name=nm.value;await putPage(q.p);if(page&&page.id===pid){const lf=page.figures.find(x=>x.id===fid);if(lf)lf.name=nm.value}},400)});
+  const meta=document.createElement('div');meta.className='meta';meta.textContent='Page '+(pi+1)+(f.parts?', '+f.parts.length+' parts traced':'');
+  const act=document.createElement('div');act.className='act';act.innerHTML='<button data-a="e">Edit box</button><button data-a="s">3D</button><button data-a="d" class="del">Delete</button>';
+  act.querySelector('[data-a=e]').onclick=()=>guard(async()=>{const q=await flFind(pid,fid);if(!q.f)return;$('#figlib').classList.remove('open');cur=pi;mode='figure';await render();
+    const W=procCanvas.width,H=procCanvas.height;FE={idx:q.fi,r:{x:q.f.x*W,y:q.f.y*H,w:q.f.w*W,h:q.f.h*H}};feBar();drawResult();status('Drag the box or its corners, then save')});
+  act.querySelector('[data-a=s]').onclick=()=>guard(async()=>{const q=await flFind(pid,fid);if(!q.f)return;$('#figlib').classList.remove('open');await openStudio(pi,q.fi)});
+  act.querySelector('[data-a=d]').onclick=()=>guard(async()=>{const q=await flFind(pid,fid);if(!q.f)return;const keep=q.f,at=q.fi;q.p.figures.splice(at,1);await putPage(q.p);if(page&&page.id===pid)page=q.p;
+    t.className='fl gone';t.innerHTML=`<div class="gonebox"><b>${esc(keep.name||'Figure')}</b>Deleted<button class="primary">Undo</button></div>`;
+    t.querySelector('button').onclick=()=>guard(async()=>{const r=await getPage(pid);r.figures.splice(Math.min(at,r.figures.length),0,keep);await putPage(r);if(page&&page.id===pid)page=r;await flTile(t,pi,pid,fid)})});
+  t.append(c,nm,meta,act)}
+$('#flClose').onclick=()=>{$('#figlib').classList.remove('open');guard(render)};
+$('#openFigLib').onclick=()=>guard(openFigLib);
+$('#pagesFigs').onclick=()=>guard(openFigLib);
+
 /* render */
-const hints={corners:'Drag each blue dot onto a corner of the printed page. The zoom box shows exactly where the dot sits.',result:'This is the flattened page. Tap Read to pull its text, or Figure to box off a diagram.',figure:'Drag a box around each diagram, chart or photo you want kept as a picture. Open a figure in the parts studio to trace it into parts and spin it in 3D.'};
+const hints={corners:'Drag each blue dot onto a corner of the printed page. The zoom box shows exactly where the dot sits.',result:'This is the flattened page. Tap Read to pull its text, or Figure to box off a diagram.',figure:'Drag a box around each diagram, chart or photo, adjust it, then tap Keep figure. Tap a saved box to move, resize or delete it. Open a figure in the parts studio to trace it into parts and spin it in 3D.'};
 function setModeButtons(){['mCorners','mResult','mFigure'].forEach(id=>$('#'+id).classList.toggle('on',(id==='mCorners'&&mode==='corners')||(id==='mResult'&&mode==='result')||(id==='mFigure'&&mode==='figure')))}
 async function render(){
+  if(FE&&(!page||proj.order[cur]!==page.id||mode!=='figure')){FE=null}feBar();
   const n=proj.order.length;
   $('#title').textContent=proj.title||'Manual Rebuild';
   $('#count').textContent=n?(cur+1)+' / '+n:'';
@@ -541,7 +635,7 @@ function renderFigures(){
     const d=document.createElement('div');d.className='fig';const c=document.createElement('canvas');
     const sx=f.x*pc.width,sy=f.y*pc.height,sw=f.w*pc.width,sh=f.h*pc.height,s=Math.min(1,280/Math.max(sw,sh));
     c.width=Math.max(1,sw*s);c.height=Math.max(1,sh*s);c.getContext('2d').drawImage(pc,sx,sy,sw,sh,0,0,c.width,c.height);
-    const b=document.createElement('button');b.textContent='✕';b.onclick=async()=>{if(f.parts&&f.parts.length&&!confirm('Delete this figure and its traced parts?'))return;page.figures.splice(i,1);await putPage(page);renderFigures();if(mode!=='corners')drawResult()};
+    const b=document.createElement('button');b.textContent='✕';b.onclick=async()=>{if(!confirm('Delete '+(f.name||'this figure')+(f.parts&&f.parts.length?' and its traced parts':'')+'?'))return;page.figures.splice(i,1);await putPage(page);renderFigures();if(mode!=='corners')drawResult()};
     const nm=document.createElement('div');nm.className='fname';nm.textContent=f.name||('Figure '+(i+1));
     const o=document.createElement('button');o.className='open3d';o.textContent='Parts studio';o.onclick=()=>guard(()=>openStudio(cur,i));
     d.append(c,b,nm,o);box.append(d)});
@@ -560,7 +654,16 @@ async function getWorker(){
   worker=await Tesseract.createWorker(proj.lang,1,{logger:m=>{if(m.status==='recognizing text')status('Reading text '+Math.round(m.progress*100)+'%',true)}});
   workerLang=proj.lang;return worker;
 }
+const LANGNAME={eng:'English',spa:'Spanish',fra:'French',deu:'German',ita:'Italian',por:'Portuguese',jpn:'Japanese',chi_sim:'Chinese'};
+async function claudeRead(p){
+  const pc=await ensureProc(p),s=Math.min(1,1568/Math.max(pc.width,pc.height)),c=document.createElement('canvas');c.width=Math.round(pc.width*s);c.height=Math.round(pc.height*s);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(pc,0,0,c.width,c.height);
+  const r=await fetch('/api/2026-11-25-blue-manualrebuild-v1-transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:c.toDataURL('image/jpeg',.88),model:proj.reader,lang:LANGNAME[proj.lang]||'English'})});
+  let d={};try{d=await r.json()}catch(_){}
+  if(!r.ok)throw new Error(d.error||('Reader failed, code '+r.status));return d.text||''}
 async function ocrPage(p){
+  if(!proj.reader)proj.reader='claude-sonnet-5-5';
+  if(proj.reader!=='builtin'){status('Claude is reading the page',true);p.text=(await claudeRead(p)).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();p.ocr=true;p.reader=proj.reader;await putPage(p);return}
   const pc=await ensureProc(p);const w=await getWorker();
   const{data}=await w.recognize(pc);
   p.text=(data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();p.ocr=true;await putPage(p);
@@ -576,6 +679,14 @@ $('#ocrAll').onclick=()=>guard(async()=>{
   for(let i=0;i<proj.order.length;i++){const p=await getPage(proj.order[i]);if(p.ocr||p.text)continue;cur=i;$('#count').textContent=(i+1)+' / '+proj.order.length;status('Reading page '+(i+1),true);await ocrPage(p)}
   mode='result';status('Every page has text now');await render();
 });
+$('#ocrRedo').onclick=()=>guard(async()=>{
+  if((proj.reader||'claude-sonnet-5-5')==='builtin'){status('Pick a Claude reader first');return}
+  const todo=[];for(let i=0;i<proj.order.length;i++){const p=await getPage(proj.order[i]);if(p&&p.text&&(!p.reader||p.reader==='builtin'))todo.push(i)}
+  if(!todo.length){status('No pages left from the built in reader');return}
+  if(!confirm('Claude will read '+todo.length+' pages again and replace their text, including any fixes you typed on those pages. Go ahead?'))return;closeMenu();
+  let fails=0;for(let k=0;k<todo.length;k++){const i=todo[k],p=await getPage(proj.order[i]);cur=i;$('#count').textContent=(i+1)+' / '+proj.order.length;status('Claude reading page '+(i+1)+', '+(k+1)+' of '+todo.length,true);
+    try{await ocrPage(p)}catch(e){fails++;status(e.message,true);if(/key|allowed|refused/i.test(e.message))break}}
+  mode='result';await render();status(fails?'Done, some pages failed. Run it again to retry them.':'Every page read again by Claude')});
 $('#copyAll').onclick=async()=>{const t=await allText();try{await navigator.clipboard.writeText(t);status('All text copied')}catch(e){status('Copy blocked by the browser')}};
 async function allText(){const parts=[];for(const id of proj.order){const p=await getPage(id);if(p.text)parts.push(p.text)}return parts.join('\n\n')}
 
@@ -597,6 +708,7 @@ function closeMenu(){$('#menu').classList.remove('open');$('#scrim').style.displ
 $('#ham').onclick=openMenu;$('#closeMenu').onclick=closeMenu;$('#scrim').onclick=closeMenu;
 $('#titleIn').addEventListener('input',e=>{proj.title=e.target.value;$('#title').textContent=proj.title||'Manual Rebuild';saveMeta()});
 $('#lang').onchange=e=>{proj.lang=e.target.value;saveMeta()};
+$('#reader').onchange=e=>{proj.reader=e.target.value;saveMeta()};
 const pick=()=>{$('#file').value='';$('#file').click()};
 $('#add').onclick=()=>{closeMenu();pick()};$('#addFirst').onclick=pick;$('#pagesAdd').onclick=()=>{closePages();pick()};
 $('#file').onchange=e=>{const f=e.target.files;if(f&&f.length)guard(()=>addFiles(f))};
@@ -949,7 +1061,7 @@ async function seqFor(P,bookId){
     seq.push({id,label,added:false,head});(ins[id]||[]).forEach((aid,k)=>seq.push({id:aid,label:label+letters(k),added:true,after:id,head}))}
   return seq}
 async function bkSeq(){BK.seq=await seqFor(proj,LIB.current);return BK.seq}
-async function bkSave(p){if(page&&page.id===p.id)['opens','bookmark','note','text','photos'].forEach(k=>{if(k in p)page[k]=p[k]});await putPage(p)}
+async function bkSave(p){if(page&&page.id===p.id)['opens','bookmark','note','text','photos','pins'].forEach(k=>{if(k in p)page[k]=p[k]});await putPage(p)}
 function spreadOf(i){return Math.floor((i+1)/2)}
 function bkVisible(){return BK.spread?[2*spreadOf(BK.i)-1,2*spreadOf(BK.i)]:[Math.max(0,BK.i)]}
 function bkPrimary(){const v=bkVisible().filter(x=>x>=0&&x<BK.seq.length);return v.length?v[v.length-1]:-1}
@@ -1021,6 +1133,8 @@ async function bkPage(si,side,ctx){
   if(e.added){const a=document.createElement('div');a.className='added';a.textContent='ADDED';el.append(a)}
   if(p.bookmark){const r=document.createElement('div');r.className='ribbon';el.append(r)}
   if(p.note){const n=document.createElement('div');n.className='sticky';n.dataset.si=si;n.textContent=p.note;el.append(n)}
+  el.dataset.si=si;(p.pins||[]).forEach(pn=>{const d=document.createElement('div');d.className='pin';d.dataset.si=si;d.dataset.pid=pn.id;d.style.left=(pn.x*100)+'%';d.style.top=(pn.y*100)+'%';
+    const t=(pn.text||'').split('\n')[0].slice(0,28);d.innerHTML=`<span><b>${esc(t||'Note')}</b></span><i></i>`;el.append(d)});
   wearize(el,p,side);
   if(!BK.photo||p.kind==='insert'){const m=$('#bkMeasure');m.append(el);let f=fs;pc.style.fontSize=f+'px';
     let guard=0;while(pc.scrollHeight>pc.clientHeight+1&&guard++<14){f*=.92;pc.style.fontSize=f+'px'}el.remove()}
@@ -1063,7 +1177,7 @@ async function openBook(){BK.cmp=null;$('#bkBack').textContent='Back';
   closeMenu();closePagesQuiet();await bkSeq();BK.wear=proj.wear||'natural';BK.glare=proj.glare!==false;BK.seen=new Set();
   $('#book').classList.add('open');bkLabels();bkLayout();
   const at=proj.bookAt??(BK.spread?-1:0);BK.i=Math.min(Math.max(BK.spread?-1:0,at),BK.seq.length-1);bkUnzoom();await bkShow();
-  bkStatus('Swipe to turn pages. Pinch or double tap to zoom.')}
+  bkStatus('Swipe to turn pages. Press and hold a spot to pin a note there.')}
 function closePagesQuiet(){$('#pages').classList.remove('open')}
 function closeBook(){$('#book').classList.remove('open');bkClosePanel();guard(render)}
 function bkLabels(){$('#bkPhoto').classList.toggle('on',BK.photo);$('#bkWear').textContent={natural:'Wear',heavy:'Worn',off:'Clean'}[BK.wear];$('#bkWear').classList.toggle('on',BK.wear!=='off');
@@ -1085,26 +1199,28 @@ addEventListener('resize',()=>{if(!$('#book').classList.contains('open'))return;
 /* touch: swipe turns, pinch and double tap zoom, drag pans while zoomed */
 {const ptrs=new Map();let g=null,lastTap=0;const st=$('#bkStage');
   const rel=e=>{const r=st.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  st.addEventListener('pointerdown',e=>{if(e.target.closest('.figimg,.plink,.sticky,.ph'))return;ptrs.set(e.pointerId,rel(e));
+  st.addEventListener('pointerdown',e=>{if(e.target.closest('.plink,.sticky,.ph,.pin'))return;ptrs.set(e.pointerId,rel(e));if(g&&g.lp)clearTimeout(g.lp);
     if(ptrs.size===2){const[a,b]=[...ptrs.values()];g={pinch:true,d0:Math.hypot(a[0]-b[0],a[1]-b[1])||1,s0:BK.s,mx:(a[0]+b[0])/2,my:(a[1]+b[1])/2,tx0:BK.tx,ty0:BK.ty}}
-    else if(ptrs.size===1){const[x,y]=rel(e);g={x0:x,y0:y,tx0:BK.tx,ty0:BK.ty,moved:false}}});
+    else if(ptrs.size===1){const[x,y]=rel(e),cx=e.clientX,cy=e.clientY;g={x0:x,y0:y,tx0:BK.tx,ty0:BK.ty,moved:false};const me=g;
+      if(!BK.cmp)me.lp=setTimeout(()=>{if(g===me&&!me.moved&&ptrs.size===1){g=null;BK.lpDone=true;BK.noClick=Date.now();if(navigator.vibrate)navigator.vibrate(25);bkPinAt(cx,cy)}},560)}});
   st.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,rel(e));if(!g)return;
     if(g.pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),s=Math.min(4,Math.max(1,g.s0*d/g.d0)),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
       const px=(g.mx-g.tx0)/g.s0,py=(g.my-g.ty0)/g.s0;BK.s=s;BK.tx=mx-px*s;BK.ty=my-py*s;bkClamp();bkApply()}
-    else if(!g.pinch){const[x,y]=rel(e),dx=x-g.x0,dy=y-g.y0;if(Math.hypot(dx,dy)>8)g.moved=true;if(BK.s>1.02){BK.tx=g.tx0+dx;BK.ty=g.ty0+dy;bkClamp();bkApply()}}});
+    else if(!g.pinch){const[x,y]=rel(e),dx=x-g.x0,dy=y-g.y0;if(Math.hypot(dx,dy)>8){g.moved=true;clearTimeout(g.lp)}if(BK.s>1.02){BK.tx=g.tx0+dx;BK.ty=g.ty0+dy;bkClamp();bkApply()}}});
   const up=e=>{if(!ptrs.has(e.pointerId))return;const[x,y]=rel(e);ptrs.delete(e.pointerId);
     if(g&&g.pinch){if(ptrs.size<2){g=null;if(BK.s<1.06)bkUnzoom()}return}
-    if(!g)return;const G=g;g=null;const dx=x-G.x0,dy=y-G.y0;
-    if(BK.s<=1.02&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2){if(BK.cmp){const pane=BK.cmp.vert?(G.y0<st.clientHeight/2?'a':'b'):(G.x0<st.clientWidth/2?'a':'b');cmpTurn(pane,dx<0?1:-1)}else bkTurn(dx<0?1:-1);return}
-    if(G.moved)return;const now=Date.now();
+    if(!g)return;const G=g;g=null;clearTimeout(G.lp);const dx=x-G.x0,dy=y-G.y0;
+    if(BK.s<=1.02&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2){BK.noClick=Date.now();if(BK.cmp){const pane=BK.cmp.vert?(G.y0<st.clientHeight/2?'a':'b'):(G.x0<st.clientWidth/2?'a':'b');cmpTurn(pane,dx<0?1:-1)}else bkTurn(dx<0?1:-1);return}
+    if(G.moved){BK.noClick=Date.now();return}if(BK.pinMode){BK.pinMode=false;BK.noClick=Date.now();bkPinAt(e.clientX,e.clientY);return}const now=Date.now();
     if(now-lastTap<320){lastTap=0;if(BK.s>1.02)bkUnzoom();else{const px=(x-BK.tx)/BK.s,py=(y-BK.ty)/BK.s;BK.s=2.5;BK.tx=x-px*2.5;BK.ty=y-py*2.5;bkClamp();bkApply()}return}
     lastTap=now;if(BK.s<=1.02&&!BK.cmp){const fx=x/st.clientWidth;if(fx<.1)bkTurn(-1);else if(fx>.9)bkTurn(1)}};
   st.addEventListener('pointerup',up);st.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);g=null})}
 
 /* taps on things inside a page */
 $('#bkSpread').addEventListener('click',e=>{
-  if(BK.noClick&&Date.now()-BK.noClick<450)return;
-  const pg0=e.target.closest('.bpage');if(pg0&&pg0.dataset.pane==='b'){if(e.target.closest('.ph')){$('#lbImg').src=e.target.closest('.ph').src;$('#lightbox').classList.add('open')}else if(e.target.closest('.figimg,.plink,.sticky'))bkStatus('Switch to that book to open its figures and notes');return}
+  if(BK.lpDone){BK.lpDone=false;return}if(BK.noClick&&Date.now()-BK.noClick<450)return;
+  const pg0=e.target.closest('.bpage');if(pg0&&pg0.dataset.pane==='b'){if(e.target.closest('.ph')){$('#lbImg').src=e.target.closest('.ph').src;$('#lightbox').classList.add('open')}else if(e.target.closest('.figimg,.plink,.sticky,.pin'))bkStatus('Switch to that book to open its figures and notes');return}
+  const pin=e.target.closest('.pin');if(pin){bkPinPanel(+pin.dataset.si,pin.dataset.pid);return}
   const fig=e.target.closest('.figimg'),pl=e.target.closest('.plink'),stk=e.target.closest('.sticky'),ph=e.target.closest('.ph');
   if(fig){const si=+fig.dataset.si,fi=+fig.dataset.fi;bkOpenFigure(si,fi,null)}
   else if(pl){bkOpenFigure(+pl.dataset.si,+pl.dataset.fi,pl.dataset.pid)}
@@ -1120,23 +1236,37 @@ function bkClosePanel(){$('#bkPanel').classList.remove('open');$('#bkScrim').sty
 $('#bkScrim').onclick=bkClosePanel;
 const head=t=>`<div class="phead"><span>${t}</span><button class="pclose">Close</button></div>`;
 $('#bkCont').onclick=async()=>{
-  await bkSeq();const si=bkPrimary(),cur0=si>=0?await getPage(BK.seq[si].id):null;const marks=[],heads=[];
-  for(let k=0;k<BK.seq.length;k++){const p=await getPage(BK.seq[k].id);if(!p)continue;if(p.bookmark)marks.push(k);blocksOf(p.text).forEach(b=>{if(b.head)heads.push([k,b.text])})}
+  await bkSeq();const si=bkPrimary(),cur0=si>=0?await getPage(BK.seq[si].id):null;const marks=[],heads=[],pins=[];
+  for(let k=0;k<BK.seq.length;k++){const p=await getPage(BK.seq[k].id);if(!p)continue;if(p.bookmark)marks.push(k);(p.pins||[]).forEach(pn=>pins.push([k,(pn.text||'Note').slice(0,80)]));blocksOf(p.text).forEach(b=>{if(b.head)heads.push([k,b.text])})}
   const item=(k,t)=>`<button class="pitem" data-go="${k}">${esc(t)}<small>Page ${esc(BK.seq[k].label)}</small></button>`;
-  bkOpenPanel(head('Contents')+(cur0?`<h3>This page, ${esc(BK.seq[si].label)}</h3><div class="g2"><button id="bmBtn">${cur0.bookmark?'Remove bookmark':'Bookmark it'}</button><button id="ntBtn">${cur0.note?'Edit note':'Write a note'}</button></div>`:'')+
+  bkOpenPanel(head('Contents')+(cur0?`<h3>This page, ${esc(BK.seq[si].label)}</h3><div class="g2"><button id="bmBtn">${cur0.bookmark?'Remove bookmark':'Bookmark it'}</button><button id="ntBtn">${cur0.note?'Edit note':'Write a note'}</button></div><button class="full primary" id="pinBtn">Pin a note on a spot</button><div class="cap">You can also press and hold any spot on a page to pin a note there.</div>`:'')+
+    `<h3>Pinned notes</h3>${pins.length?pins.map(([k,t])=>item(k,t)).join(''):'<div class="cap">None yet</div>'}`+
     `<h3>Bookmarks</h3>${marks.length?marks.map(k=>item(k,'Bookmark')).join(''):'<div class="cap">None yet</div>'}`+
     `<h3>Sections</h3>${heads.length?heads.map(([k,t])=>item(k,t)).join(''):'<div class="cap">Headings show up here once the page text is read</div>'}`+
     `<h3>Start</h3><button class="pitem" data-go="${BK.spread&&!BK.cmp?-1:0}">Front of the book</button>`+
     (LIB.books.length>1?`<h3>Compare side by side</h3>`+LIB.books.filter(b=>b.id!==LIB.current).map(b=>`<button class="pitem" data-cmp="${b.id}">${esc(b.title||'Untitled book')}</button>`).join(''):''));
   $('#bkPanel').querySelectorAll('[data-cmp]').forEach(b=>b.onclick=()=>startCompare(b.dataset.cmp));
   $('#bkPanel').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{bkClosePanel();bkGo(+b.dataset.go)});
-  if(cur0){$('#bmBtn').onclick=async()=>{cur0.bookmark=!cur0.bookmark;await bkSave(cur0);bkClosePanel();await bkShow();bkStatus(cur0.bookmark?'Bookmarked':'Bookmark removed')};$('#ntBtn').onclick=()=>bkNotePanel(si)}};
+  if(cur0){$('#bmBtn').onclick=async()=>{cur0.bookmark=!cur0.bookmark;await bkSave(cur0);bkClosePanel();await bkShow();bkStatus(cur0.bookmark?'Bookmarked':'Bookmark removed')};$('#ntBtn').onclick=()=>bkNotePanel(si);$('#pinBtn').onclick=()=>{bkClosePanel();BK.pinMode=true;bkStatus('Tap the spot where the note goes')}}};
+function bkPinAt(cx,cy){
+  const pg=document.elementsFromPoint(cx,cy).map(el=>el.closest&&el.closest('.bpage')).find(el=>el&&el.dataset.si!=null&&el.dataset.pane!=='b');
+  if(!pg){bkStatus('Hold on a page to pin a note');return}const r=pg.getBoundingClientRect();
+  bkPinPanel(+pg.dataset.si,null,Math.min(.98,Math.max(.02,(cx-r.left)/r.width)),Math.min(.98,Math.max(.04,(cy-r.top)/r.height)))}
+async function bkPinPanel(si,pid,fx,fy){const e=BK.seq[si];if(!e)return;const p=await getPage(e.id);p.pins=p.pins||[];const pn=pid?p.pins.find(x=>x.id===pid):null;if(pid&&!pn)return;
+  bkOpenPanel(head('Pinned note, page '+esc(e.label))+`<h3>${pn?'Note':'New note'}</h3><textarea id="pnText" placeholder="What needs to be known about this spot">${esc(pn?pn.text:'')}</textarea>
+    <div class="g2"><button class="primary" id="pnSave">Save</button>${pn?'<button id="pnDel">Delete</button>':'<button id="pnCancel">Cancel</button>'}</div>${pn&&pn.t?`<div class="cap">Pinned ${esc(new Date(pn.t).toLocaleString())}</div>`:''}`);
+  setTimeout(()=>$('#pnText').focus(),250);
+  $('#pnSave').onclick=async()=>{const t=$('#pnText').value.trim();if(!t){bkStatus('Write the note first');return}
+    if(pn){pn.text=t;pn.edited=Date.now()}else p.pins.push({id:uid(),x:fx,y:fy,text:t,view:BK.photo?'photo':'page',t:Date.now()});
+    await bkSave(p);bkClosePanel();await bkShow();bkStatus('Note pinned')};
+  if(pn)$('#pnDel').onclick=async()=>{if(!confirm('Delete this pinned note?'))return;p.pins=p.pins.filter(x=>x.id!==pid);await bkSave(p);bkClosePanel();await bkShow();bkStatus('Note deleted')};
+  else $('#pnCancel').onclick=bkClosePanel}
 async function bkNotePanel(si){const p=await getPage(BK.seq[si].id);
   bkOpenPanel(head('Note on page '+esc(BK.seq[si].label))+`<h3>Note</h3><textarea id="ntText">${esc(p.note||'')}</textarea><div class="g2"><button class="primary" id="ntSave">Save</button><button id="ntDel">Remove note</button></div>`);
   $('#ntSave').onclick=async()=>{p.note=$('#ntText').value.trim();await bkSave(p);bkClosePanel();await bkShow()};
   $('#ntDel').onclick=async()=>{p.note='';await bkSave(p);bkClosePanel();await bkShow()}}
 $('#bkFind').onclick=async()=>{
-  await bkSeq();const texts=[];for(let k=0;k<BK.seq.length;k++){const p=await getPage(BK.seq[k].id);texts.push(((p&&p.text)||'')+' '+((p&&p.note)||'')+' '+((p&&p.figures)||[]).map(f=>(f.name||'')+' '+(f.parts||[]).map(x=>x.name).join(' ')).join(' '))}
+  await bkSeq();const texts=[];for(let k=0;k<BK.seq.length;k++){const p=await getPage(BK.seq[k].id);texts.push(((p&&p.text)||'')+' '+((p&&p.note)||'')+' '+((p&&p.pins)||[]).map(x=>x.text).join(' ')+' '+((p&&p.figures)||[]).map(f=>(f.name||'')+' '+(f.parts||[]).map(x=>x.name).join(' ')).join(' '))}
   bkOpenPanel(head('Find')+`<input id="fq" type="search" placeholder="Search the whole manual"><div id="fres"></div>`);
   const run=()=>{const q=$('#fq').value.trim().toLowerCase(),box=$('#fres');box.innerHTML='';if(q.length<2)return;let hits=0;
     texts.forEach((t,k)=>{const i=t.toLowerCase().indexOf(q);if(i<0)return;hits++;const sn=t.slice(Math.max(0,i-40),i+q.length+60).replace(/\s+/g,' ');
@@ -1181,7 +1311,7 @@ async function fillLib(){const box=$('#libList');box.innerHTML='';
     btn.innerHTML=`${esc(b.title||'Untitled book')}<small>${n} page${n===1?'':'s'}${b.id===LIB.current?', open now':''}</small>`;
     btn.onclick=()=>guard(()=>switchBook(b.id));box.append(btn)}}
 async function switchBook(id){if(id===LIB.current){closeMenu();return}if(LIB.current)await saveMeta();LIB.current=id;proj=Object.assign({order:[],title:'',lang:'eng'},await getBook(id));
-  await saveLib();cur=0;mode='result';procId=null;procCanvas=null;$('#titleIn').value=proj.title||'';$('#lang').value=proj.lang||'eng';closeMenu();await render();status('Opened '+(proj.title||'the book'))}
+  await saveLib();cur=0;mode='result';procId=null;procCanvas=null;$('#titleIn').value=proj.title||'';$('#lang').value=proj.lang||'eng';$('#reader').value=proj.reader||'claude-sonnet-5-5';closeMenu();await render();status('Opened '+(proj.title||'the book'))}
 async function newBook(P){const id=uid();P=Object.assign({order:[],title:'',lang:proj.lang||'eng'},P||{});await putBook(id,P);LIB.books.push({id,title:P.title||''});await saveLib();await switchBook(id);return id}
 $('#libNew').onclick=()=>guard(async()=>{await newBook();status('New book started. Add its photos.')});
 $('#libDel').onclick=()=>guard(async()=>{
@@ -1435,7 +1565,7 @@ $('#lfSizes').onclick=()=>{LF.sizes={on:'all',all:'off',off:'on'}[LF.sizes];cons
 $('#lfReset').onclick=async()=>{const f=LF.f;if(!f||!f.dims)return;const segs=segsOf(f);f.dims.forEach(d=>{d.hide=false;autoAttach(d,segs)});LF.sel=null;$('#lfCard').classList.remove('open');await liftSave();lfDims();lfStatus('Sizes put back where they were found')};
 $('#lfRemove').onclick=async()=>{const d=LF.sel;if(!d)return;d.hide=true;LF.sel=null;$('#lfCard').classList.remove('open');await liftSave();lfDims();lfStatus('Size removed. Reset sizes brings it back.')};
 $('#lfDone').onclick=()=>{LF.sel=null;$('#lfCard').classList.remove('open');lfDims()};
-$('#lfDepth').addEventListener('input',e=>{const f=LF.f;if(!f||!L)return;f.wd=e.target.value/100;lfBuild();lfDims();cshow');clearLF._dt);LF._dt=setTimeout(liftSave,400)});
+$('#lfDepth').addEventListener('input',e=>{const f=LF.f;if(!f||!L)return;f.wd=e.target.value/100;lfBuild();lfDims();clearTimeout(LF._dt);LF._dt=setTimeout(liftSave,400)});
 $('#stLift').onclick=()=>{if(!ST)return;const fi=ST.page.figures.indexOf(ST.fig);if(fi>=0)openLift(ST.page.id,fi,'studio')};
 
 /* drag a figure up off the book page */
@@ -1443,7 +1573,7 @@ $('#stLift').onclick=()=>{if(!ST)return;const fi=ST.page.figures.indexOf(ST.fig)
   sp.addEventListener('pointerdown',e=>{const im=e.target.closest('.figimg');if(!im||BK.s>1.02||BK.busy)return;const pg=im.closest('.bpage');if(pg&&pg.dataset.pane==='b')return;
     D={im,id:e.pointerId,x0:e.clientX,y0:e.clientY,on:false,gh:null};try{im.setPointerCapture(e.pointerId)}catch(_){}});
   sp.addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.id)return;const dx=e.clientX-D.x0,dy=e.clientY-D.y0;
-    if(!D.on){if(dy<-12&&Math.abs(dy)>Math.abs(dx)*1.3){D.on=true;const r=D.im.getBoundingClientRect(),g=D.im.cloneNode();g.className='liftghost';g.removeAttribute('style');
+    if(!D.on){if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)){try{D.im.releasePointerCapture(D.id)}catch(_){}D=null;return}if(dy<-12&&Math.abs(dy)>Math.abs(dx)*1.3){D.on=true;const r=D.im.getBoundingClientRect(),g=D.im.cloneNode();g.className='liftghost';g.removeAttribute('style');
         Object.assign(g.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});document.body.append(g);D.gh=g;D.im.style.visibility='hidden'}else return}
     const up=Math.max(0,-dy),ready=up>70;D.gh.style.transform=`translate(${dx*.25}px,${-up}px) scale(${1+Math.min(.12,up/900)})`;
     if(ready&&!D.gh.classList.contains('ready'))bkStatus('Let go to lift it into 3D');D.gh.classList.toggle('ready',ready)});
@@ -1457,7 +1587,7 @@ $('#stLift').onclick=()=>{if(!ST)return;const fi=ST.page.figures.indexOf(ST.fig)
 
 /* boot */
 window.addEventListener('resize',()=>{if(!page)return;if(mode==='corners'&&srcImg)drawCorners();else if(procCanvas)drawResult()});
-(async()=>{db=await openDB();await loadLibrary();$('#titleIn').value=proj.title||'';$('#lang').value=proj.lang||'eng';
+(async()=>{db=await openDB();await loadLibrary();$('#titleIn').value=proj.title||'';$('#lang').value=proj.lang||'eng';$('#reader').value=proj.reader||'claude-sonnet-5-5';
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();await render()})();
 </script>
   <!-- =====================================================================

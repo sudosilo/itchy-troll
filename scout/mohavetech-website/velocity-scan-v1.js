@@ -127,12 +127,30 @@ repos.forEach(r => {
   times.forEach(t => allTimes.push(t));
   const ses = sessions(times, r.name);
   ses.list.forEach(x => allSessions.push(x));
+  r.times = times;
   r.commits = times.length;
   r.sessions = ses.count;
   r.realHours = ses.hours;
 });
 
 repos.sort((a, b) => b.lines - a.lines);
+
+// Month by month, in Pacific time: commits, sessions and real hours across all repos (overlapping sessions count once),
+// repos created and repos worked on, and the lines in the repos created that month.
+function monthly() {
+  const mon = t => new Date((t - 8 * 3600) * 1000).toISOString().slice(0, 7);
+  const m = {};
+  const get = k => (m[k] = m[k] || { commits: 0, sessions: 0, realHours: 0, created: [], touched: [], newLines: 0 });
+  const byMonth = {};
+  repos.forEach(r => {
+    const touched = new Set();
+    r.times.forEach(t => { const k = mon(t); get(k).commits++; (byMonth[k] = byMonth[k] || []).push(t); touched.add(k); });
+    touched.forEach(k => get(k).touched.push(r.name));
+    if (r.created) { const k = r.created.slice(0, 7); get(k).created.push(r.name); get(k).newLines += r.lines; }
+  });
+  Object.keys(byMonth).forEach(k => { const s = sessions(byMonth[k]); m[k].sessions = s.count; m[k].realHours = s.hours; });
+  return m;
+}
 
 const out = {
   generated: new Date().toISOString(),
@@ -142,8 +160,10 @@ const out = {
   sessionGapMinutes: SESSION_GAP,
   realHours: sessions(allTimes).hours,
   sessions: sessions(allTimes).count,
-  repos
+  repos,
+  months: monthly()
 };
+repos.forEach(r => { delete r.times; });
 // Field Twin correlation: which coding sessions happened while a work ticket was open.
 // Only totals are saved, since this file is public. No places, addresses or ticket details leave the database.
 function fieldTwin() {

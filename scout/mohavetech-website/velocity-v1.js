@@ -113,12 +113,14 @@
       var m = window.mohaveCostModel(d), sp = window.MOHAVE_SPEND;
       var usd = function (n) { return n >= 100 ? '$' + fmt(n) : n >= 1 ? '$' + n.toFixed(2) : (n * 100).toFixed(1) + ' cents'; };
       h += '<h2>Cost Of Code</h2>';
-      h += '<p>Subscriptions: ' + sp.items.map(function (x) { return esc(x[0]) + ' $' + x[1] + (x[2] ? ' since ' + esc(x[2]) : ''); }).join(', ') + '</p>';
+      h += '<p>Subscriptions: ' + sp.items.map(function (x) { return esc(x[0]) + ' $' + x[1] + (x[2] ? (new Date(x[2] + 'T00:00:00').getTime() > Date.now() ? ' starting ' : ' since ') + esc(x[2]) : '') + (x[3] ? ' until ' + esc(x[3]) : ''); }).join(', ') + '</p>';
       if (sp.bills && sp.bills.length) h += '<p>Usage bills: ' + sp.bills.map(function (b) { return esc(b[0]) + ' $' + b[2].toFixed(2) + ' on ' + esc(b[1]); }).join(', ') + '</p>';
+      if (sp.income && sp.income.length) h += '<p>Income: ' + sp.income.map(function (i) { return esc(i[0]) + ' $' + i[2].toFixed(2) + ' on ' + esc(i[1]); }).join(', ') + '</p>';
       h += '<p>Spent since ' + esc(d.start) + ': about ' + usd(m.spent) + '</p>';
-      h += '<p>Cost per line of code: ' + usd(m.perLine) + '</p>';
-      h += '<p>Cost per 2016 build hour: ' + usd(m.perHour) + '</p>';
-      h += '<p style="font-size:13px">Each plan is counted from its own start date at today\'s prices, plus every usage bill listed. Every dollar counts against the code, including tokens that went into anything else.</p>';
+      if (m.earned) h += '<p>Earned: ' + usd(m.earned) + ', for a net cost of about ' + usd(m.net) + '</p>';
+      h += '<p>Net cost per line of code: ' + usd(m.perLine) + '</p>';
+      h += '<p>Net cost per 2016 build hour: ' + usd(m.perHour) + '</p>';
+      h += '<p style="font-size:13px">Each plan is counted from its own start date at today\'s prices, plus every usage bill listed, less any income. Every dollar counts against the code, including tokens that went into anything else.</p>';
     }
     h += '<h2>How This Is Figured</h2>';
     if (d.realHours) h += '<p style="font-size:13px">Real hours come from commit times. Commits less than ' + (d.sessionGapMinutes || 45) + ' minutes apart count as one work session, timed from the first commit to the last plus 15 minutes of lead in. Bot commits are left out, and so are commits whose message was pushed to five or more repos at once, since those are scripted bulk changes like the footer. Sessions on different projects at the same time count once in the total.</p>';

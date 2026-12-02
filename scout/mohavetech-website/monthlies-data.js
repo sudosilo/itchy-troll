@@ -1,6 +1,152 @@
 // Monthly reviews for mohave.wtf. Add one object per month to the top of the list.
 // Each month renders as a slide deck in monthlies.html and as a tab under Statistics.
+// Before writing a monthly review, read mohavetech-goals-v1.md and report only the goals that were hit.
 var MONTHLIES = [
+  {
+    id: "2026-11",
+    title: "November 2026",
+    subtitle: "Monthly portfolio review",
+    published: "2026-12-01",
+    slides: [
+      {
+        type: "title",
+        kicker: "Mohave Technology Group",
+        heading: "November 2026 in review",
+        body: "The first month measured in real hours, real cost and store listings. Sourced from mohave.wtf, the commit history of every sudosilo repository, Field Twin and the store scans."
+      },
+      {
+        type: "stats",
+        heading: "The month in four numbers",
+        stats: [
+          { value: "188", label: "apps on the Vercel index, up from 144 on November 1" },
+          { value: "73%", label: "of apps updated in November (138 of 188)" },
+          { value: "84", label: "new repositories" },
+          { value: "1,340", label: "hands-on commits across all repositories, bots and bulk pushes left out" }
+        ]
+      },
+      {
+        type: "stats",
+        heading: "Time and money",
+        stats: [
+          { value: "216", label: "real hours from 182 work sessions, up from 162 hours in October" },
+          { value: "76,303", label: "lines of code in the repositories created in November" },
+          { value: "$206.91", label: "spent: $151 in subscriptions, a $26.91 Railway bill and the $29 Etsy setup" },
+          { value: "$0.83", label: "net per real hour of coding after $27 earned from a Claude Team seat share and a donation" }
+        ]
+      },
+      {
+        type: "bars",
+        heading: "October against November",
+        note: "Real hours of hands-on coding. A work session is commits less than 45 minutes apart, plus 15 minutes of lead-in.",
+        bars: [
+          { label: "October", value: 162 },
+          { label: "November", value: 216 }
+        ]
+      },
+      {
+        type: "bars",
+        heading: "Commits",
+        note: "Hands-on commits across every repository.",
+        bars: [
+          { label: "October", value: 902 },
+          { label: "November", value: 1340 }
+        ]
+      },
+      {
+        type: "bars",
+        heading: "Portfolio size",
+        note: "Apps on the Vercel index of mohave.wtf.",
+        bars: [
+          { label: "Oct 1", value: 71 },
+          { label: "Nov 1", value: 144 },
+          { label: "Dec 1", value: 188 }
+        ]
+      },
+      {
+        type: "bars",
+        heading: "When apps were last updated",
+        note: "Apps whose most recent update fell in each week of November. The last week includes the footer push that redeployed every app.",
+        bars: [
+          { label: "Nov 1 to 7", value: 4 },
+          { label: "Nov 8 to 14", value: 15 },
+          { label: "Nov 15 to 21", value: 9 },
+          { label: "Nov 22 to 30", value: 110 }
+        ]
+      },
+      {
+        type: "stack",
+        heading: "Portfolio health by age",
+        note: "Same colors as the index. As of December 1.",
+        parts: [
+          { label: "Under 7 days", value: 100, color: "#2e9d4f" },
+          { label: "7 to 30 days", value: 38, color: "#d6b400" },
+          { label: "30 to 60 days", value: 42, color: "#e07b1a" },
+          { label: "60 to 90 days", value: 7, color: "#cc3333" },
+          { label: "Over 90 days", value: 1, color: "#8a8a8a" }
+        ],
+        body: "100 apps are green. The 42 orange apps are mostly the access terminals, the music pages and the October game builds."
+      },
+      {
+        type: "text",
+        heading: "Hosting beyond Vercel",
+        body: "188 apps on Vercel, 14 on GitHub Pages, 5 websites and 19 APIs on Railway, and 1 Worker on Cloudflare. Four apps moved off Vercel to GitHub Pages to free project slots and stay online as building blocks. Every host is scanned every three hours and each app shows its host as a button on its row.",
+        list: ["bitfield-synth", "pipeline-builder", "termbeat", "welcome-to-the-madness"],
+        listLabel: "Moved from Vercel to GitHub Pages"
+      },
+      {
+        type: "text",
+        heading: "On sale",
+        body: "30 listings across four stores: 8 on Shopify, 8 on Gumroad, 7 on Etsy and 7 on itch.io. Seven games sit on all four. Raineurysm is on Gumroad only. The CrazyGames account was approved and MobbyHill is headed to Newgrounds.",
+        list: ["EDMIA", "Gladhand Dockyard", "Mill-ionaire", "MobbyHill", "Packet Baron", "Sky Flow", "Tile-topia"],
+        listLabel: "On every store"
+      },
+      {
+        type: "text",
+        heading: "Coding and the day job",
+        body: "Field Twin tickets have been matched against coding sessions since November 15. 13.6 hours of coding fell while a work ticket was open and 102.1 hours fell outside them. The busiest coding hours are 9 to 11 in the morning and 2 in the afternoon."
+      },
+      {
+        type: "text",
+        heading: "Biggest new builds",
+        body: "hubview, the exploded view car, took the most time of any new repository at 37 hours. rainbow-run and cliprig are the largest new code bases at about 4,400 lines each. Across the whole account there are now 223 repositories holding 223,863 distinct lines."
+      },
+      {
+        type: "text",
+        heading: "Added and retired",
+        body: "60 apps were added to the index and 12 were retired. Four more moved to GitHub Pages rather than being retired.",
+        list: ["cypher-wars", "hackercons", "infinite-centerpoint", "irrigation-station", "open-pipeline", "pancake-orange", "pancakes", "screensaver-musicfx", "swh-sumbler", "threat-atlas", "tower-builder", "tunnelfx"],
+        listLabel: "Retired in November"
+      },
+      {
+        type: "text",
+        heading: "Infrastructure",
+        body: "The app list now syncs itself every three hours from Vercel, GitHub Pages, Railway, Cloudflare and the stores, with no phone commands. Every app got the new footer through a batched redeploy that works around the daily deploy limit. The hub gained three looks with a dark mode, a sticky notes view, and a statistics drop-down on every app with lines of code, real hours and AI cost."
+      },
+      {
+        type: "text",
+        heading: "October plan against the result",
+        body: "The plan was to retire the carryover first and refresh the yellow apps before they turned orange. 138 apps were updated, so most of the yellows were caught. pipeline-builder was kept and moved to GitHub Pages instead of retired. virality-trader is still untouched."
+      },
+      {
+        type: "text",
+        heading: "Carryover",
+        body: "50 apps were not updated in November. Seven have not been touched since September or earlier.",
+        list: ["cabin-viewer", "chromatogram", "dronesim-blue", "polygon-arcade", "skwiggle", "spirits-atlas", "virality-trader"],
+        listLabel: "Not updated since September"
+      },
+      {
+        type: "text",
+        heading: "December plan",
+        body: "Refresh the 50 orange, red and gray apps, starting with the seven September holdovers. Add MobbyHill's Newgrounds link and the first CrazyGames game once they go live. Put the seven earlier Railway bills on record so the cost of code covers every month."
+      },
+      {
+        type: "title",
+        kicker: "Outlook",
+        heading: "From building to selling",
+        body: "Output rose again, about a third more hours and half again as many commits as October, for $179.91 net. The work now is turning listings into sales."
+      }
+    ]
+  },
   {
     id: "2026-10",
     title: "October 2026",
