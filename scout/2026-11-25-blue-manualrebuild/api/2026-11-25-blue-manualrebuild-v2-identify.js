@@ -3,11 +3,12 @@
 const MODELS = new Set(['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']);
 const ALLOWED = [/^https:\/\/2026-11-25-blue-manualrebuild[a-z0-9-]*\.vercel\.app$/, /^http:\/\/localhost(:\d+)?$/];
 const hits = new Map();
+const signedIn = require('./_2026-11-25-blue-manualrebuild-auth.js');
 
 function prompt(b) {
   return `You are helping a field technician rebuild a printed machine manual as an interactive exploded 3D view.
 
-Image 1 is the figure being rebuilt. It is ${b.w} pixels wide and ${b.h} pixels tall. Any other images are other figures from the same manual page, often the same machine from another side or from the top. Use them, the page text and the manual title to work out what each component is and how far it runs front to back.
+Image 1 is the figure being rebuilt. It is ${b.w} pixels wide and ${b.h} pixels tall. Any other images are other figures from the same manual page, often the same machine from another side or from the top, or real photos of the machine. Real photos show what parts look like and help you name them. Use them, the page text and the manual title to work out what each component is and how far it runs front to back.
 
 Manual title: ${b.title || 'unknown'}
 Figure name: ${b.figName || 'unknown'}
@@ -33,6 +34,7 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (!ok) return res.status(403).json({ error: 'Not allowed from this site' });
+  if (!(await signedIn(req))) return res.status(401).json({ error: 'Sign in again, your session ran out' });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'The Claude key is not set on the server yet' });
 
   const ip = (req.headers['x-forwarded-for'] || '').split(',')[0] || 'x';
@@ -47,7 +49,8 @@ module.exports = async (req, res) => {
   const info = { w: +b.w || 0, h: +b.h || 0, title: String(b.title || '').slice(0, 200), figName: String(b.figName || '').slice(0, 100), text: String(b.text || '').slice(0, 8000) };
 
   const content = [];
-  imgs.forEach((data, i) => { content.push({ type: 'text', text: 'Image ' + (i + 1) + (i ? ', another figure from the same page' : ', the figure being rebuilt') }); content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }); });
+  const labels = Array.isArray(b.labels) ? b.labels : []; // GREEN PHONE EDIT: the app can mark an image as a real photo of the machine
+  imgs.forEach((data, i) => { content.push({ type: 'text', text: 'Image ' + (i + 1) + ', ' + (String(labels[i] || '').slice(0, 120) || (i ? 'another figure from the same page' : 'the figure being rebuilt')) }); content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }); });
   content.push({ type: 'text', text: prompt(info) });
 
   try {

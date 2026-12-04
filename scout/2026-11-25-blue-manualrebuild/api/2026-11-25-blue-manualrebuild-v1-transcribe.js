@@ -2,6 +2,7 @@
 const MODELS = new Set(['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']);
 const ALLOWED = [/^https:\/\/2026-11-25-blue-manualrebuild[a-z0-9-]*\.vercel\.app$/, /^http:\/\/localhost(:\d+)?$/];
 const hits = new Map();
+const signedIn = require('./_2026-11-25-blue-manualrebuild-auth.js');
 
 const PROMPT = `You are transcribing one photographed page of a printed manual so it can be rebuilt as a clean digital book.
 
@@ -27,6 +28,7 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (!ok) return res.status(403).json({ error: 'Not allowed from this site' });
+  if (!(await signedIn(req))) return res.status(401).json({ error: 'Sign in again, your session ran out' });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'The Claude key is not set on the server yet' });
 
   const ip = (req.headers['x-forwarded-for'] || '').split(',')[0] || 'x';

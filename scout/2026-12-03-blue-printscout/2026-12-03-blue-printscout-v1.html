@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Printscout</title>
+<style>
+  :root {
+    --bg: #f6f8fc;
+    --card: #ffffff;
+    --ink: #14213d;
+    --muted: #5b6b88;
+    --blue: #1f6feb;
+    --blue-soft: #e3edff;
+    --line: #d7e0ef;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .bar {
+    position: fixed; top: 0; left: 0; right: 0; height: 58px; z-index: 20;
+    display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: var(--card); border-bottom: 3px solid var(--blue);
+  }
+  .bar h1 { font-size: 19px; margin: 0; flex: 1; letter-spacing: .3px; }
+  .bar h1 span { color: var(--blue); }
+  .iconbtn, .scanbtn {
+    height: 42px; border: 0; border-radius: 10px; font-size: 16px; font-weight: 600;
+  }
+  .iconbtn { width: 46px; background: var(--blue-soft); color: var(--blue); font-size: 22px; }
+  .scanbtn { width: 108px; background: var(--blue); color: #fff; }
+  .scanbtn:disabled { opacity: .55; }
+  .status {
+    position: fixed; top: 58px; left: 0; right: 0; height: 30px; z-index: 19;
+    display: flex; align-items: center; padding: 0 14px; font-size: 13px; color: var(--muted);
+    background: var(--bg); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  main { padding: 98px 12px 40px; max-width: 760px; margin: 0 auto; }
+  .part {
+    background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--blue);
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: grid;
+    grid-template-columns: 44px 1fr; gap: 4px 10px; cursor: pointer;
+  }
+  .rank { grid-row: span 2; font-size: 24px; font-weight: 800; color: var(--blue); align-self: center; text-align: center; }
+  .label { font-weight: 700; font-size: 16px; }
+  .stats { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .meter { grid-column: 2; height: 6px; background: var(--blue-soft); border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .meter i { display: block; height: 100%; background: var(--blue); }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; line-height: 1.6; }
+  .scrim { position: fixed; inset: 0; background: rgba(20,33,61,.35); z-index: 30; display: none; }
+  .scrim.on { display: block; }
+  .menu {
+    position: fixed; top: 0; bottom: 0; left: 0; width: min(78vw, 320px); z-index: 31;
+    background: var(--card); border-right: 3px solid var(--blue); padding: 16px; overflow-y: auto;
+    transform: translateX(-105%); transition: transform .18s ease;
+  }
+  .menu.on { transform: none; }
+  details { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+  summary { padding: 12px; font-weight: 700; cursor: pointer; }
+  .opt { display: block; width: 100%; text-align: left; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: none; font-size: 15px; color: var(--ink); }
+  .opt.sel { color: var(--blue); font-weight: 700; background: var(--blue-soft); }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: 82vh; z-index: 31;
+    background: var(--card); border-top: 4px solid var(--blue); border-radius: 16px 16px 0 0;
+    padding: 16px; overflow-y: auto; transform: translateY(105%); transition: transform .18s ease;
+  }
+  .sheet.on { transform: none; }
+  .sheet h2 { margin: 0 44px 8px 0; font-size: 18px; }
+  .close { position: absolute; top: 10px; right: 10px; }
+  .ex { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; line-height: 1.45; }
+  .ex a { color: var(--blue); text-decoration: none; font-weight: 600; word-break: break-word; }
+  .ex small { color: var(--muted); display: block; }
+  .tag { display: inline-block; background: var(--blue-soft); color: var(--blue); border-radius: 999px; padding: 4px 10px; margin: 3px; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <button class="iconbtn" id="menuBtn" aria-label="Menu">&#9776;</button>
+    <h1>Print<span>scout</span></h1>
+    <button class="scanbtn" id="scanBtn">Rescan</button>
+  </div>
+  <div class="status" id="status">Loading</div>
+
+  <main id="list"><div class="empty">Loading the latest Etsy scan</div></main>
+
+  <div class="scrim" id="scrim"></div>
+
+  <nav class="menu" id="menu">
+    <details open>
+      <summary>Rank by</summary>
+      <button class="opt sel" data-sort="score">Blended demand</button>
+      <button class="opt" data-sort="listings">Most listings</button>
+      <button class="opt" data-sort="favorites">Most favorites</button>
+      <button class="opt" data-sort="favoritesPerListing">Favorites per listing</button>
+      <button class="opt" data-sort="shopSales">Shop sales behind it</button>
+    </details>
+    <details>
+      <summary>Show</summary>
+      <button class="opt sel" data-show="10">Top ten</button>
+      <button class="opt" data-show="25">Top twenty five</button>
+      <button class="opt" data-show="999">Everything</button>
+    </details>
+    <details>
+      <summary>Top tags</summary>
+      <div id="tags" style="padding:8px"></div>
+    </details>
+    <details>
+      <summary>About this scan</summary>
+      <div id="about" class="stats" style="padding:12px"></div>
+    </details>
+  </nav>
+
+  <section class="sheet" id="sheet">
+    <button class="iconbtn close" id="closeSheet" aria-label="Close">&times;</button>
+    <h2 id="sheetTitle"></h2>
+    <div class="stats" id="sheetStats"></div>
+    <div id="sheetBody"></div>
+  </section>
+
+<script>
+const API = "/api/printscout-v1";
+let data = null;
+let sortKey = "score";
+let showN = 10;
+let poll = null;
+
+const $ = (id) => document.getElementById(id);
+const money = (v, c) => v == null ? "n/a" : (c === "USD" || !c ? "$" : c + " ") + v.toFixed(2);
+const esc = (s) => String(s || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+function closeAll() {
+  $("menu").classList.remove("on");
+  $("sheet").classList.remove("on");
+  $("scrim").classList.remove("on");
+}
+$("menuBtn").onclick = () => { $("menu").classList.add("on"); $("scrim").classList.add("on"); };
+$("scrim").onclick = closeAll;
+$("closeSheet").onclick = closeAll;
+
+document.querySelectorAll("[data-sort]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-sort]").forEach((x) => x.classList.remove("sel"));
+  b.classList.add("sel"); sortKey = b.dataset.sort; render();
+});
+document.querySelectorAll("[data-show]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-show]").forEach((x) => x.classList.remove("sel"));
+  b.classList.add("sel"); showN = +b.dataset.show; render();
+});
+
+function render() {
+  const r = data && data.report;
+  if (!r) {
+    $("list").innerHTML = '<div class="empty">' + (data && data.lastError ? esc(data.lastError) : "First scan is running. This page updates on its own.") + "</div>";
+    return;
+  }
+  const parts = r.parts.slice().sort((a, b) => (b[sortKey] || 0) - (a[sortKey] || 0)).slice(0, showN);
+  const max = Math.max(1, ...parts.map((p) => p[sortKey] || 0));
+  $("list").innerHTML = parts.map((p, i) => `
+    <div class="part" data-id="${p.id}">
+      <div class="rank">${i + 1}</div>
+      <div class="label">${esc(p.label)}</div>
+      <div class="stats">${p.listings} listings from ${p.shops} shops, ${p.favorites.toLocaleString()} favorites, median ${money(p.medianPrice)}</div>
+      <div class="meter"><i style="width:${Math.round(100 * (p[sortKey] || 0) / max)}%"></i></div>
+    </div>`).join("");
+  document.querySelectorAll(".part").forEach((el) => el.onclick = () => openPart(el.dataset.id));
+  $("tags").innerHTML = r.topTags.map((t) => `<span class="tag">${esc(t.tag)} ${t.count}</span>`).join("");
+  $("about").innerHTML = `Scanned ${r.totalListings.toLocaleString()} unique 3D printed listings and ${r.shopsSampled} shops in ${r.seconds} seconds.<br>Last scan ${new Date(r.generatedAt).toLocaleString()}.<br>Search terms: ${r.keywords.map(esc).join(", ")}.`;
+}
+
+function openPart(id) {
+  const p = data.report.parts.find((x) => x.id === id);
+  if (!p) return;
+  $("sheetTitle").textContent = p.label;
+  $("sheetStats").innerHTML = `${p.listings} listings, ${p.shops} shops, ${p.favorites.toLocaleString()} favorites, ${p.favoritesPerListing.toFixed(1)} favorites per listing, median ${money(p.medianPrice)}, ${p.shopSales.toLocaleString()} lifetime sales across sampled shops in this group`;
+  $("sheetBody").innerHTML = p.examples.map((e) => `
+    <div class="ex"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>
+    <small>${e.favorites.toLocaleString()} favorites, ${money(e.price, e.currency)}${e.shop ? ", " + esc(e.shop) : ""}</small></div>`).join("");
+  $("sheet").classList.add("on"); $("scrim").classList.add("on");
+}
+
+function setStatus() {
+  if (!data) return;
+  const btn = $("scanBtn");
+  btn.disabled = data.scanning;
+  btn.textContent = data.scanning ? "Scanning" : "Rescan";
+  if (data.scanning) {
+    const pr = data.progress;
+    $("status").textContent = "Scanning " + pr.step + (pr.total ? " " + pr.done + " of " + pr.total : "");
+  } else if (data.lastError) {
+    $("status").textContent = "Error: " + data.lastError;
+  } else if (data.report) {
+    $("status").textContent = data.report.totalListings.toLocaleString() + " listings, scanned " + new Date(data.report.generatedAt).toLocaleString();
+  } else {
+    $("status").textContent = "Waiting for first scan";
+  }
+}
+
+async function load() {
+  try {
+    const res = await fetch(API + "/report", { cache: "no-store" });
+    data = await res.json();
+  } catch (e) {
+    data = { scanning: false, lastError: "Backend not reachable", report: data && data.report };
+  }
+  setStatus(); render();
+  clearTimeout(poll);
+  if (data.scanning || !data.report) poll = setTimeout(load, 4000);
+}
+
+$("scanBtn").onclick = async () => {
+  $("scanBtn").disabled = true;
+  await fetch(API + "/scan", { method: "POST" }).catch(() => {});
+  setTimeout(load, 800);
+};
+
+load();
+</script>
+</body>
+</html>
