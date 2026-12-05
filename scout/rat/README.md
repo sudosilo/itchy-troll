@@ -8,6 +8,6 @@ Live at rat-site-gilt.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. Added phone mode and device detection. Tracks now come from a shared library, and a Haunt Me tile was added to the hub.
+Latest change. 2026-11-29, v2026.11.29. Merged the RAT-30 Visual Deck into the site as deck.html. A DECK button in the player opens the deck with the current track loaded, and the deck has a TRACKS button back to the hub.
 
 See CHANGELOG.md for the full history.

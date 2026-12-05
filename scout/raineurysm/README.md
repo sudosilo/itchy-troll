@@ -8,6 +8,6 @@ Live at raineurysm.vercel.app
 
 This app is checked every morning by Control Troll, an automated test system that loads every app and clicks through its features.
 
-Latest change. Added twelve more puzzle levels, for twenty four in all, with fixed pieces, lower faucets, and a cup splitter level. Added velocity settings for how much drop size and speed change loudness, plus octave jump speed and an on or off switch. Added fall speed for lanes and a storm that stays on the beat. Settings are kept on the phone.
+Latest change. 2026-12-02, v2026.12.02. Added a Windows desktop build for Steam.
 
 Full history is in CHANGELOG.md.

@@ -1,5 +1,7 @@
 MobbyHill changelog
 
+2026-11-30, v2026.11.30. Added a CrazyGames build of MobbyHill, with covers and preview videos for the store listing.
+
 2026-11-28, v2026.11.28. MobbyHill is now a small shell plus two code modules, data.js and game.js. On start the shell asks the update server for the newest release, loads it, and keeps it saved so the game still plays offline. With no server and nothing saved it runs the modules bundled with it. Copies anywhere get updates, and a notice shows when a newer release is out. Added a license for redistribution and store page images and a description.
 
 2026-11-18, v2026.11.18. Sign in now works with your own email or an outside sign in provider.
