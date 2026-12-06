@@ -1,0 +1,308 @@
+// Patchwatch agent: polls Aikido, writes a vague public security patch log,
+// and rotates low risk repos off the scan list so waiting repos get scanned.
+const http = require('http');
+const { createClient } = require('redis');
+const { runHunt, advisoryDraft } = require('./patchwatch-hunter-v1');
+
+const BASE = process.env.AIKIDO_BASE || 'https://app.aikido.dev';
+const CAP = Number(process.env.REPO_CAP || 250);
+const ROTATE_PER_RUN = Number(process.env.ROTATE_PER_RUN || 10);
+const LOOP_MINUTES = Number(process.env.LOOP_MINUTES || 60);
+const HUNT_HOURS = Number(process.env.HUNT_HOURS || 24);
+const HUNT_KEY = process.env.HUNT_KEY || '';
+const PORT = Number(process.env.PORT || 8080);
+const BLOCKING = ['critical', 'high', 'medium'];
+const DOMAIN_CAP = Number(process.env.DOMAIN_CAP || 100);
+const VERCEL_TOKEN = process.env.VERCEL_TOKEN || '';
+
+const CATEGORY = {
+  open_source: 'a third party library',
+  leaked_secret: 'credential handling',
+  sast: 'application code',
+  iac: 'deployment configuration',
+  surface_monitoring: 'web server configuration',
+  scm_security: 'the build pipeline',
+  mobile: 'the Android app',
+  cloud: 'cloud configuration',
+  eol: 'an outdated runtime',
+  malware: 'a third party library',
+  ai_pentest: 'application behavior',
+};
+
+const redis = createClient({ url: process.env.REDIS_URL });
+redis.on('error', (e) => console.error('redis', e.message));
+
+let token = null;
+let tokenExpires = 0;
+let lastRun = null;
+let running = false;
+
+async function getToken() {
+  if (token && Date.now() < tokenExpires - 60000) return token;
+  const basic = Buffer.from(`${process.env.AIKIDO_CLIENT_ID}:${process.env.AIKIDO_CLIENT_SECRET}`).toString('base64');
+  const r = await fetch(`${BASE}/api/oauth/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ grant_type: 'client_credentials' }),
+  });
+  if (!r.ok) throw new Error(`token ${r.status} ${await r.text()}`);
+  const j = await r.json();
+  token = j.access_token;
+  tokenExpires = Date.now() + (j.expires_in || 3600) * 1000;
+  return token;
+}
+
+let lastCall = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(method, path, body, retried) {
+  const wait = lastCall + 3500 - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastCall = Date.now();
+  const t = await getToken();
+  const r = await fetch(`${BASE}/api/public/v1${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 429 && !retried) {
+    await sleep(65000);
+    return api(method, path, body, true);
+  }
+  if (!r.ok) throw new Error(`${method} ${path} ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+async function listRepos(includeInactive) {
+  const out = [];
+  for (let page = 0; page < 100; page++) {
+    const batch = await api('GET', `/repositories/code?per_page=200&page=${page}&include_inactive=${includeInactive}`);
+    const items = Array.isArray(batch) ? batch : batch.repositories || batch.data || [];
+    out.push(...items);
+    if (items.length < 200) break;
+  }
+  return out;
+}
+
+async function exportIssues() {
+  const j = await api('GET', '/issues/export?format=json&filter_status=all');
+  return Array.isArray(j) ? j : j.issues || j.data || [];
+}
+
+function dayOf(ts) {
+  const ms = ts > 1e12 ? ts : ts * 1000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+async function writePatchLog(issues, activeIds, deactivatedIds) {
+  let added = 0;
+  for (const i of issues) {
+    if (i.status !== 'closed' || !i.closed_at) continue;
+    if (i.type === 'license') continue;
+    if (i.code_repo_id && (!activeIds.has(i.code_repo_id) || deactivatedIds.has(String(i.code_repo_id)))) continue;
+    const isNew = await redis.sAdd('pw:logged-issues', String(i.id));
+    if (!isNew) continue;
+    const where = i.code_repo_name || i.domain_name || i.container_repo_name || 'a service';
+    const what = CATEGORY[i.type] || 'a component';
+    const date = dayOf(i.closed_at);
+    const key = `${date}|${where}|${what}`;
+    const fresh = await redis.sAdd('pw:log-keys', key);
+    if (!fresh) continue;
+    await redis.lPush('pw:log', JSON.stringify({ date, where, text: `Security update to ${what} in ${where}`, severity: i.severity }));
+    added++;
+  }
+  return added;
+}
+
+async function rotate(activeRepos, allRepos, openIssues) {
+  const activeIds = new Set(activeRepos.map((r) => r.id));
+  const waiting = allRepos.filter((r) => !activeIds.has(r.id));
+  const now = Date.now();
+  for (const r of activeRepos) await redis.hSetNX('pw:activated-at', String(r.id), '0');
+
+  const risky = new Set(openIssues.filter((i) => BLOCKING.includes(i.severity) && i.code_repo_id).map((i) => i.code_repo_id));
+  const activatedAt = await redis.hGetAll('pw:activated-at');
+  const lowRisk = activeRepos
+    .filter((r) => r.last_scanned_at && r.last_scanned_at > 0 && !r.scan_error)
+    .filter((r) => {
+      const scannedMs = r.last_scanned_at > 1e12 ? r.last_scanned_at : r.last_scanned_at * 1000;
+      return scannedMs > Number(activatedAt[String(r.id)] || 0);
+    })
+    .filter((r) => !risky.has(r.id))
+    .sort((a, b) => a.last_scanned_at - b.last_scanned_at);
+
+  const off = [];
+  const howMany = Math.min(lowRisk.length, waiting.length, ROTATE_PER_RUN);
+  for (const r of lowRisk.slice(0, howMany)) {
+    await api('POST', '/repositories/code/deactivate', { code_repo_id: r.id });
+    await redis.sAdd('pw:deactivated', String(r.id));
+    await redis.hDel('pw:activated-at', String(r.id));
+    off.push(r.name);
+  }
+
+  const freeSlots = CAP - (activeRepos.length - off.length);
+  const queue = waiting.sort((a, b) => (a.last_scanned_at || -1) - (b.last_scanned_at || -1));
+  const on = [];
+  for (const r of queue.slice(0, Math.max(0, freeSlots))) {
+    await api('POST', '/repositories/code/activate', { code_repo_id: r.id });
+    await redis.sRem('pw:deactivated', String(r.id));
+    await redis.hSet('pw:activated-at', String(r.id), String(now));
+    on.push(r.name);
+  }
+  if (off.length || on.length) {
+    await redis.lPush('pw:rotation', JSON.stringify({ at: new Date().toISOString(), off, on }));
+    await redis.lTrim('pw:rotation', 0, 999);
+  }
+  return { off, on };
+}
+
+async function vercel(path) {
+  const r = await fetch(`https://api.vercel.com${path}`, { headers: { Authorization: `Bearer ${VERCEL_TOKEN}` } });
+  if (!r.ok) throw new Error(`vercel ${path} ${r.status}`);
+  return r.json();
+}
+
+async function vercelProductionHosts() {
+  const scopes = [''];
+  try {
+    const t = await vercel('/v2/teams?limit=100');
+    for (const team of t.teams || []) scopes.push(`teamId=${team.id}&`);
+  } catch (e) { console.error(e.message); }
+  const hosts = new Set();
+  for (const scope of scopes) {
+    let until = '';
+    for (let page = 0; page < 50; page++) {
+      let j;
+      try { j = await vercel(`/v9/projects?${scope}limit=100${until ? `&until=${until}` : ''}`); } catch (e) { console.error(e.message); break; }
+      for (const pr of j.projects || []) {
+        const aliases = (pr.targets && pr.targets.production && pr.targets.production.alias) || [];
+        const custom = aliases.find((a) => !a.endsWith('.vercel.app'));
+        const pick = custom || aliases.sort((a, b) => a.length - b.length)[0];
+        if (pick) hosts.add(pick.toLowerCase());
+      }
+      if (!j.pagination || !j.pagination.next) break;
+      until = j.pagination.next;
+    }
+  }
+  return [...hosts];
+}
+
+async function syncDomains() {
+  if (!VERCEL_TOKEN) return [];
+  const existing = await api('GET', '/domains');
+  const list = Array.isArray(existing) ? existing : existing.domains || [];
+  const have = new Set(list.map((d) => String(d.domain).replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase()));
+  let room = DOMAIN_CAP - list.length;
+  const added = [];
+  for (const host of await vercelProductionHosts()) {
+    if (room <= 0) break;
+    if (have.has(host)) continue;
+    try {
+      await api('POST', '/domains', { domain: `https://${host}`, kind: 'front_end' });
+      added.push(host);
+      room--;
+    } catch (e) {
+      console.error('domain add stopped', host, e.message);
+      break;
+    }
+  }
+  return added;
+}
+
+async function runOnce() {
+  if (running) return;
+  running = true;
+  try {
+    const activeRepos = await listRepos(false);
+    const allRepos = await listRepos(true);
+    const issues = await exportIssues();
+    const activeIds = new Set(activeRepos.map((r) => r.id));
+    const deactivated = new Set(await redis.sMembers('pw:deactivated'));
+    const added = await writePatchLog(issues, activeIds, deactivated);
+    const openIssues = issues.filter((i) => i.status === 'open');
+    const { off, on } = await rotate(activeRepos, allRepos, openIssues);
+    let domainsAdded = [];
+    try { domainsAdded = await syncDomains(); } catch (e) { console.error('domain sync', e.message); }
+    lastRun = { at: new Date().toISOString(), active: activeRepos.length, total: allRepos.length, open: openIssues.length, logged: added, off, on, domainsAdded };
+    console.log('run', JSON.stringify(lastRun));
+  } catch (e) {
+    lastRun = { at: new Date().toISOString(), error: e.message };
+    console.error('run failed', e.message);
+  } finally {
+    running = false;
+  }
+}
+
+let huntRunning = false;
+async function huntOnce() {
+  if (huntRunning || !HUNT_KEY) return;
+  huntRunning = true;
+  try { await runHunt(redis); } catch (e) { console.error('hunt failed', e.message); } finally { huntRunning = false; }
+}
+
+async function forkRepo(fullName) {
+  const token = process.env.GITHUB_HUNT_TOKEN;
+  if (!token) throw new Error('no token');
+  const [owner, name] = fullName.split('/');
+  const r = await fetch(`https://api.github.com/repos/${owner}/${name}/forks`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'patchwatch-hunter' },
+  });
+  if (!r.ok && r.status !== 202) throw new Error(`fork ${r.status}`);
+  return true;
+}
+
+async function huntList() {
+  const all = await redis.hGetAll('pw:hunt');
+  return Object.values(all).map((s) => JSON.parse(s))
+    .filter((r) => r.status !== 'dismissed')
+    .sort((a, b) => b.score - a.score)
+    .map((r) => ({ repo: r.repo, score: r.score, status: r.status, reporting: r.reporting, leads: (r.code || []).map((c) => ({ label: c.label, file: c.file, line: c.line })), deps: (r.deps || []).length }));
+}
+
+function send(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/log') {
+      const items = (await redis.lRange('pw:log', 0, 999)).map((s) => JSON.parse(s));
+      return send(res, 200, { updated: lastRun && lastRun.at, entries: items.map(({ date, where, text }) => ({ date, where, text })) });
+    }
+    if (url.pathname === '/health') return send(res, 200, { ok: true, lastRun: lastRun && { at: lastRun.at, error: lastRun.error || null } });
+
+    if (url.pathname.startsWith('/hunt')) {
+      if (!HUNT_KEY || url.searchParams.get('key') !== HUNT_KEY) return send(res, 403, { error: 'forbidden' });
+      const repo = url.searchParams.get('repo');
+      if (url.pathname === '/hunt') return send(res, 200, { candidates: await huntList() });
+      if (url.pathname === '/hunt/run') { huntOnce(); return send(res, 200, { started: true }); }
+      if (url.pathname === '/hunt/draft' && repo) {
+        const rec = await redis.hGet('pw:hunt', repo);
+        if (!rec) return send(res, 404, { error: 'unknown repo' });
+        return send(res, 200, { draft: advisoryDraft(JSON.parse(rec)) });
+      }
+      if (url.pathname === '/hunt/dismiss' && repo) { await redis.hSet('pw:hunt-status', repo, 'dismissed'); const r = await redis.hGet('pw:hunt', repo); if (r) { const o = JSON.parse(r); o.status = 'dismissed'; await redis.hSet('pw:hunt', repo, JSON.stringify(o)); } return send(res, 200, { ok: true }); }
+      if (url.pathname === '/hunt/confirm' && repo) {
+        try { await forkRepo(repo); } catch (e) { return send(res, 502, { error: `fork failed: ${e.message}` }); }
+        await redis.hSet('pw:hunt-status', repo, 'confirmed');
+        const r = await redis.hGet('pw:hunt', repo); if (r) { const o = JSON.parse(r); o.status = 'confirmed'; await redis.hSet('pw:hunt', repo, JSON.stringify(o)); }
+        return send(res, 200, { ok: true, forked: repo });
+      }
+      return send(res, 404, { error: 'not found' });
+    }
+
+    send(res, 404, { error: 'not found' });
+  } catch (e) {
+    send(res, 500, { error: 'server error' });
+  }
+}).listen(PORT, async () => {
+  await redis.connect();
+  console.log('patchwatch listening', PORT);
+  runOnce();
+  setInterval(runOnce, LOOP_MINUTES * 60000);
+  huntOnce();
+  setInterval(huntOnce, HUNT_HOURS * 3600000);
+});

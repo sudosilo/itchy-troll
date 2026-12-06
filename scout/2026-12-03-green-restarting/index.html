@@ -6,47 +6,179 @@
 <meta name="theme-color" content="#000000">
 <title>Restarting</title>
 <style>
-/* GREEN PHONE EDIT: Windows style restart screen, tap anywhere for fullscreen */
-html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:default;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+/* GREEN PHONE EDIT: v3, Windows style restart screen with a hidden music reactive mode */
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:default;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 body.fs{cursor:none}
 .wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,2.4vmin,28px)}
-.ring{width:clamp(30px,4.6vmin,56px);height:clamp(30px,4.6vmin,56px);animation:spin 2s linear infinite}
-.ring circle{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:1 100;stroke-dashoffset:0;animation:arc 2s cubic-bezier(.4,0,.2,1) infinite;transform-origin:center}
+.ring{width:clamp(30px,4.6vmin,56px);height:clamp(30px,4.6vmin,56px);will-change:transform}
+.ring circle{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:1 100;animation:arc 2s cubic-bezier(.4,0,.2,1) infinite}
 .txt{color:#fff;font:600 clamp(17px,2.3vmin,28px)/1.2 "Segoe UI Variable Display","Segoe UI","Selawik","Open Sans",system-ui,-apple-system,sans-serif;letter-spacing:.01em}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes arc{
-0%{stroke-dasharray:1 100;stroke-dashoffset:0}
-50%{stroke-dasharray:46 100;stroke-dashoffset:-12}
-100%{stroke-dasharray:1 100;stroke-dashoffset:-62}
-}
+@keyframes arc{0%{stroke-dasharray:1 100;stroke-dashoffset:0}50%{stroke-dasharray:46 100;stroke-dashoffset:-12}100%{stroke-dasharray:1 100;stroke-dashoffset:-62}}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,88vw);background:#fff;color:#1a1a1a;border-radius:10px;padding:18px;font:15px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5);display:none;cursor:default}
+#menu.open{display:block}
+#menu h2{margin:0 0 12px;font-size:16px;font-weight:600}
+#menu label{display:flex;align-items:center;justify-content:space-between;margin:10px 0;gap:10px}
+#menu .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#menu button{flex:1;min-height:40px;border:1px solid #c8c8c8;background:#f3f3f3;border-radius:6px;font:inherit;color:inherit}
+#menu button.on{background:#0067c0;color:#fff;border-color:#0067c0}
+#menu input[type=range]{flex:1}
+#menu input[type=checkbox]{width:22px;height:22px}
+#st{font-size:13px;color:#555;min-height:1.4em}
+#close{width:100%;margin-top:6px}
 </style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
 <body>
-<div class="wrap">
-<svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="62"/></svg>
-<div class="txt">Restarting</div>
+<div class="wrap" id="wrap">
+<svg class="ring" id="ring" viewBox="0 0 24 24" aria-hidden="true"><circle id="arc" cx="12" cy="12" r="10" pathLength="62"/></svg>
+<div class="txt" id="txt">Restarting</div>
+</div>
+<canvas id="fx"></canvas>
+<div id="menu">
+<h2>Display options</h2>
+<label>Music reactive <input type="checkbox" id="onx"></label>
+<div class="row" id="srcs">
+<button data-s="mic">Microphone</button>
+<button data-s="tab" id="tabBtn">Tab audio</button>
+<button data-s="file">Music file</button>
+</div>
+<label>Sensitivity <input type="range" id="sens" min="1.1" max="2.2" step="0.05"></label>
+<div id="st"></div>
+<button id="close">Close</button>
+<input type="file" id="file" accept="audio/*" hidden>
 </div>
 <script>
 {
-// GREEN PHONE EDIT: tap or click enters fullscreen, screen stays awake
-let lock=null;
-const wake=async()=>{try{if('wakeLock' in navigator)lock=await navigator.wakeLock.request('screen')}catch(e){}};
-const go=async()=>{
-const d=document.documentElement;
+// GREEN PHONE EDIT: settings kept on this device only
+const $=id=>document.getElementById(id);
+const ring=$('ring'),arc=$('arc'),txt=$('txt'),wrap=$('wrap'),fx=$('fx'),menu=$('menu'),st=$('st');
+const cx=fx.getContext('2d');
+let cfg={on:false,src:'mic',sens:1.45};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('rs-cfg')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('rs-cfg',JSON.stringify(cfg))}catch(e){}};
+$('onx').checked=cfg.on;$('sens').value=cfg.sens;
+if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia))$('tabBtn').style.display='none';
+const paint=()=>document.querySelectorAll('#srcs button').forEach(b=>b.classList.toggle('on',b.dataset.s===cfg.src));
+paint();
+
+// GREEN PHONE EDIT: audio input and beat detection
+let ac=null,an=null,buf=null,srcNode=null,stream=null,audioEl=null,started=false;
+const stop=()=>{try{srcNode&&srcNode.disconnect()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());if(audioEl){audioEl.pause();audioEl=null}srcNode=null;stream=null;started=false};
+const ctx=()=>{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=.2;buf=new Uint8Array(an.frequencyBinCount)}if(ac.state==='suspended')ac.resume();};
+const start=async kind=>{
+stop();ctx();
 try{
-if(!document.fullscreenElement&&!document.webkitFullscreenElement){
-if(d.requestFullscreen)await d.requestFullscreen({navigationUI:'hide'});
-else if(d.webkitRequestFullscreen)d.webkitRequestFullscreen();
-}
-}catch(e){}
-wake();
+if(kind==='mic'){
+stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+srcNode=ac.createMediaStreamSource(stream);srcNode.connect(an);
+}else if(kind==='tab'){
+stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+if(!stream.getAudioTracks().length){st.textContent='No audio shared. Tick "share audio" in the picker.';stop();return}
+srcNode=ac.createMediaStreamSource(stream);srcNode.connect(an);
+}else if(kind==='file'){$('file').click();return}
+started=true;st.textContent='Listening.';
+}catch(e){st.textContent='Audio was blocked or not available.'}
 };
-document.addEventListener('click',go);
-document.addEventListener('touchend',go,{passive:true});
-const fsChange=()=>document.body.classList.toggle('fs',!!(document.fullscreenElement||document.webkitFullscreenElement));
+$('file').addEventListener('change',e=>{
+const f=e.target.files[0];if(!f)return;stop();ctx();cfg.on=true;$('onx').checked=true;save();
+audioEl=new Audio(URL.createObjectURL(f));audioEl.loop=true;
+srcNode=ac.createMediaElementSource(audioEl);srcNode.connect(an);an.connect(ac.destination);
+audioEl.play().then(()=>{started=true;st.textContent='Playing '+f.name}).catch(()=>{st.textContent='Could not play that file.'});
+});
+
+// GREEN PHONE EDIT: menu controls
+$('onx').addEventListener('change',e=>{cfg.on=e.target.checked;save();if(cfg.on){if(cfg.src!=='file')start(cfg.src)}else{stop();st.textContent=''}});
+$('srcs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cfg.src=b.dataset.s;save();paint();if(cfg.on||cfg.src==='file'){cfg.on=true;$('onx').checked=true;save();start(cfg.src)}});
+$('sens').addEventListener('input',e=>{cfg.sens=+e.target.value;save()});
+$('close').addEventListener('click',()=>menu.classList.remove('open'));
+menu.addEventListener('pointerdown',e=>e.stopPropagation());
+menu.addEventListener('pointerup',e=>e.stopPropagation());
+
+// GREEN PHONE EDIT: seven quick taps open the hidden menu, any tap goes fullscreen
+let taps=[],lock=null;
+const wake=async()=>{try{if('wakeLock' in navigator)lock=await navigator.wakeLock.request('screen')}catch(e){}};
+document.addEventListener('pointerdown',()=>{
+const now=performance.now();taps=taps.filter(t=>now-t<2500);taps.push(now);
+if(taps.length>=7){taps=[];menu.classList.add('open');document.body.classList.remove('fs')}
+if(cfg.on&&!started&&cfg.src==='mic')start('mic');
+});
+document.addEventListener('pointerup',async()=>{
+const d=document.documentElement;
+try{if(!document.fullscreenElement&&!document.webkitFullscreenElement){if(d.requestFullscreen)await d.requestFullscreen({navigationUI:'hide'});else if(d.webkitRequestFullscreen)d.webkitRequestFullscreen()}}catch(e){}
+wake();
+});
+const fsChange=()=>document.body.classList.toggle('fs',!!(document.fullscreenElement||document.webkitFullscreenElement)&&!menu.classList.contains('open'));
 document.addEventListener('fullscreenchange',fsChange);
 document.addEventListener('webkitfullscreenchange',fsChange);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.classList.remove('open')});
+
+// GREEN PHONE EDIT: low resolution canvas for the static bursts
+const size=()=>{fx.width=Math.ceil(innerWidth/3);fx.height=Math.ceil(innerHeight/3)};
+size();addEventListener('resize',size);
+
+// GREEN PHONE EDIT: v3 beat engine, spectral flux onsets with tempo lock
+let ang=0,last=performance.now(),kick=0,lastBeat=0,flipUntil=0,glitchUntil=0,dirty=false;
+let prev=null,hist=[],iois=[],beatN=0,level=0,beatMs=0;
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const detect=t=>{
+an.getByteFrequencyData(buf);
+if(!prev)prev=new Float32Array(16);
+let flux=0,lv=0;
+for(let i=1;i<16;i++){const v=buf[i]/255;const w=i<6?1.6:1;const d=v-prev[i];if(d>0)flux+=d*w;lv+=v;prev[i]=v}
+level=level*.8+(lv/15)*.2;
+hist.push(flux);if(hist.length>45)hist.shift();
+if(hist.length<20)return;
+const m=mean(hist),sd=Math.sqrt(mean(hist.map(x=>(x-m)*(x-m))));
+const k=.6+(cfg.sens-1.1)*1.5;
+if(flux>m+k*sd&&flux>.12&&t-lastBeat>230){
+const gap=t-lastBeat;lastBeat=t;
+if(gap<1500){iois.push(gap);if(iois.length>10)iois.shift()}
+if(iois.length>=4){const s=[...iois].sort((x,y)=>x-y);beatMs=s[s.length>>1]}
+beatN++;
+const strong=(flux-m)/(sd||1);
+kick=Math.min(1,.65+strong*.12);
+if(beatN%4===0)flipUntil=t+(beatMs?beatMs*.5:220);
+if(beatN%8===0||strong>3.2)glitchUntil=t+80+Math.random()*50;
+}
+};
+const frame=t=>{
+const dt=Math.min(.05,(t-last)/1000);last=t;
+let speed=180,dir=1;
+const live=cfg.on&&started&&an;
+if(live){
+detect(t);
+const bpmSpeed=beatMs?360/(beatMs/1000):180;
+speed=Math.max(120,Math.min(540,bpmSpeed))*(1+kick*1.6);
+}
+kick*=Math.exp(-dt*7);
+if(t<flipUntil)dir=-1;
+ang=(ang+dir*speed*dt)%360;
+const k=kick;
+const sc=live?1+k*.1:1;
+ring.style.transform='rotate('+ang.toFixed(2)+'deg) scale('+sc.toFixed(3)+')';
+if(k>.03){
+arc.style.strokeWidth=(2.6+k*2).toFixed(2);
+const o=(k*2.2).toFixed(2),al=(k*.85).toFixed(2);
+txt.style.textShadow=o+'px 0 0 rgba(255,40,70,'+al+'),-'+o+'px 0 0 rgba(0,220,255,'+al+'),0 0 '+(k*6).toFixed(1)+'px rgba(255,255,255,'+(k*.5).toFixed(2)+')';
+txt.style.webkitTextStroke=(k*.9).toFixed(2)+'px #fff';
+}else if(arc.style.strokeWidth){arc.style.strokeWidth='';txt.style.textShadow='';txt.style.webkitTextStroke=''}
+let jx=0,jy=0;
+if(t<glitchUntil){jx=Math.round(Math.random()*4-2);jy=Math.round(Math.random()*2-1)}
+wrap.style.transform=(jx||jy)?'translate('+jx+'px,'+jy+'px)':'';
+if(t<glitchUntil){
+cx.clearRect(0,0,fx.width,fx.height);
+const n=10+(Math.random()*14|0);
+for(let i=0;i<n;i++){
+cx.fillStyle='rgba(255,255,255,'+(.05+Math.random()*.2).toFixed(2)+')';
+cx.fillRect(Math.random()*fx.width,Math.random()*fx.height,8+Math.random()*fx.width*.5,1+(Math.random()*2|0));
+}
+dirty=true;
+}else if(dirty){cx.clearRect(0,0,fx.width,fx.height);dirty=false}
+requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
 }
 </script>
 </body>

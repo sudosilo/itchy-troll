@@ -1,8 +1,10 @@
 const express = require("express");
+const helmet = require('helmet');
 const cors = require("cors");
 const Redis = require("ioredis");
 
 const app = express();
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' }, xFrameOptions: false }));
 const PORT = process.env.PORT || 3000;
 
 const OVERPASS = [

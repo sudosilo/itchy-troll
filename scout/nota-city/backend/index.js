@@ -4,11 +4,13 @@
 
 require('dotenv').config();
 const express = require('express');
+const helmet = require('helmet');
 const cors = require('cors');
 const { Pool } = require('pg');
 
 // Create the Express app
 const app = express();
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' }, xFrameOptions: false }));
 const PORT = process.env.PORT || 3001;
 
 // CORS allows the frontend on Vercel to talk to this backend on Railway

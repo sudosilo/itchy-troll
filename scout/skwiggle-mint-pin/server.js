@@ -11,8 +11,10 @@
 // RED PHONE:      no image, no app. this is the one-tap credential test the last session never had.
 
 const express = require("express");
+const helmet = require('helmet');
 const cors = require("cors");
 const app = express();
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' }, xFrameOptions: false }));
 app.use(cors());
 app.use(express.json({ limit: "20mb" }));
 

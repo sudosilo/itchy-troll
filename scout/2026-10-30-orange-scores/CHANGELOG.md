@@ -1,5 +1,9 @@
 Score Hub changelog
 
+2026-12-05, v2026.12.05. Added a visitor counter. One small script for every app reports visits, and the hub keeps the totals.
+
+2026-11-28, v2026.11.28d. Registered the trebuchet game boards on the score hub, and the hub now accepts scores from the account's GitHub Pages site.
+
 2026-11-27, v2026.11.27c. Registered Rogue Rail on the score hub.
 
 2026-11-27, v2026.11.27b. Raised the Who Is The Final Victor score rate limit for its new combo scoring.

@@ -8,6 +8,6 @@ Live at birdix.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. Added stained glass mode, automatic birds, and photo glass.
+Latest change. 2026-11-27, v2026.11.27b. Enemy birds now fly on diagonals and can no longer stick to walls. Birds never reappear near the player. Added a short safe period after respawn, score popups, a hit flash, steady speed on fast screens, bigger controls and a light theme.
 
 See CHANGELOG.md for the full history.
