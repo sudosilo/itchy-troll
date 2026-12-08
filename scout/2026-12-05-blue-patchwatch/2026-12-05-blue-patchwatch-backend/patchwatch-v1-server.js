@@ -94,24 +94,52 @@ function dayOf(ts) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-async function writePatchLog(issues, activeIds, deactivatedIds) {
+const FIXES_URL = process.env.FIXES_URL || 'https://raw.githubusercontent.com/sudosilo/2026-12-05-blue-patchwatch/main/patchwatch-v1-fixes.json';
+const LOG_VERSION = '2';
+
+function host(v) {
+  return String(v || '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+}
+
+async function loadFixes() {
+  const r = await fetch(`${FIXES_URL}?t=${Date.now()}`, { headers: { 'Cache-Control': 'no-cache' } });
+  if (!r.ok) throw new Error(`fixes ${r.status}`);
+  const j = await r.json();
+  return Array.isArray(j.fixes) ? j.fixes : [];
+}
+
+async function resetLogIfOld() {
+  if ((await redis.get('pw:log-version')) === LOG_VERSION) return;
+  await redis.del(['pw:log', 'pw:log-keys', 'pw:logged-issues', 'pw:logged-fixes']);
+  await redis.set('pw:log-version', LOG_VERSION);
+  console.log('patch log reset to verified fixes only');
+}
+
+// A fix reaches the public log only when it was pushed (listed in the fixes
+// file) and Aikido has since closed an issue in that same repo or domain.
+// An issue that closes on its own with no recorded fix is never logged.
+async function writePatchLog(issues) {
+  const fixes = await loadFixes();
+  const closed = issues.filter((i) => i.status === 'closed' && i.closed_at && i.type !== 'license');
   let added = 0;
-  for (const i of issues) {
-    if (i.status !== 'closed' || !i.closed_at) continue;
-    if (i.type === 'license') continue;
-    if (i.code_repo_id && (!activeIds.has(i.code_repo_id) || deactivatedIds.has(String(i.code_repo_id)))) continue;
-    const isNew = await redis.sAdd('pw:logged-issues', String(i.id));
-    if (!isNew) continue;
-    const where = i.code_repo_name || i.domain_name || i.container_repo_name || 'a service';
-    const what = CATEGORY[i.type] || 'a component';
-    const date = dayOf(i.closed_at);
-    const key = `${date}|${where}|${what}`;
-    const fresh = await redis.sAdd('pw:log-keys', key);
-    if (!fresh) continue;
-    await redis.lPush('pw:log', JSON.stringify({ date, where, text: `Security update to ${what} in ${where}`, severity: i.severity }));
+  let pending = 0;
+  for (const f of fixes) {
+    const key = `${f.date}|${f.repo}|${f.summary}`;
+    if (await redis.sIsMember('pw:logged-fixes', key)) continue;
+    const fixDay = String(f.date);
+    const where = f.where || f.repo;
+    const match = closed
+      .filter((i) => dayOf(i.closed_at) >= fixDay)
+      .filter((i) => (i.code_repo_name && i.code_repo_name === f.repo)
+        || (i.container_repo_name && i.container_repo_name === f.repo)
+        || (f.where && i.domain_name && host(i.domain_name) === host(f.where)))
+      .sort((a, b) => a.closed_at - b.closed_at)[0];
+    if (!match) { pending++; continue; }
+    await redis.sAdd('pw:logged-fixes', key);
+    await redis.lPush('pw:log', JSON.stringify({ date: dayOf(match.closed_at), where, text: `Security update to ${f.area} in ${where}`, severity: f.severity }));
     added++;
   }
-  return added;
+  return { added, pending };
 }
 
 async function rotate(activeRepos, allRepos, openIssues) {
@@ -216,14 +244,12 @@ async function runOnce() {
     const activeRepos = await listRepos(false);
     const allRepos = await listRepos(true);
     const issues = await exportIssues();
-    const activeIds = new Set(activeRepos.map((r) => r.id));
-    const deactivated = new Set(await redis.sMembers('pw:deactivated'));
-    const added = await writePatchLog(issues, activeIds, deactivated);
+    const { added, pending } = await writePatchLog(issues);
     const openIssues = issues.filter((i) => i.status === 'open');
     const { off, on } = await rotate(activeRepos, allRepos, openIssues);
     let domainsAdded = [];
     try { domainsAdded = await syncDomains(); } catch (e) { console.error('domain sync', e.message); }
-    lastRun = { at: new Date().toISOString(), active: activeRepos.length, total: allRepos.length, open: openIssues.length, logged: added, off, on, domainsAdded };
+    lastRun = { at: new Date().toISOString(), active: activeRepos.length, total: allRepos.length, open: openIssues.length, logged: added, pending, off, on, domainsAdded };
     console.log('run', JSON.stringify(lastRun));
   } catch (e) {
     lastRun = { at: new Date().toISOString(), error: e.message };
@@ -300,6 +326,7 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, async () => {
   await redis.connect();
+  await resetLogIfOld();
   console.log('patchwatch listening', PORT);
   runOnce();
   setInterval(runOnce, LOOP_MINUTES * 60000);
