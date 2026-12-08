@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Digital Voltmeter Trainer</title>
+<meta name="claude:search" content="A digital multimeter simulator with a rotary dial, LCD readout and red and black test leads you drag onto test points on a practice circuit board. It has a free mode and a guided training mode with step by step tasks for DC volts, AC volts, resistance and continuity. Light themed meter trainer, DMM practice tool.">
+<style>
+/* VOICE: shop bench, plain and direct
+   IDEA: a yellow handheld meter on a green practice board
+   PICTURE: the board and meter themselves, leads you drag
+   COLOUR and TYPE: light bench, PCB green, meter yellow, system sans
+   LAYOUT: one column, board over meter, training card below */
+:root{color-scheme:light;--bg:#f5f2ea;--ink:#1d232b;--line:#d6d1c4;--blue:#2a6fdb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<style>
+#wrap{max-width:500px;margin:0 auto;padding:10px}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+button{font:inherit;min-height:44px;padding:8px 10px;border:1px solid #bdb7a8;background:#fff;color:var(--ink);border-radius:10px;flex:1;cursor:pointer}
+button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid #f2c230;outline-offset:2px}
+svg#s{width:100%;height:auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none;background:#fff;border:1px solid var(--line);border-radius:12px}
+#panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
+#status{font-size:14px;color:#4b5563}
+#task{font-weight:600;font-size:17px;margin-top:4px}
+#note{font-size:15px;margin-top:4px;color:#374151}
+#step{font-size:13px;color:#6b7280}
+#fb{margin-top:6px;font-size:15px;min-height:1.4em}
+#fb.good{color:#1c7c2c}#fb.bad{color:#b3261e}
+.row{display:flex;gap:8px;margin-top:10px}
+.hint{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+</style>
+<div id="wrap">
+  <div class="bar"><button id="bFree" class="on">Free mode</button><button id="bTrain">Training mode</button></div>
+  <svg id="s" viewBox="0 0 400 780" aria-label="Multimeter and practice board"></svg>
+  <div id="panel">
+    <div id="status">Drag the red and black probe tips onto any test point.</div>
+    <div id="train" hidden>
+      <div id="step"></div>
+      <div id="task"></div>
+      <div id="note"></div>
+      <div id="fb"></div>
+      <div class="row"><button id="bHint">Hint</button><button id="bCheck">Check</button><button id="bNext">Next</button></div>
+    </div>
+  </div>
+</div>
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const S=document.getElementById('s');
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||S).appendChild(e);return e}
+function tx(x,y,s,a,p){const e=el('text',Object.assign({x,y,'font-size':11,'text-anchor':'middle',fill:'#1d232b','font-family':'system-ui,sans-serif'},a||{}),p);e.textContent=s;return e}
+
+const TP={
+ tp1:{x:180,y:50,g:'A',v:9.02,l:'TP1'},
+ tp2:{x:340,y:140,g:'A',v:6.01,l:'TP2'},
+ tp3:{x:180,y:230,g:'A',v:0,l:'TP3'},
+ tp4:{x:160,y:300,g:'B',v:1.56,l:'TP4'},
+ tp5:{x:30,y:300,g:'B',v:0,l:'TP5'},
+ tp8:{x:205,y:300,g:'R3',l:'TP8'},
+ tp9:{x:335,y:300,g:'R3',l:'TP9'},
+ tp10:{x:30,y:360,g:'F1',l:'TP10'},
+ tp11:{x:160,y:360,g:'F1',l:'TP11'},
+ tp12:{x:205,y:360,g:'F2',l:'TP12'},
+ tp13:{x:335,y:360,g:'F2',l:'TP13'},
+ tp6:{x:174,y:427,g:'AC',v:120,l:'HOT'},
+ tp7:{x:227,y:427,g:'AC',v:0,l:'NEU'},
+ tp14:{x:200,y:456,g:'AC',v:0,l:'GND'}
+};
+
+/* board */
+const B=el('g',{});
+el('rect',{x:8,y:8,width:384,height:474,rx:12,fill:'#dcebd3',stroke:'#9bb894','stroke-width':2},B);
+const cu={fill:'none',stroke:'#b8862b','stroke-width':3,'stroke-linejoin':'round'};
+el('polyline',Object.assign({points:'55,80 55,50 300,50 300,62'},cu),B);
+el('polyline',Object.assign({points:'300,118 300,162'},cu),B);
+el('polyline',Object.assign({points:'300,140 340,140'},cu),B);
+el('polyline',Object.assign({points:'300,218 300,230 55,230 55,200'},cu),B);
+el('rect',{x:30,y:80,width:50,height:120,rx:6,fill:'#4a6fa5',stroke:'#2f4b75'},B);
+el('rect',{x:47,y:74,width:16,height:7,fill:'#9aa5b5'},B);
+tx(55,135,'9V',{fill:'#fff','font-size':16,'font-weight':700},B);
+tx(55,96,'+',{fill:'#fff','font-size':14},B);tx(55,194,'-',{fill:'#fff','font-size':16},B);
+function resV(y,lab){el('rect',{x:292,y,width:16,height:56,rx:5,fill:'#ecd7a8',stroke:'#9a7d45'},B);
+ ['#8b4513','#111','#e53935'].forEach((c,i)=>el('rect',{x:292,y:y+10+i*10,width:16,height:4,fill:c},B));
+ tx(268,y+32,lab,{'font-size':11},B)}
+resV(62,'R1 1k');resV(162,'R2 2k');
+tx(200,25,'Powered divider',{'font-size':12,fill:'#3d5a35'},B);
+
+tx(200,270,'Bench parts',{'font-size':12,fill:'#3d5a35'},B);
+el('line',Object.assign({x1:30,y1:300,x2:160,y2:300},cu),B);
+el('rect',{x:50,y:288,width:90,height:24,rx:6,fill:'#d8b13a',stroke:'#8a6d14'},B);
+el('rect',{x:140,y:294,width:6,height:12,fill:'#9aa5b5'},B);
+tx(95,304,'AA 1.5V  +',{'font-size':11,'font-weight':600},B);
+el('line',Object.assign({x1:205,y1:300,x2:335,y2:300},cu),B);
+el('rect',{x:235,y:292,width:60,height:16,rx:6,fill:'#ecd7a8',stroke:'#9a7d45'},B);
+['#ffeb3b','#7b1fa2','#e53935'].forEach((c,i)=>el('rect',{x:245+i*10,y:292,width:4,height:16,fill:c},B));
+tx(265,286,'R3 4.7k',{},B);
+function fuse(x1,x2,ok,lab){el('line',Object.assign({x1:x1,y1:360,x2:x1+20,y2:360},cu),B);el('line',Object.assign({x1:x2-20,y1:360,x2:x2,y2:360},cu),B);
+ el('rect',{x:x1+20,y:351,width:x2-x1-40,height:18,rx:8,fill:'#eef4f8',stroke:'#7d8b96'},B);
+ const m=(x1+x2)/2;
+ if(ok)el('line',{x1:x1+22,y1:360,x2:x2-22,y2:360,stroke:'#555','stroke-width':1.5},B);
+ else{el('polyline',{points:`${x1+22},360 ${m-6},360 ${m-2},356`,fill:'none',stroke:'#555','stroke-width':1.5},B);el('polyline',{points:`${m+3},364 ${m+7},360 ${x2-22},360`,fill:'none',stroke:'#555','stroke-width':1.5},B);el('circle',{cx:m,cy:360,r:3,fill:'#8d6e63',opacity:.5},B)}
+ tx(m,345,lab,{},B)}
+fuse(30,160,true,'F1');fuse(205,335,false,'F2');
+el('rect',{x:140,y:395,width:120,height:78,rx:12,fill:'#fbfbf7',stroke:'#9a9a90','stroke-width':2},B);
+el('rect',{x:170,y:414,width:8,height:26,rx:2,fill:'#3a3a3a'},B);
+el('rect',{x:222,y:411,width:11,height:32,rx:2,fill:'#3a3a3a'},B);
+el('path',{d:'M194,462 v-8 a6,6 0 0 1 12,0 v8 z',fill:'#3a3a3a'},B);
+tx(200,407,'120V AC outlet',{'font-size':9,fill:'#555'},B);
+
+/* test points */
+const ring={};
+for(const id in TP){const p=TP[id];
+ ring[id]=el('circle',{cx:p.x,cy:p.y,r:14,fill:'none',stroke:'#2a6fdb','stroke-width':3,opacity:0},B);
+ el('circle',{cx:p.x,cy:p.y,r:6,fill:'#e2e2e2',stroke:'#555','stroke-width':1.5},B);
+ el('circle',{cx:p.x,cy:p.y,r:2,fill:'#555'},B);
+ const ac=p.g==='AC';
+ tx(p.x+(ac?0:0),ac?(id==='tp14'?476:p.y+24):p.y-10,p.l,{'font-size':9,fill:'#2e3b2a'},B)}
+
+/* meter */
+const M=el('g',{});
+el('rect',{x:50,y:498,width:300,height:272,rx:24,fill:'#f2c230',stroke:'#b8901a','stroke-width':2},M);
+el('rect',{x:62,y:510,width:276,height:248,rx:16,fill:'#f7d863'},M);
+el('rect',{x:80,y:522,width:240,height:66,rx:8,fill:'#cddbb8',stroke:'#6d7d5c','stroke-width':2},M);
+const lcdMode=tx(90,538,'',{'text-anchor':'start','font-size':11,fill:'#2b3a1e'},M);
+tx(310,538,'AUTO',{'text-anchor':'end','font-size':9,fill:'#2b3a1e'},M);
+const lcdVal=tx(268,578,'',{'text-anchor':'end','font-size':38,'font-family':'ui-monospace,Menlo,Consolas,monospace',fill:'#1b2612'},M);
+const lcdUnit=tx(310,578,'',{'text-anchor':'end','font-size':14,fill:'#1b2612'},M);
+const MODES=['OFF','VDC','VAC','OHM','CONT'];
+const NAMES={OFF:'OFF',VDC:'V DC',VAC:'V AC',OHM:'OHM',CONT:'CONT (beep)'};
+const ANG=[200,235,270,305,340];const CX=200,CY=667;
+el('circle',{cx:CX,cy:CY,r:48,fill:'#3c3c3c',stroke:'#222','stroke-width':2},M);
+el('circle',{cx:CX,cy:CY,r:36,fill:'#4d4d4d'},M);
+const ptr=el('line',{x1:CX,y1:CY,x2:CX,y2:CY-40,stroke:'#fff','stroke-width':6,'stroke-linecap':'round'},M);
+MODES.forEach((m,i)=>{const a=ANG[i]*Math.PI/180,x=CX+74*Math.cos(a),y=CY+74*Math.sin(a);
+ tx(x,y+4,m==='CONT'?'BEEP':m==='VDC'?'V DC':m==='VAC'?'V AC':m==='OHM'?'Ω':'OFF',{'font-size':m==='OHM'?17:12,'font-weight':700},M);
+ const h=el('circle',{cx:x,cy:y,r:20,fill:'transparent',style:'cursor:pointer'},M);
+ h.addEventListener('pointerdown',e=>{e.stopPropagation();setMode(m)})});
+const knob=el('circle',{cx:CX,cy:CY,r:48,fill:'transparent',style:'cursor:pointer'},M);
+knob.addEventListener('pointerdown',e=>{e.stopPropagation();setMode(MODES[(MODES.indexOf(mode)+1)%MODES.length])});
+const JK={black:{x:150,y:742},red:{x:250,y:742}};
+el('circle',{cx:150,cy:742,r:10,fill:'#222',stroke:'#111'},M);tx(150,764,'COM',{'font-size':9},M);
+el('circle',{cx:250,cy:742,r:10,fill:'#222',stroke:'#c62828','stroke-width':2},M);tx(250,764,'VΩ',{'font-size':9},M);
+
+/* leads and probes */
+const LEADS=el('g',{});const PR=el('g',{});
+const probes={
+ red:{x:372,y:440,c:'#d32f2f',tp:null,home:[372,440]},
+ black:{x:28,y:440,c:'#222',tp:null,home:[28,440]}};
+for(const k in probes){const p=probes[k];
+ p.lead=el('path',{fill:'none',stroke:p.c,'stroke-width':4,'stroke-linecap':'round',opacity:.9},LEADS);
+ p.g=el('g',{style:'cursor:grab'},PR);
+ el('line',{x1:0,y1:0,x2:0,y2:15,stroke:'#9e9e9e','stroke-width':2.5},p.g);
+ el('rect',{x:-9,y:20,width:18,height:5,rx:2,fill:p.c},p.g);
+ el('rect',{x:-6,y:14,width:12,height:52,rx:5,fill:p.c},p.g);
+ el('rect',{x:-18,y:-14,width:36,height:88,fill:'transparent'},p.g);
+ p.g.addEventListener('pointerdown',e=>startDrag(e,k))}
+
+let mode='OFF',drag=null,off=[0,0];
+function pt(e){const q=S.createSVGPoint();q.x=e.clientX;q.y=e.clientY;return q.matrixTransform(S.getScreenCTM().inverse())}
+function nearest(x,y,r){let best=null,d=r;for(const id in TP){const t=TP[id],dd=Math.hypot(t.x-x,t.y-y);if(dd<d){d=dd;best=id}}return best}
+function startDrag(e,k){e.preventDefault();e.stopPropagation();audio();drag=k;const q=pt(e);off=[q.x-probes[k].x,q.y-probes[k].y];S.setPointerCapture(e.pointerId);probes[k].g.style.cursor='grabbing';PR.appendChild(probes[k].g)}
+S.addEventListener('pointermove',e=>{if(!drag)return;const p=probes[drag],q=pt(e);p.x=Math.max(10,Math.min(390,q.x-off[0]));p.y=Math.max(10,Math.min(700,q.y-off[1]));p.tp=nearest(p.x,p.y,10);draw();update()});
+function endDrag(){if(!drag)return;const p=probes[drag];const id=nearest(p.x,p.y,22);if(id){p.x=TP[id].x;p.y=TP[id].y}p.tp=id;p.g.style.cursor='grab';drag=null;draw();update()}
+S.addEventListener('pointerup',endDrag);S.addEventListener('pointercancel',endDrag);
+
+function draw(){for(const k in probes){const p=probes[k],j=JK[k];
+ p.g.setAttribute('transform',`translate(${p.x},${p.y})`);
+ p.lead.setAttribute('d',`M${p.x},${p.y+64} C${p.x},${p.y+190} ${j.x},${j.y-110} ${j.x},${j.y}`)}
+ const a=ANG[MODES.indexOf(mode)]*Math.PI/180;ptr.setAttribute('x2',CX+40*Math.cos(a));ptr.setAttribute('y2',CY+40*Math.sin(a))}
+
+function setMode(m){audio();mode=m;draw();update()}
+
+/* electrical model */
+function ohms(a,b){if(!a||!b)return Infinity;if(a===b)return 0.2;const A=TP[a],Bp=TP[b];if(A.g!==Bp.g)return Infinity;
+ if(A.g==='R3')return 4700;if(A.g==='F1')return 0.3;if(A.g==='F2')return Infinity;return 'PWR'}
+function volts(a,b,ac){if(!a||!b)return 0;const A=TP[a],Bp=TP[b];if(A.g!==Bp.g||A.v===undefined)return 0;
+ if(ac)return A.g==='AC'?Math.abs(A.v-Bp.v):0;return A.g==='AC'?0:A.v-Bp.v}
+const jit=s=>(Math.random()*2-1)*s;
+let shown='',beepOn=false,warn='';
+function reading(){const r=probes.red.tp,b=probes.black.tp;warn='';
+ if(mode==='OFF')return['',''];
+ if(mode==='VDC'){let v=volts(r,b,false);v=v===0?jit(0.004):v+jit(0.006);const s=Math.abs(v)>=100?v.toFixed(1):v.toFixed(2);return[s==='-0.00'?'0.00':s,'V']}
+ if(mode==='VAC'){const v=volts(r,b,true);return[v>0?(v+jit(0.5)).toFixed(1):Math.abs(jit(0.02)).toFixed(2),'V~']}
+ const R=ohms(r,b);
+ if(R==='PWR'){warn='Circuit is powered. Resistance readings on a live circuit are wrong and can damage a meter.';return[(Math.random()*900).toFixed(1),'Ω']}
+ if(R===Infinity)return['OL',''];
+ if(R>=1000)return[(R/1000+jit(0.004)).toFixed(2),'kΩ'];
+ return[(R+jit(0.05)).toFixed(1),'Ω']}
+function update(){const[v,u]=reading();shown=v+(u?' '+u:'');lcdVal.textContent=v;lcdUnit.textContent=u;
+ lcdMode.textContent=mode==='OFF'?'':NAMES[mode];
+ const R=ohms(probes.red.tp,probes.black.tp);beep(mode==='CONT'&&typeof R==='number'&&R<50);
+ const nm=k=>probes[k].tp?TP[probes[k].tp].l:'nothing';
+ st.textContent=`Red on ${nm('red')}, black on ${nm('black')}.`+(warn?' '+warn:'')}
+setInterval(()=>{if(mode!=='OFF')update()},300);
+
+/* audio */
+let ctx=null,gain=null;
+function audio(){if(ctx)return;try{ctx=new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator();gain=ctx.createGain();o.type='square';o.frequency.value=2700;gain.gain.value=0;o.connect(gain).connect(ctx.destination);o.start()}catch(e){ctx=null}}
+function beep(on){if(!gain||on===beepOn)return;beepOn=on;gain.gain.setTargetAtTime(on?0.06:0,ctx.currentTime,0.01)}
+
+/* training */
+const TASKS=[
+ {t:'Measure the 9V battery.',m:'VDC',pair:['tp1','tp3'],ord:true,n:'Set the dial to V DC. Red lead on the positive side (TP1), black lead on the negative side (TP3). Voltage is always read across two points.'},
+ {t:'Measure the voltage across R2.',m:'VDC',pair:['tp2','tp3'],ord:true,n:'Put one lead on each side of R2. TP2 is above it, TP3 is below. The divider splits 9V so R2 drops about 6V.'},
+ {t:'Measure the voltage across R1.',m:'VDC',pair:['tp1','tp2'],ord:true,n:'R1 sits between TP1 and TP2. The R1 drop plus the R2 drop add up to the battery voltage.'},
+ {t:'Measure the AA cell.',m:'VDC',pair:['tp4','tp5'],ord:true,n:'TP4 is the positive end, TP5 is negative. A fresh AA reads a little above 1.5V.'},
+ {t:'Measure the outlet, hot to neutral.',m:'VAC',pair:['tp6','tp7'],ord:false,n:'Outlets are AC, so switch to V AC. Polarity does not matter for AC. The small slot is hot, the large slot is neutral.'},
+ {t:'Measure the outlet, hot to ground.',m:'VAC',pair:['tp6','tp14'],ord:false,n:'Hot to ground should also read about 120V. That shows the ground is connected.'},
+ {t:'Measure resistor R3.',m:'OHM',pair:['tp8','tp9'],ord:false,n:'Resistance is measured with power off the part. R3 is loose on the bench, so it is safe. Expect about 4.7k ohms.'},
+ {t:'Check fuse F1 for continuity.',m:'CONT',pair:['tp10','tp11'],ord:false,n:'Continuity mode beeps when there is a closed path. A good fuse beeps.'},
+ {t:'Test fuse F2.',m:'CONT',pair:['tp12','tp13'],ord:false,n:'A blown fuse has a broken element. The meter shows OL and stays silent. That means replace it.'}];
+let ti=0,score=0,passed=false,training=false;
+const $=id=>document.getElementById(id);const st=$('status');
+function hint(on){for(const id in ring)ring[id].setAttribute('opacity',0),ring[id].classList.remove('hint');
+ if(on)TASKS[ti].pair.forEach(id=>{ring[id].setAttribute('opacity',1);ring[id].classList.add('hint')})}
+function fb(s,g){$('fb').textContent=s;$('fb').className=g?'good':'bad'}
+function park(){for(const k in probes){const p=probes[k];[p.x,p.y]=p.home;p.tp=null}mode='OFF';draw();update()}
+function showTask(){hint(false);passed=false;$('fb').textContent='';$('bNext').disabled=true;$('bCheck').disabled=false;$('bHint').disabled=false;
+ if(ti>=TASKS.length){$('step').textContent='Done';$('task').textContent=`Training complete. Score ${score} of ${TASKS.length}.`;$('note').textContent='Tap Next to start over.';$('bNext').disabled=false;$('bCheck').disabled=true;$('bHint').disabled=true;return}
+ const k=TASKS[ti];$('step').textContent=`Task ${ti+1} of ${TASKS.length}  ·  Score ${score}`;$('task').textContent=k.t;$('note').textContent=k.n}
+let tries=0;
+function check(){const k=TASKS[ti],r=probes.red.tp,b=probes.black.tp;tries++;
+ if(mode!==k.m)return fb(mode==='OFF'?'The meter is off. Turn the dial to '+NAMES[k.m]+'.':'Wrong dial setting. This one needs '+NAMES[k.m]+'.',false);
+ if(!(r&&b&&r!==b&&k.pair.includes(r)&&k.pair.includes(b)))return fb('Leads are not on the right test points. Tap Hint to see them.',false);
+ if(k.ord&&r!==k.pair[0])return fb('The display shows a negative number. Swap the leads so red is on the positive point.',false);
+ if(!passed){passed=true;if(tries===1)score++}
+ fb('Good. Meter reads '+shown+'.',true);$('bNext').disabled=false;hint(false)}
+$('bCheck').onclick=check;
+$('bHint').onclick=()=>hint(true);
+$('bNext').onclick=()=>{if(ti>=TASKS.length){ti=0;score=0}else ti++;tries=0;park();showTask()};
+function setTrain(on){training=on;$('bTrain').classList.toggle('on',on);$('bFree').classList.toggle('on',!on);$('train').hidden=!on;hint(false);
+ if(on){ti=0;score=0;tries=0;park();showTask()}}
+$('bTrain').onclick=()=>setTrain(true);$('bFree').onclick=()=>setTrain(false);
+draw();update();
+}
+</script>
+</body>
+</html>
