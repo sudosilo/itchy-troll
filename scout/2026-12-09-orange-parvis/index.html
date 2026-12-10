@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parvis</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --bg:#f6f3ec; --card:#ffffff; --ink:#1f2328; --muted:#6b6f76; --line:#e3ddd0;
+  --p:#d9622b; --t:#2b7a78; --h:#5b5bd6; --hit:#2f9e44; --miss:#c92a2a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:28px;margin:8px 0 2px;letter-spacing:.5px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:1.5px;margin:0 0 10px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.p h2{color:var(--p)} .t h2{color:var(--t)} .h h2{color:var(--h)}
+input,button,textarea{font:inherit}
+input,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:4px 0 10px}
+button{padding:10px 14px;border:0;border-radius:10px;background:var(--ink);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.hit{background:var(--hit)} button.miss{background:var(--miss)}
+.pred{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.pred:first-child{border-top:0}
+.pred .txt{flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--p);flex:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+canvas{width:100%;display:block}
+.stat{font-size:13px;color:var(--muted)}
+.hide{display:none}
+.legend span{display:inline-flex;align-items:center;gap:6px;margin-right:12px;font-size:13px;color:var(--muted)}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Parvis</h1>
+  <div class="sub" id="today"></div>
+
+  <section class="card hide" id="connect">
+    <h2>Connect storage</h2>
+    <label>Project URL<input id="sbUrl" placeholder="already set"></label>
+    <label>Anon key<input id="sbKey"></label>
+    <button id="saveConn">Connect</button>
+  </section>
+
+  <section class="card hide" id="login">
+    <h2>Sign in</h2>
+    <label>Email<input id="email" type="email"></label>
+    <button id="sendLink">Send sign in link</button>
+    <div class="stat" id="loginMsg"></div>
+  </section>
+
+  <div id="app" class="hide">
+    <section class="card p">
+      <h2>Parvis &middot; today</h2>
+      <div id="preds"></div>
+    </section>
+
+    <section class="card h">
+      <h2>Harvis &middot; day clock</h2>
+      <canvas id="clock" height="340"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost" id="prevDay">Back a day</button>
+        <button class="ghost" id="nextDay">Forward a day</button>
+        <span class="stat" id="clockDay"></span>
+      </div>
+    </section>
+
+    <section class="card h">
+      <h2>Harvis &middot; coverage, last 21 days</h2>
+      <canvas id="grid" height="260"></canvas>
+      <div class="stat">Each cell is one hour. Darker means more records.</div>
+    </section>
+
+    <section class="card t">
+      <h2>Tarvis &middot; yesterday's calls</h2>
+      <div id="yest"></div>
+    </section>
+
+    <section class="card t">
+      <h2>Tarvis &middot; tell</h2>
+      <textarea id="note" rows="2" placeholder="slept badly, skipped breakfast"></textarea>
+      <div class="row">
+        <button id="saveNote">Log it</button>
+        <button class="ghost" id="pingNow">Log my location now</button>
+        <span class="stat" id="noteMsg"></span>
+      </div>
+    </section>
+
+    <section class="card h">
+      <h2>Harvis &middot; import history</h2>
+      <input type="file" id="file" accept=".json,.csv">
+      <div class="stat" id="importMsg">JSON location history or CSV with ts, lat, lng columns.</div>
+    </section>
+
+    <div class="row"><button class="ghost" id="logout">Sign out</button><span class="stat" id="count"></span></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = {phone:'#5b5bd6', fieldtwin:'#2b7a78', import:'#9c6ade', tell:'#d9622b', manual:'#e8a33d'};
+const colorFor = s => COLORS[s] || '#8a8f98';
+let sb, user, events = [], clockOffset = 0;
+
+function ls(k, v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
+function dayKey(d){ const x=new Date(d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+function startOfDay(d){ const x=new Date(d); x.setHours(0,0,0,0); return x; }
+function hav(a,b){ const R=3958.8, r=Math.PI/180; const dLat=(b.lat-a.lat)*r, dLng=(b.lng-a.lng)*r;
+  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+
+$('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+
+async function boot(){
+  const url = ls('pv_url') || 'https://zasyjjoypkpvyqdueums.supabase.co', key = ls('pv_key');
+  if(!url || !key){ $('connect').classList.remove('hide'); return; }
+  sb = supabase.createClient(url, key);
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $('login').classList.remove('hide'); return; }
+  user = session.user;
+  $('app').classList.remove('hide');
+  await loadEvents();
+  await runParvis();
+  drawAll();
+}
+
+$('saveConn').onclick = () => { if($('sbUrl').value.trim()) ls('pv_url', $('sbUrl').value.trim()); ls('pv_key', $('sbKey').value.trim()); location.reload(); };
+$('sendLink').onclick = async () => {
+  const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options:{ emailRedirectTo: location.origin } });
+  $('loginMsg').textContent = error ? error.message : 'Link sent. Open it on this phone.';
+};
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+async function loadEvents(){
+  const since = new Date(Date.now() - 90*864e5).toISOString();
+  let all = [], from = 0;
+  while(true){
+    const { data, error } = await sb.from('pv_events').select('ts,lat,lng,source,kind,payload').gte('ts', since).order('ts').range(from, from+999);
+    if(error || !data) break;
+    all = all.concat(data); if(data.length < 1000) break; from += 1000;
+  }
+  events = all.map(e => ({...e, t:new Date(e.ts)}));
+  $('count').textContent = events.length + ' records in the last 90 days';
+}
+
+/* ---------- Parvis: predictions ---------- */
+function daysOfWeekday(wd){
+  const byDay = {};
+  for(const e of events){ if(e.t.getDay()!==wd) continue; const k=dayKey(e.t); (byDay[k] ||= []).push(e); }
+  const today = dayKey(new Date()); delete byDay[today];
+  return byDay;
+}
+function cell(e){ return (Math.round(e.lat*50)/50).toFixed(2)+','+(Math.round(e.lng*50)/50).toFixed(2); }
+
+function predict(){
+  const wd = new Date().getDay(), byDay = daysOfWeekday(wd), days = Object.keys(byDay);
+  const out = [];
+  if(days.length < 2) return [{kind:'warmup', text:'Still learning. ' + days.length + ' past ' + new Date().toLocaleDateString(undefined,{weekday:'long'}) + ' on record.'}];
+  const cellDays = {}, miles = [], starts = [];
+  for(const k of days){
+    const pts = byDay[k].filter(e => e.lat!=null).sort((a,b)=>a.t-b.t);
+    const seen = new Set(pts.map(cell)); seen.forEach(c => cellDays[c]=(cellDays[c]||0)+1);
+    let m=0; for(let i=1;i<pts.length;i++){ const d=hav(pts[i-1],pts[i]); if(d<80) m+=d; } if(pts.length>1) miles.push(m);
+    for(let i=1;i<pts.length;i++){ if(hav(pts[i-1],pts[i])>0.5){ starts.push(pts[i].t.getHours()*60+pts[i].t.getMinutes()); break; } }
+  }
+  const places = Object.entries(cellDays).filter(([,n]) => n/days.length >= 0.6).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  for(const [c] of places){ const label = ls('pv_label_'+c) || ('near ' + c); out.push({kind:'place', text:'You will be ' + label + ' today.', value:{cell:c}}); }
+  if(miles.length){ const avg = miles.reduce((a,b)=>a+b,0)/miles.length; out.push({kind:'miles', text:'You will travel about ' + Math.round(avg) + ' miles today.', value:{miles:Math.round(avg)}}); }
+  if(starts.length){ starts.sort((a,b)=>a-b); const mid = starts[Math.floor(starts.length/2)]; const d=new Date(); d.setHours(0,mid,0,0);
+    out.push({kind:'start', text:'You will start moving around ' + d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) + '.', value:{minute:mid}}); }
+  return out;
+}
+
+async function runParvis(){
+  const today = dayKey(new Date());
+  let { data } = await sb.from('pv_predictions').select('*').eq('day', today);
+  if(!data || !data.length){
+    const preds = predict().filter(p => p.kind!=='warmup').map(p => ({day:today, kind:p.kind, text:p.text, value:p.value||{}}));
+    if(preds.length){ await sb.from('pv_predictions').insert(preds); ({ data } = await sb.from('pv_predictions').select('*').eq('day', today)); }
+  }
+  const list = (data && data.length) ? data : predict();
+  $('preds').innerHTML = list.map(p => `<div class="pred"><span class="dot"></span><div class="txt">${esc(p.text)}</div></div>`).join('');
+  await runTarvis();
+}
+
+/* ---------- Tarvis: score yesterday ---------- */
+async function runTarvis(){
+  const y = dayKey(new Date(Date.now()-864e5));
+  const { data } = await sb.from('pv_predictions').select('*').eq('day', y);
+  if(!data || !data.length){ $('yest').innerHTML = '<div class="stat">No calls were made yesterday.</div>'; return; }
+  $('yest').innerHTML = data.map(p => `<div class="pred"><span class="dot" style="background:${p.outcome==='hit'?'var(--hit)':p.outcome==='miss'?'var(--miss)':'var(--line)'}"></span>
+    <div class="txt">${esc(p.text)}</div>${p.outcome ? '' : `<button class="hit" data-id="${p.id}" data-o="hit">Hit</button><button class="miss" data-id="${p.id}" data-o="miss">Miss</button>`}</div>`).join('');
+  $('yest').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    await sb.from('pv_predictions').update({outcome:b.dataset.o}).eq('id', b.dataset.id); runTarvis();
+  });
+}
+
+$('saveNote').onclick = async () => {
+  const text = $('note').value.trim(); if(!text) return;
+  const { error } = await sb.from('pv_events').insert({ts:new Date().toISOString(), source:'tell', kind:'note', payload:{text}});
+  $('noteMsg').textContent = error ? error.message : 'Logged.'; if(!error){ $('note').value=''; await loadEvents(); drawAll(); }
+};
+$('pingNow').onclick = () => {
+  if(!navigator.geolocation){ $('noteMsg').textContent='Location unavailable in this browser.'; return; }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { error } = await sb.from('pv_events').insert({ts:new Date().toISOString(), lat:pos.coords.latitude, lng:pos.coords.longitude, source:'manual', kind:'ping'});
+    $('noteMsg').textContent = error ? error.message : 'Location logged.'; await loadEvents(); drawAll();
+  }, err => $('noteMsg').textContent = err.message, {enableHighAccuracy:true, timeout:15000});
+};
+
+/* ---------- Harvis: import ---------- */
+$('file').onchange = async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  const text = await f.text(); let rows = [];
+  try{
+    if(f.name.endsWith('.csv')){
+      const lines = text.trim().split(/\r?\n/); const head = lines.shift().split(',').map(s=>s.trim().toLowerCase());
+      const ti=head.indexOf('ts'), la=head.indexOf('lat'), lo=head.indexOf('lng');
+      rows = lines.map(l => l.split(',')).map(c => ({ts:new Date(c[ti]).toISOString(), lat:+c[la], lng:+c[lo]}));
+    } else {
+      rows = flattenJson(JSON.parse(text));
+    }
+  }catch(e){ $('importMsg').textContent = 'Could not read that file: ' + e.message; return; }
+  rows = rows.filter(r => r.ts && isFinite(r.lat) && isFinite(r.lng));
+  $('importMsg').textContent = 'Uploading ' + rows.length + ' points...';
+  for(let i=0;i<rows.length;i+=500){
+    const chunk = rows.slice(i,i+500).map(r => ({...r, source:'import', kind:'ping'}));
+    const { error } = await sb.from('pv_events').insert(chunk);
+    if(error){ $('importMsg').textContent = 'Stopped at ' + i + ': ' + error.message; return; }
+    $('importMsg').textContent = 'Uploaded ' + Math.min(i+500, rows.length) + ' of ' + rows.length;
+  }
+  await loadEvents(); drawAll();
+};
+function flattenJson(j){
+  const out = [];
+  const walk = o => {
+    if(Array.isArray(o)){ o.forEach(walk); return; }
+    if(!o || typeof o !== 'object') return;
+    const lat = o.latitudeE7!=null ? o.latitudeE7/1e7 : (o.lat ?? o.latitude);
+    const lng = o.longitudeE7!=null ? o.longitudeE7/1e7 : (o.lng ?? o.lon ?? o.longitude);
+    const t = o.timestamp ?? o.ts ?? o.time ?? (o.timestampMs ? +o.timestampMs : undefined);
+    if(lat!=null && lng!=null && t!=null){ const d=new Date(t); if(!isNaN(d)) out.push({ts:d.toISOString(), lat:+lat, lng:+lng}); }
+    if(typeof o.point === 'string' && o.time){ const m=o.point.match(/(-?\d+\.\d+)\D+(-?\d+\.\d+)/); if(m) out.push({ts:new Date(o.time).toISOString(), lat:+m[1], lng:+m[2]}); }
+    for(const k in o){ if(o[k] && typeof o[k]==='object') walk(o[k]); }
+  };
+  walk(j); return out;
+}
+
+/* ---------- visuals ---------- */
+function fit(c){ const r=devicePixelRatio||1, w=c.clientWidth, h=+c.getAttribute('height'); c.width=w*r; c.height=h*r; c.style.height=h+'px'; const x=c.getContext('2d'); x.setTransform(r,0,0,r,0,0); return [x,w,h]; }
+
+function drawClock(){
+  const c=$('clock'), [x,w,h]=fit(c), cx=w/2, cy=h/2, R=Math.min(w,h)/2-14;
+  const day = startOfDay(Date.now() + clockOffset*864e5), end = new Date(+day+864e5);
+  $('clockDay').textContent = day.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  const evs = events.filter(e => e.t>=day && e.t<end);
+  const sources = [...new Set(events.map(e=>e.source))]; if(!sources.length) sources.push('phone');
+  x.clearRect(0,0,w,h);
+  const ringW = Math.max(10, (R-40)/sources.length - 4);
+  sources.forEach((s,i) => {
+    const r = R - i*(ringW+4) - ringW/2;
+    x.lineWidth = ringW; x.strokeStyle = '#efe9dc'; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.stroke();
+    const hours = new Array(24).fill(0); evs.filter(e=>e.source===s).forEach(e => hours[e.t.getHours()]++);
+    const max = Math.max(1, ...hours);
+    hours.forEach((n,hr) => { if(!n) return;
+      const a0 = (hr/24)*Math.PI*2 - Math.PI/2, a1 = ((hr+1)/24)*Math.PI*2 - Math.PI/2 - 0.02;
+      x.globalAlpha = 0.35 + 0.65*(n/max); x.strokeStyle = colorFor(s); x.beginPath(); x.arc(cx,cy,r,a0,a1); x.stroke(); x.globalAlpha=1; });
+  });
+  x.fillStyle = '#6b6f76'; x.font = '11px system-ui'; x.textAlign='center'; x.textBaseline='middle';
+  for(const hr of [0,6,12,18]){ const a=(hr/24)*Math.PI*2-Math.PI/2; x.fillText(hr===0?'12a':hr===12?'12p':hr<12?hr+'a':(hr-12)+'p', cx+Math.cos(a)*(R+8), cy+Math.sin(a)*(R+8)); }
+  if(clockOffset===0){ const n=new Date(), a=((n.getHours()+n.getMinutes()/60)/24)*Math.PI*2-Math.PI/2;
+    x.strokeStyle='#d9622b'; x.lineWidth=2; x.beginPath(); x.moveTo(cx,cy); x.lineTo(cx+Math.cos(a)*R, cy+Math.sin(a)*R); x.stroke(); }
+  x.fillStyle='#1f2328'; x.font='600 22px system-ui'; x.fillText(evs.length, cx, cy-6); x.font='11px system-ui'; x.fillStyle='#6b6f76'; x.fillText('records', cx, cy+12);
+  $('legend').innerHTML = sources.map(s => `<span><i style="background:${colorFor(s)}"></i>${esc(s)}</span>`).join('');
+}
+
+function drawGrid(){
+  const c=$('grid'), [x,w,h]=fit(c), days=21, padL=40, padT=6, cw=(w-padL)/24, ch=(h-padT-16)/days;
+  x.clearRect(0,0,w,h);
+  const counts = {}; let max=1;
+  const start = startOfDay(Date.now()-(days-1)*864e5);
+  for(const e of events){ if(e.t<start) continue; const d=Math.floor((startOfDay(e.t)-start)/864e5), k=d+'_'+e.t.getHours(); counts[k]=(counts[k]||0)+1; max=Math.max(max,counts[k]); }
+  for(let d=0; d<days; d++){
+    const dt=new Date(+start+d*864e5);
+    x.fillStyle='#6b6f76'; x.font='10px system-ui'; x.textAlign='right'; x.textBaseline='middle';
+    x.fillText(dt.toLocaleDateString(undefined,{month:'numeric',day:'numeric'}), padL-6, padT+d*ch+ch/2);
+    for(let hr=0; hr<24; hr++){
+      const n=counts[d+'_'+hr]||0;
+      x.fillStyle = n ? `rgba(91,91,214,${0.2+0.8*Math.sqrt(n/max)})` : '#f1ece1';
+      x.fillRect(padL+hr*cw+1, padT+d*ch+1, cw-2, ch-2);
+    }
+  }
+  x.textAlign='center'; x.fillStyle='#6b6f76';
+  for(const hr of [0,6,12,18]) x.fillText(hr===0?'12a':hr===12?'12p':hr<12?hr+'a':(hr-12)+'p', padL+hr*cw+cw/2, h-6);
+}
+
+function drawAll(){ drawClock(); drawGrid(); }
+$('prevDay').onclick = () => { clockOffset--; drawClock(); };
+$('nextDay').onclick = () => { if(clockOffset<0){ clockOffset++; drawClock(); } };
+addEventListener('resize', () => { if(!$('app').classList.contains('hide')) drawAll(); });
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+boot();
+</script>
+</body>
+</html>
