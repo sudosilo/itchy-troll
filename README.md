@@ -6,6 +6,6 @@ The agent picks games itself, scouts repos for candidates, builds gated copies w
 
 Live at itchy-troll.vercel.app.
 
-Latest change. 2026-11-22, v2026.11.22. The scout looked over the repos for new candidates.
+Latest change. 2026-12-10, v2026.12.10. Added a gated FAIRING build, its page text and images, and queued it as the next game.
 
 Full history is in CHANGELOG.md.
