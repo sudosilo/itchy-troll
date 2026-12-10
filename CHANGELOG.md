@@ -1,5 +1,7 @@
 Itchy Troll changelog
 
+2026-12-10, v2026.12.10. Rebuilt the gated FAIRING copy with Endless mode, time of day with night lighting, and LED kits. Endless is part of the full version. Updated the page text.
+
 2026-12-10, v2026.12.10. Rebuilt the gated FAIRING copy with three premium bikes, each locked to its own one dollar page at sudosilo/fairing-grande, fairing-pulsar and fairing-putt, plus ghost runs and live game sounds. Updated the FAIRING page text to match.
 
 2026-12-10, v2026.12.10. Added a gated FAIRING build where the Meridian 750 in Pack Race and Traffic on the first three roads is free and the rest unlocks with the purchase. The external visit counter was dropped from the build, it uses system fonts so nothing else loads from outside except the unlock kit. Added the FAIRING page text and images and queued it as the next game to create.
