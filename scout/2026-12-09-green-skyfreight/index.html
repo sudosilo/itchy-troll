@@ -1,0 +1,1281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SkyFreight</title>
+<!-- GREEN PHONE EDIT: SkyFreight v1, globe logistics sim with planes and ships -->
+<style>
+  :root {
+    --bg: #eef4f8;
+    --ocean: #cfe6f3;
+    --ocean-edge: #a9cfe4;
+    --land: #f6f1e4;
+    --land-edge: #c9bfa6;
+    --ink: #1d2a33;
+    --muted: #5c6b75;
+    --panel: #ffffff;
+    --line: #d6dee4;
+    --plane: #2f6fdb;
+    --ship: #0f8a6a;
+    --cargo: #c4650f;
+    --pax: #2f6fdb;
+    --mail: #e09a1a;
+    --freight: #8a5a2b;
+    --danger: #d23c3c;
+    --accent: #1d2a33;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 4px;
+    align-items: center; padding: 8px 8px; padding-top: max(8px, env(safe-area-inset-top));
+    background: rgba(255,255,255,0.92); border-bottom: 1px solid var(--line); z-index: 5; }
+  .stat { font-weight: 700; font-size: 14px; margin-right: 3px; white-space: nowrap; }
+  .hud button { padding: 7px 8px; font-size: 13px; min-height: 36px; }
+  .stat small { font-weight: 500; color: var(--muted); font-size: 11px; display: block; line-height: 1; }
+  .spacer { flex: 1; }
+  button { font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); border-radius: 10px; padding: 8px 11px; min-height: 38px; }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.plane.on { background: var(--plane); border-color: var(--plane); }
+  button.ship.on { background: var(--ship); border-color: var(--ship); }
+  button.cargo.on { background: var(--cargo); border-color: var(--cargo); }
+  button:disabled { opacity: 0.45; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--panel);
+    border-top: 1px solid var(--line); padding: 12px 14px; padding-bottom: max(12px, env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 20px rgba(0,0,0,0.06); }
+  .sheet h3 { margin: 0 0 4px; font-size: 16px; }
+  .sheet p { margin: 2px 0 8px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 10px; font-size: 13px; margin-bottom: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .zoombar { position: fixed; right: 10px; top: 64px; z-index: 5; display: flex; flex-direction: column; gap: 6px; }
+  .zoombar button { width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; }
+  .alert { position: fixed; left: 50%; transform: translateX(-50%); top: 60px; z-index: 6; background: #fff;
+    color: var(--danger); border: 2px solid var(--danger); border-radius: 12px; padding: 8px 14px; font-weight: 700;
+    font-size: 14px; box-shadow: 0 4px 14px rgba(210,60,60,0.25); max-width: 70vw; text-align: center; cursor: pointer; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); top: 76px; z-index: 7;
+    background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 0.95; }
+  .overlay { position: fixed; inset: 0; z-index: 8; background: rgba(238,244,248,0.94); display: flex;
+    align-items: center; justify-content: center; padding: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; max-width: 420px; width: 100%; }
+  .card h1 { margin: 0 0 6px; font-size: 26px; }
+  .card p { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 6px 0; }
+  .card button { width: 100%; margin-top: 12px; }
+  .hidden { display: none !important; }
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <div class="stat" id="money">$0<small>cash</small></div>
+  <div class="stat" id="week">W1<small>week</small></div>
+  <div class="stat" id="delivered">0<small>delivered</small></div>
+  <div class="spacer"></div>
+  <button class="plane on" id="modePlane">Plane</button>
+  <button class="cargo" id="modeCargo">Cargo</button>
+  <button class="ship" id="modeShip">Ship</button>
+  <button id="speedBtn">1x</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <h3 id="sheetTitle">Build your network</h3>
+  <p id="sheetText">Drag to spin the globe, pinch to zoom. Pick Plane or Ship, then tap two cities to open a route.</p>
+  <div class="chips">
+    <span class="chip"><span class="dot" style="background:var(--pax)"></span>Passengers</span>
+    <span class="chip"><span class="dot" style="background:var(--mail)"></span>Mail</span>
+    <span class="chip"><span class="sq" style="background:var(--freight)"></span>Freight</span>
+  </div>
+  <div class="row" id="sheetButtons"></div>
+</div>
+
+<div class="zoombar"><button id="zoomIn">+</button><button id="zoomOut">&minus;</button></div>
+<div class="alert hidden" id="alert"></div>
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>SkyFreight</h1>
+    <p>Run a global logistics network. Passengers and mail want speed, so they fly. Freight piles up at ports, and ships haul it by the boatload.</p>
+    <p>Planes are fast and small. Ships are slow and huge, sail only between ports, and need open water. Cargo transfers between routes on its own.</p>
+    <p>If a city stays overcrowded too long, the network collapses.</p>
+    <p>Career mode: buy access to the cities you want. Big hubs are always for sale, and the smaller airports around a hub open up once you own it. Expansion mode: a new city joins on its own every week.</p>
+    <button class="on" id="careerBtn">Career mode</button>
+    <button id="expansionBtn">Expansion mode</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="card">
+    <h1>Network down</h1>
+    <p id="endText"></p>
+    <button class="on" id="restartBtn">Play again</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+// GREEN PHONE EDIT: game logic
+(function () {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const C = name => css.getPropertyValue(name).trim();
+  const COL = {
+    ocean: C('--ocean'), oceanEdge: C('--ocean-edge'), land: C('--land'), landEdge: C('--land-edge'),
+    ink: C('--ink'), muted: C('--muted'), plane: C('--plane'), ship: C('--ship'), cargo: C('--cargo'),
+    pax: C('--pax'), mail: C('--mail'), freight: C('--freight'), danger: C('--danger')
+  };
+
+  // GREEN PHONE EDIT: about 230 airports. [name, lat, lon, port (0 none, 1 ocean, 2 Great Lakes), code]
+  const CITY_DATA = [
+    ['New York', 40.71, -74.01, 1, 'JFK'], ['Chicago', 41.88, -87.63, 2, 'ORD'], ['London', 51.51, -0.13, 0, 'LHR'],
+    ['Rotterdam', 51.92, 4.48, 1, 'RTM'], ['Madrid', 40.42, -3.70, 0, 'MAD'], ['Miami', 25.76, -80.19, 1, 'MIA'],
+    // United States
+    ['Atlanta', 33.75, -84.39, 0, 'ATL'], ['Los Angeles', 34.05, -118.24, 1, 'LAX'], ['Dallas', 32.78, -96.80, 0, 'DFW'],
+    ['Denver', 39.74, -104.99, 0, 'DEN'], ['San Francisco', 37.77, -122.42, 1, 'SFO'], ['Seattle', 47.61, -122.33, 1, 'SEA'],
+    ['Las Vegas', 36.17, -115.14, 0, 'LAS'], ['Orlando', 28.54, -81.38, 0, 'MCO'], ['Charlotte', 35.23, -80.84, 0, 'CLT'],
+    ['Phoenix', 33.45, -112.07, 0, 'PHX'], ['Houston', 29.76, -95.37, 1, 'IAH'], ['Boston', 42.36, -71.06, 1, 'BOS'],
+    ['Minneapolis', 44.98, -93.27, 0, 'MSP'], ['Fort Lauderdale', 26.12, -80.14, 1, 'FLL'], ['Detroit', 42.33, -83.05, 2, 'DTW'],
+    ['Philadelphia', 39.95, -75.17, 1, 'PHL'], ['Baltimore', 39.29, -76.61, 1, 'BWI'], ['Salt Lake City', 40.76, -111.89, 0, 'SLC'],
+    ['San Diego', 32.72, -117.16, 1, 'SAN'], ['Washington', 38.91, -77.04, 0, 'IAD'], ['Tampa', 27.95, -82.46, 1, 'TPA'],
+    ['Nashville', 36.16, -86.78, 0, 'BNA'], ['Austin', 30.27, -97.74, 0, 'AUS'], ['Honolulu', 21.31, -157.86, 1, 'HNL'],
+    ['Portland', 45.52, -122.68, 1, 'PDX'], ['St. Louis', 38.63, -90.20, 0, 'STL'], ['Raleigh', 35.78, -78.64, 0, 'RDU'],
+    ['Sacramento', 38.58, -121.49, 0, 'SMF'], ['New Orleans', 29.95, -90.07, 1, 'MSY'], ['San Jose', 37.34, -121.89, 0, 'SJC'],
+    ['San Antonio', 29.42, -98.49, 0, 'SAT'], ['Kansas City', 39.10, -94.58, 0, 'MCI'], ['Cleveland', 41.50, -81.69, 2, 'CLE'],
+    ['Indianapolis', 39.77, -86.16, 0, 'IND'], ['Pittsburgh', 40.44, -80.00, 0, 'PIT'], ['Columbus', 39.96, -83.00, 0, 'CMH'],
+    ['Cincinnati', 39.10, -84.51, 0, 'CVG'], ['Jacksonville', 30.33, -81.66, 1, 'JAX'], ['Kahului', 20.89, -156.47, 1, 'OGG'],
+    ['Anchorage', 61.22, -149.90, 1, 'ANC'], ['Hartford', 41.76, -72.69, 0, 'BDL'], ['Milwaukee', 43.04, -87.91, 2, 'MKE'],
+    ['Omaha', 41.26, -95.93, 0, 'OMA'], ['Albuquerque', 35.08, -106.65, 0, 'ABQ'], ['Fort Myers', 26.64, -81.87, 0, 'RSW'],
+    ['Buffalo', 42.89, -78.88, 2, 'BUF'], ['Charleston', 32.78, -79.93, 1, 'CHS'], ['Louisville', 38.25, -85.76, 0, 'SDF'],
+    ['Memphis', 35.15, -90.05, 0, 'MEM'], ['Oklahoma City', 35.47, -97.52, 0, 'OKC'], ['Richmond', 37.54, -77.44, 0, 'RIC'],
+    ['Norfolk', 36.85, -76.29, 1, 'ORF'], ['Boise', 43.62, -116.21, 0, 'BOI'], ['Tucson', 32.22, -110.97, 0, 'TUS'],
+    ['El Paso', 31.76, -106.49, 0, 'ELP'], ['Savannah', 32.08, -81.09, 1, 'SAV'], ['Spokane', 47.66, -117.43, 0, 'GEG'],
+    ['Des Moines', 41.59, -93.62, 0, 'DSM'], ['Birmingham', 33.52, -86.80, 0, 'BHM'], ['Little Rock', 34.75, -92.29, 0, 'LIT'],
+    ['Reno', 39.53, -119.81, 0, 'RNO'], ['Albany', 42.65, -73.76, 0, 'ALB'], ['Grand Rapids', 42.96, -85.67, 0, 'GRR'],
+    ['Tulsa', 36.15, -95.99, 0, 'TUL'], ['San Juan', 18.47, -66.11, 1, 'SJU'], ['Providence', 41.82, -71.41, 1, 'PVD'],
+    ['Portland ME', 43.66, -70.26, 1, 'PWM'], ['Duluth', 46.79, -92.10, 2, 'DLH'], ['Fairbanks', 64.84, -147.72, 0, 'FAI'],
+    ['Madison', 43.07, -89.40, 0, 'MSN'], ['Burlington', 44.48, -73.21, 0, 'BTV'], ['Bozeman', 45.68, -111.04, 0, 'BZN'],
+    ['Jackson Hole', 43.48, -110.76, 0, 'JAC'], ['Wichita', 37.69, -97.34, 0, 'ICT'], ['Mobile', 30.69, -88.04, 1, 'MOB'],
+    ['Corpus Christi', 27.80, -97.40, 1, 'CRP'], ['Billings', 45.78, -108.50, 0, 'BIL'], ['Sioux Falls', 43.55, -96.73, 0, 'FSD'],
+    ['Fargo', 46.88, -96.79, 0, 'FAR'], ['Juneau', 58.30, -134.42, 1, 'JNU'], ['Palm Springs', 33.83, -116.55, 0, 'PSP'],
+    // Canada
+    ['Toronto', 43.65, -79.38, 2, 'YYZ'], ['Vancouver', 49.28, -123.12, 1, 'YVR'], ['Montreal', 45.50, -73.57, 1, 'YUL'],
+    ['Calgary', 51.05, -114.07, 0, 'YYC'], ['Ottawa', 45.42, -75.70, 0, 'YOW'], ['Edmonton', 53.55, -113.49, 0, 'YEG'],
+    ['Winnipeg', 49.90, -97.14, 0, 'YWG'], ['Halifax', 44.65, -63.57, 1, 'YHZ'], ['Quebec City', 46.81, -71.21, 1, 'YQB'],
+    ['St. John\'s', 47.56, -52.71, 1, 'YYT'],
+    // Mexico, Central America, Caribbean
+    ['Mexico City', 19.43, -99.13, 0, 'MEX'], ['Cancun', 21.16, -86.85, 1, 'CUN'], ['Guadalajara', 20.67, -103.35, 0, 'GDL'],
+    ['Monterrey', 25.69, -100.32, 0, 'MTY'], ['Panama City', 8.98, -79.52, 1, 'PTY'], ['San Jose CR', 9.93, -84.08, 0, 'SJO'],
+    ['Havana', 23.11, -82.37, 1, 'HAV'], ['Kingston', 17.97, -76.79, 1, 'KIN'], ['Santo Domingo', 18.49, -69.93, 1, 'SDQ'],
+    ['Nassau', 25.05, -77.35, 1, 'NAS'], ['Guatemala City', 14.63, -90.51, 0, 'GUA'], ['Veracruz', 19.17, -96.13, 1, 'VER'],
+    ['Port of Spain', 10.66, -61.51, 1, 'POS'],
+    // South America
+    ['Bogota', 4.71, -74.07, 0, 'BOG'], ['Lima', -12.05, -77.04, 1, 'LIM'], ['Sao Paulo', -23.55, -46.63, 0, 'GRU'],
+    ['Rio de Janeiro', -22.91, -43.17, 1, 'GIG'], ['Buenos Aires', -34.60, -58.38, 1, 'EZE'], ['Santiago', -33.45, -70.67, 0, 'SCL'],
+    ['Caracas', 10.49, -66.88, 0, 'CCS'], ['Quito', -0.18, -78.47, 0, 'UIO'], ['Montevideo', -34.90, -56.16, 1, 'MVD'],
+    ['Salvador', -12.97, -38.50, 1, 'SSA'], ['Brasilia', -15.79, -47.88, 0, 'BSB'], ['Medellin', 6.24, -75.58, 0, 'MDE'],
+    ['Cartagena', 10.39, -75.48, 1, 'CTG'], ['Guayaquil', -2.17, -79.92, 1, 'GYE'], ['Recife', -8.05, -34.88, 1, 'REC'],
+    ['Fortaleza', -3.73, -38.53, 1, 'FOR'], ['Manaus', -3.12, -60.02, 0, 'MAO'], ['La Paz', -16.50, -68.15, 0, 'LPB'],
+    // Europe
+    ['Paris', 48.86, 2.35, 0, 'CDG'], ['Rome', 41.90, 12.50, 0, 'FCO'], ['Berlin', 52.52, 13.40, 0, 'BER'],
+    ['Moscow', 55.76, 37.62, 0, 'SVO'], ['Istanbul', 41.01, 28.98, 1, 'IST'], ['Reykjavik', 64.15, -21.94, 1, 'KEF'],
+    ['Amsterdam', 52.37, 4.90, 0, 'AMS'], ['Frankfurt', 50.11, 8.68, 0, 'FRA'], ['Munich', 48.14, 11.58, 0, 'MUC'],
+    ['Zurich', 47.38, 8.54, 0, 'ZRH'], ['Vienna', 48.21, 16.37, 0, 'VIE'], ['Barcelona', 41.39, 2.17, 1, 'BCN'],
+    ['Lisbon', 38.72, -9.14, 1, 'LIS'], ['Dublin', 53.35, -6.26, 1, 'DUB'], ['Copenhagen', 55.68, 12.57, 1, 'CPH'],
+    ['Stockholm', 59.33, 18.07, 1, 'ARN'], ['Oslo', 59.91, 10.75, 1, 'OSL'], ['Helsinki', 60.17, 24.94, 1, 'HEL'],
+    ['Warsaw', 52.23, 21.01, 0, 'WAW'], ['Prague', 50.08, 14.44, 0, 'PRG'], ['Athens', 37.94, 23.65, 1, 'ATH'],
+    ['Brussels', 50.85, 4.35, 0, 'BRU'], ['Milan', 45.46, 9.19, 0, 'MXP'], ['Hamburg', 53.55, 9.99, 1, 'HAM'],
+    ['Marseille', 43.30, 5.37, 1, 'MRS'], ['Genoa', 44.41, 8.93, 1, 'GOA'], ['Naples', 40.85, 14.27, 1, 'NAP'],
+    ['Edinburgh', 55.95, -3.19, 0, 'EDI'], ['Manchester', 53.48, -2.24, 0, 'MAN'], ['St. Petersburg', 59.93, 30.34, 1, 'LED'],
+    ['Kyiv', 50.45, 30.52, 0, 'KBP'], ['Bucharest', 44.43, 26.10, 0, 'OTP'], ['Budapest', 47.50, 19.04, 0, 'BUD'],
+    ['Gdansk', 54.35, 18.65, 1, 'GDN'], ['Valencia', 39.47, -0.38, 1, 'VLC'], ['Antwerp', 51.22, 4.40, 1, 'ANR'],
+    ['Le Havre', 49.49, 0.11, 1, 'LEH'], ['Bergen', 60.39, 5.32, 1, 'BGO'], ['Odesa', 46.48, 30.73, 1, 'ODS'],
+    // Middle East and Africa
+    ['Dubai', 25.20, 55.27, 1, 'DXB'], ['Cairo', 30.04, 31.24, 0, 'CAI'], ['Lagos', 6.45, 3.39, 1, 'LOS'],
+    ['Nairobi', -1.29, 36.82, 0, 'NBO'], ['Cape Town', -33.92, 18.42, 1, 'CPT'], ['Doha', 25.29, 51.53, 1, 'DOH'],
+    ['Abu Dhabi', 24.45, 54.38, 1, 'AUH'], ['Riyadh', 24.71, 46.68, 0, 'RUH'], ['Jeddah', 21.49, 39.19, 1, 'JED'],
+    ['Tel Aviv', 32.09, 34.78, 1, 'TLV'], ['Tehran', 35.69, 51.39, 0, 'IKA'], ['Johannesburg', -26.20, 28.05, 0, 'JNB'],
+    ['Casablanca', 33.57, -7.59, 1, 'CMN'], ['Addis Ababa', 9.03, 38.74, 0, 'ADD'], ['Accra', 5.56, -0.20, 1, 'ACC'],
+    ['Dakar', 14.72, -17.47, 1, 'DSS'], ['Durban', -29.86, 31.03, 1, 'DUR'], ['Dar es Salaam', -6.79, 39.21, 1, 'DAR'],
+    ['Mombasa', -4.04, 39.67, 1, 'MBA'], ['Algiers', 36.75, 3.06, 1, 'ALG'], ['Tunis', 36.81, 10.18, 1, 'TUN'],
+    ['Kinshasa', -4.44, 15.27, 0, 'FIH'], ['Luanda', -8.84, 13.23, 1, 'LAD'], ['Muscat', 23.59, 58.41, 1, 'MCT'],
+    ['Kuwait City', 29.38, 47.99, 1, 'KWI'], ['Amman', 31.95, 35.93, 0, 'AMM'], ['Alexandria', 31.20, 29.92, 1, 'HBE'],
+    ['Djibouti', 11.59, 43.15, 1, 'JIB'], ['Abidjan', 5.32, -4.03, 1, 'ABJ'], ['Port Louis', -20.16, 57.50, 1, 'MRU'],
+    // Asia
+    ['Mumbai', 19.08, 72.88, 1, 'BOM'], ['Delhi', 28.61, 77.21, 0, 'DEL'], ['Singapore', 1.29, 103.85, 1, 'SIN'],
+    ['Bangkok', 13.76, 100.50, 0, 'BKK'], ['Hong Kong', 22.32, 114.17, 1, 'HKG'], ['Shanghai', 31.23, 121.47, 1, 'PVG'],
+    ['Beijing', 39.90, 116.40, 0, 'PEK'], ['Seoul', 37.57, 126.98, 0, 'ICN'], ['Tokyo', 35.68, 139.69, 1, 'HND'],
+    ['Jakarta', -6.21, 106.85, 1, 'CGK'], ['Osaka', 34.69, 135.50, 1, 'KIX'], ['Busan', 35.18, 129.08, 1, 'PUS'],
+    ['Taipei', 25.03, 121.57, 0, 'TPE'], ['Kaohsiung', 22.63, 120.30, 1, 'KHH'], ['Manila', 14.60, 120.98, 1, 'MNL'],
+    ['Kuala Lumpur', 3.14, 101.69, 0, 'KUL'], ['Ho Chi Minh City', 10.82, 106.63, 1, 'SGN'], ['Hanoi', 21.03, 105.85, 0, 'HAN'],
+    ['Guangzhou', 23.13, 113.26, 1, 'CAN'], ['Shenzhen', 22.54, 114.06, 1, 'SZX'], ['Chengdu', 30.57, 104.07, 0, 'CTU'],
+    ['Xi\'an', 34.34, 108.94, 0, 'XIY'], ['Chongqing', 29.56, 106.55, 0, 'CKG'], ['Tianjin', 39.08, 117.20, 1, 'TSN'],
+    ['Qingdao', 36.07, 120.38, 1, 'TAO'], ['Kolkata', 22.57, 88.36, 1, 'CCU'], ['Chennai', 13.08, 80.27, 1, 'MAA'],
+    ['Bangalore', 12.97, 77.59, 0, 'BLR'], ['Hyderabad', 17.39, 78.49, 0, 'HYD'], ['Karachi', 24.86, 67.01, 1, 'KHI'],
+    ['Dhaka', 23.81, 90.41, 0, 'DAC'], ['Colombo', 6.93, 79.86, 1, 'CMB'], ['Kathmandu', 27.72, 85.32, 0, 'KTM'],
+    ['Almaty', 43.24, 76.89, 0, 'ALA'], ['Tashkent', 41.30, 69.24, 0, 'TAS'], ['Ulaanbaatar', 47.89, 106.91, 0, 'ULN'],
+    ['Sapporo', 43.06, 141.35, 0, 'CTS'], ['Fukuoka', 33.59, 130.40, 1, 'FUK'], ['Phnom Penh', 11.56, 104.93, 0, 'PNH'],
+    ['Yangon', 16.84, 96.17, 1, 'RGN'], ['Cebu', 10.32, 123.89, 1, 'CEB'], ['Vladivostok', 43.12, 131.89, 1, 'VVO'],
+    ['Lahore', 31.55, 74.34, 0, 'LHE'], ['Kochi', 9.93, 76.27, 1, 'COK'], ['Surabaya', -7.25, 112.75, 1, 'SUB'],
+    ['Denpasar', -8.65, 115.22, 1, 'DPS'], ['Male', 4.18, 73.51, 1, 'MLE'],
+    // Oceania and Pacific
+    ['Sydney', -33.87, 151.21, 1, 'SYD'], ['Perth', -31.95, 115.86, 1, 'PER'], ['Auckland', -36.85, 174.76, 1, 'AKL'],
+    ['Melbourne', -37.81, 144.96, 1, 'MEL'], ['Brisbane', -27.47, 153.03, 1, 'BNE'], ['Adelaide', -34.93, 138.60, 1, 'ADL'],
+    ['Darwin', -12.46, 130.84, 1, 'DRW'], ['Wellington', -41.29, 174.78, 1, 'WLG'], ['Christchurch', -43.53, 172.64, 0, 'CHC'],
+    ['Nadi', -17.76, 177.44, 1, 'NAN'], ['Port Moresby', -9.44, 147.18, 1, 'POM'], ['Cairns', -16.92, 145.77, 1, 'CNS'],
+    ['Papeete', -17.55, -149.56, 1, 'PPT'], ['Guam', 13.44, 144.79, 1, 'GUM']
+  ];
+  const START_COUNT = 6;
+
+  // GREEN PHONE EDIT: vehicle size classes. Upgrading a route moves every vehicle on it up a class:
+  // more capacity and a little more speed. Cargo aircraft are their own mode.
+  const VEH = {
+    plane: { name: 'Plane', cost: 150, color: () => COL.plane, classes: [
+      { name: 'Regional jet',  speed: 320, cap: { pax: 8,  mail: 6,  freight: 2 } },
+      { name: 'Narrowbody',    speed: 360, cap: { pax: 14, mail: 8,  freight: 3 },  up: 250 },
+      { name: 'Widebody',      speed: 400, cap: { pax: 24, mail: 12, freight: 5 },  up: 450 },
+      { name: 'Jumbo jet',     speed: 440, cap: { pax: 40, mail: 18, freight: 8 },  up: 700 } ] },
+    cargo: { name: 'Cargo plane', cost: 170, color: () => COL.cargo, classes: [
+      { name: 'Turboprop freighter',  speed: 300, cap: { pax: 0, mail: 8,  freight: 10 } },
+      { name: 'Narrowbody freighter', speed: 340, cap: { pax: 0, mail: 12, freight: 18 }, up: 250 },
+      { name: 'Widebody freighter',   speed: 380, cap: { pax: 0, mail: 16, freight: 30 }, up: 450 },
+      { name: 'Heavy freighter',      speed: 420, cap: { pax: 0, mail: 22, freight: 48 }, up: 700 } ] },
+    ship: { name: 'Ship', cost: 220, color: () => COL.ship, classes: [
+      { name: 'Coaster',       speed: 130, cap: { pax: 0, mail: 4,  freight: 30 } },
+      { name: 'Feeder',        speed: 140, cap: { pax: 0, mail: 6,  freight: 50 },  up: 300 },
+      { name: 'Panamax',       speed: 150, cap: { pax: 0, mail: 8,  freight: 80 },  up: 500 },
+      { name: 'Post-Panamax',  speed: 160, cap: { pax: 0, mail: 10, freight: 120 }, up: 800 } ] }
+  };
+  const cls = r => VEH[r.mode].classes[(r.level || 1) - 1];
+  const vehCost = r => Math.round(VEH[r.mode].cost * (1 + 0.5 * ((r.level || 1) - 1)));
+  const isAir = m => m === 'plane' || m === 'cargo';
+  const capText = c => (c.pax ? c.pax + ' passengers, ' : '') + c.mail + ' mail, ' + c.freight + ' freight';
+  const PAY = { pax: 12, mail: 9, freight: 6 };
+  const CITY_CAP = 30;            // GREEN PHONE EDIT: base capacity, raised by airport upgrades
+  const CAP_STEP = 15, MAX_LEVEL = 5;
+  const capOf = c => CITY_CAP + (c.level - 1) * CAP_STEP;
+  const upgradeCost = c => 120 + c.level * 110;
+  const OVERLOAD_LIMIT = 30;
+  const WEEK_LEN = 60;
+
+  let land = null;
+  let W = 0, H = 0, DPR = 1;
+  const projection = d3.geoOrthographic().clipAngle(90).precision(0.5);
+  const path = d3.geoPath(projection, ctx);
+  let baseScale = 1, zoom = 1;
+  const MAX_ZOOM = 14; // GREEN PHONE EDIT: zoom in close enough to tell neighboring airports apart
+
+  let S;
+  // GREEN PHONE EDIT: two game modes, career (buy cities) and expansion (weekly unlock)
+  // GREEN PHONE EDIT: hubs are always for sale in career mode; every smaller airport belongs to its nearest hub
+  // and only opens up once you own that hub, so the network grows outward step by step
+  const HUBS = new Set(['JFK', 'ORD', 'LHR', 'RTM', 'MAD', 'MIA', 'ATL', 'LAX', 'DFW', 'DEN', 'SFO', 'SEA', 'IAH', 'BOS',
+    'MSP', 'PHX', 'DTW', 'IAD', 'HNL', 'ANC', 'YYZ', 'YVR', 'YUL', 'MEX', 'PTY', 'BOG', 'LIM', 'GRU', 'EZE', 'SCL',
+    'CDG', 'FCO', 'BER', 'SVO', 'IST', 'KEF', 'FRA', 'AMS', 'CPH', 'ATH', 'DXB', 'CAI', 'LOS', 'NBO', 'CPT', 'JNB',
+    'DOH', 'JED', 'CMN', 'BOM', 'DEL', 'SIN', 'BKK', 'HKG', 'PVG', 'PEK', 'ICN', 'HND', 'CGK', 'MNL', 'SYD', 'PER',
+    'AKL', 'CCU', 'KHI']);
+  const PARENT = CITY_DATA.map((c, i) => {
+    if (HUBS.has(c[4])) return -1;
+    let best = -1, bd = Infinity;
+    CITY_DATA.forEach((h, j) => {
+      if (!HUBS.has(h[4])) return;
+      const d = d3.geoDistance([c[2], c[1]], [h[2], h[1]]);
+      if (d < bd) { bd = d; best = j; }
+    });
+    return best;
+  });
+  // can this locked city be bought right now?
+  function available(c) {
+    if (c.active) return true;
+    if (S.gameMode !== 'career') return false;
+    return c.parent < 0 || S.cities[c.parent].active;
+  }
+  function cityPrice(c) {
+    const owned = S.cities.filter(x => x.active).length;
+    const base = 120 + owned * 30 + (c.port ? 40 : 0);
+    return Math.round(c.parent < 0 ? base : base * 0.6);
+  }
+  function newState(gameMode) {
+    const cities = CITY_DATA.map((c, i) => ({
+      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: c[3], code: c[4], parent: PARENT[i],
+      active: i < START_COUNT, queue: [], overload: 0, level: 1, spawnT: Math.random() * 3
+    }));
+    return {
+      gameMode: gameMode || 'career',
+      cities, routes: [], vehicles: [], money: gameMode === 'expansion' ? 600 : 750, delivered: 0, time: 0, week: 1,
+      speed: 1, paused: false, mode: 'plane', selected: null, selectedRoute: null,
+      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0, pending: null,
+      canals: new Set(), selectedCanal: null
+    };
+  }
+
+  function km(a, b) { return d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 6371; }
+  function activeCities() { return S.cities.filter(c => c.active); }
+
+  // ---------- routing (with transfers) ----------
+  function carries(type, mode) { return VEH[mode].classes[0].cap[type] > 0; }
+  function nextHop(type, from, dest) {
+    const key = type + '|' + from + '|' + dest;
+    if (S.hopCache.has(key)) return S.hopCache.get(key);
+    const adj = new Map();
+    for (const r of S.routes) {
+      if (!carries(type, r.mode)) continue;
+      if (!S.vehicles.some(v => v.route === r)) continue;
+      if (!adj.has(r.a)) adj.set(r.a, []);
+      if (!adj.has(r.b)) adj.set(r.b, []);
+      adj.get(r.a).push(r.b); adj.get(r.b).push(r.a);
+    }
+    // BFS from dest back to from, so we get the first hop
+    const prev = new Map([[dest, -1]]);
+    const q = [dest];
+    while (q.length) {
+      const n = q.shift();
+      if (n === from) break;
+      for (const m of adj.get(n) || []) if (!prev.has(m)) { prev.set(m, n); q.push(m); }
+    }
+    const hop = prev.has(from) && from !== dest ? prev.get(from) : -1;
+    S.hopCache.set(key, hop);
+    return hop;
+  }
+  function networkChanged() { S.hopCache.clear(); }
+
+  // ---------- sea routing ----------
+  // GREEN PHONE EDIT: v3 sea routing. A fine 0.25 degree raster with a land safety margin decides what is water,
+  // ships path on a 0.5 degree grid that only uses cells with no land in them, and every straight leg is checked
+  // against the fine raster, so no leg can cross land. Canals and straits are carved open on purpose.
+  const FW = 1440, FH = 720;          // fine raster, 0.25 degree pixels
+  const GW = FW, GH = FH;             // ships route on the fine raster itself
+  let fine = null, sea = null, raw = null;
+  // free straits and rivers, always open
+  const PASSAGES = [
+    [[-9, 35.9], [-5.6, 35.95], [-2, 36.3]],                                  // Gibraltar
+    [[33.4, 28.2], [34.5, 27], [39, 20], [43.3, 12.6], [44.5, 12], [46, 12]], // Red Sea and Bab el Mandeb
+    [[25.5, 39.9], [26.4, 40.15], [26.7, 40.4], [27.5, 40.7], [28.9, 41], [29.1, 41.2], [29.3, 41.6], [29.5, 42]], // Dardanelles and Bosphorus
+    [[96, 7], [98.5, 5.5], [100.5, 3.2], [102.5, 1.6], [103.6, 1.15], [104.4, 1.25], [105.5, 1.6]], // Malacca and Singapore
+    [[-6, 49.8], [-1, 50.3], [1.4, 50.9], [2.4, 51.4], [3.5, 52.3]],         // English Channel
+    [[-125, 48.4], [-123.5, 48.25], [-123.1, 48.6], [-123.4, 49.1]],        // Juan de Fuca to Vancouver
+    [[-58.3, -34.55], [-57.5, -34.9], [-56.5, -35.1], [-55, -35.3], [-54, -35.6]], // Rio de la Plata
+    [[-150.1, 61.1], [-151, 60.6], [-151.7, 60.1], [-152.2, 59.4], [-152, 58.6], [-151.5, 58]], // Cook Inlet
+    [[8.0, 54.0], [8.9, 53.9], [9.5, 53.7], [9.99, 53.55]],                // Elbe to Hamburg
+    [[3.4, 51.6], [4.0, 51.3], [4.4, 51.22]],                                // Scheldt to Antwerp
+    [[10.5, 57.7], [11.5, 57.0], [12.3, 56.2], [12.7, 55.7], [12.9, 55.3], [13.5, 55.0], [14.5, 55.2]], // Kattegat and Oresund to the Baltic
+    [[-73.55, 45.5], [-72.5, 46.2], [-71.2, 46.8], [-70.2, 47.4], [-69, 48.3], [-67.5, 49.0], [-66, 49.3], [-64.5, 49.2], [-63, 48.7], [-61.5, 48.0]], // St. Lawrence River to Montreal
+    [[-84.9, 46.7], [-84.4, 46.3], [-84.0, 46.0], [-83.7, 45.9]],           // St. Marys River, Superior to Huron
+    [[-84.0, 45.85], [-84.7, 45.85], [-85.3, 45.6]],                         // Straits of Mackinac, Huron to Michigan
+    [[-82.3, 43.4], [-82.45, 42.9], [-82.6, 42.6], [-83.05, 42.33], [-83.15, 42.0], [-82.6, 41.8]], // St. Clair and Detroit Rivers
+    [[-122.4, 37.8], [-122.0, 38.05], [-121.5, 38.58]],                      // Bay to Sacramento area
+    [[-75.8, 36.95], [-76.1, 37.4], [-76.3, 38.0], [-76.4, 38.6], [-76.45, 39.2]], // Chesapeake Bay to Baltimore
+    [[57.5, 25.0], [56.6, 26.3], [55.5, 26.6], [53, 27.2], [50.8, 28.3], [49.3, 29.2], [48.2, 29.45]] // Hormuz and the Persian Gulf
+  ];
+  // GREEN PHONE EDIT: canals you buy. Each one opens a shortcut between seas.
+  const CANALS = [
+    { id: 'panama', name: 'Panama Canal', price: 1200, at: [-79.7, 9.15],
+      line: [[-80.2, 9.6], [-79.9, 9.2], [-79.6, 8.9], [-79.5, 8.3], [-79.4, 7.5]],
+      blurb: 'Links the Atlantic and the Pacific. Skips the long trip around South America.' },
+    { id: 'suez', name: 'Suez Canal', price: 1200, at: [32.45, 30.6],
+      line: [[32.3, 31.6], [32.55, 30.2], [32.6, 29.8], [33.4, 28.2]],
+      blurb: 'Links the Mediterranean and the Red Sea. Skips the long trip around Africa.' },
+    { id: 'kiel', name: 'Kiel Canal', price: 600, at: [9.6, 54.15],
+      line: [[8.9, 53.9], [9.15, 53.9], [9.7, 54.2], [10.15, 54.35], [10.6, 54.6]],
+      blurb: 'Cuts across Denmark\'s neck between the North Sea and the Baltic.' },
+    { id: 'seaway', name: 'St. Lawrence Seaway', price: 900, at: [-75.2, 44.85],
+      line: [[-77.0, 43.7], [-76.3, 44.15], [-75.5, 44.7], [-74.7, 45.0], [-73.55, 45.5]],
+      blurb: 'Locks from Montreal up to Lake Ontario. Opens the Great Lakes to the ocean.' },
+    { id: 'welland', name: 'Welland Canal', price: 500, at: [-79.2, 43.05],
+      line: [[-79.3, 42.85], [-79.22, 43.0], [-79.25, 43.35]],
+      blurb: 'Climbs around Niagara Falls between Lake Erie and Lake Ontario.' }
+  ];
+  const LAKES = [
+    [[-92.1, 46.7], [-91.0, 47.0], [-89.6, 47.6], [-89.0, 48.0], [-88.2, 48.9], [-87.0, 48.8], [-86.0, 48.7], [-85.0, 47.9],
+     [-84.8, 47.0], [-84.5, 46.5], [-85.5, 46.7], [-86.6, 46.45], [-87.6, 46.5], [-88.4, 47.3], [-89.6, 46.8], [-90.8, 46.6]], // Superior
+    [[-87.6, 41.7], [-86.8, 41.8], [-86.3, 42.4], [-86.2, 43.3], [-86.5, 44.0], [-86.0, 44.8], [-85.4, 45.2], [-84.8, 45.8],
+     [-85.6, 45.9], [-86.5, 45.8], [-87.3, 45.2], [-87.7, 44.6], [-87.6, 43.6], [-87.9, 43.0], [-87.8, 42.4]], // Michigan
+    [[-84.6, 45.9], [-84.0, 46.0], [-83.0, 45.9], [-81.7, 45.9], [-80.6, 45.9], [-80.0, 45.3], [-80.3, 44.6], [-81.3, 44.9],
+     [-81.7, 44.2], [-81.7, 43.6], [-82.4, 43.0], [-82.6, 43.6], [-83.4, 43.9], [-83.3, 44.3], [-83.4, 45.1], [-84.4, 45.6]], // Huron
+    [[-83.4, 41.7], [-82.7, 41.45], [-81.7, 41.45], [-80.5, 41.95], [-79.8, 42.25], [-79.0, 42.7], [-78.85, 42.95], [-79.3, 42.95],
+     [-80.4, 42.6], [-81.3, 42.65], [-82.0, 42.25], [-83.1, 42.05]], // Erie
+    [[-79.8, 43.3], [-79.4, 43.65], [-78.7, 43.9], [-77.5, 44.0], [-76.4, 44.2], [-76.2, 43.6], [-77.2, 43.3], [-78.5, 43.35], [-79.2, 43.2]] // Ontario
+  ];
+  // d3 wants small polygons wound one way; flip any ring that would cover the whole globe
+  const LAKE_FEATURE = { type: 'MultiPolygon', coordinates: LAKES.map(ring => {
+    const r = [...ring, ring[0]];
+    return d3.geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? [r.slice().reverse()] : [r];
+  }) };
+  let baseFine = null, baseRaw = null;
+  const fIdx = (lon, lat) => {
+    const i = ((Math.floor((lon + 180) * 4) % FW) + FW) % FW;
+    const j = Math.max(0, Math.min(FH - 1, Math.floor((90 - lat) * 4)));
+    return j * FW + i;
+  };
+  function cellOf(lon, lat) {
+    return fIdx(lon, lat);
+  }
+  function cellCenter(c) { return [(c % GW) / 4 - 180 + 0.125, 90 - Math.floor(c / GW) / 4 - 0.125]; }
+  function eachLinePoint(lines, fn) {
+    for (const line of lines) for (let k = 0; k < line.length - 1; k++) {
+      const f = d3.geoInterpolate(line[k], line[k + 1]);
+      const n = Math.max(4, Math.ceil(d3.geoDistance(line[k], line[k + 1]) * 6371 / 5));
+      for (let t = 0; t <= n; t++) fn(f(t / n));
+    }
+  }
+  function carve(lines, fa, ra) {
+    eachLinePoint(lines, q => { for (const [dx, dy] of [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) { const k = fIdx(q[0] + dx, q[1] + dy); fa[k] = 1; ra[k] = 1; } });
+  }
+  function buildSea() {
+    const off = document.createElement('canvas'); off.width = FW; off.height = FH;
+    const o = off.getContext('2d');
+    const eq = d3.geoEquirectangular().scale(FW / (2 * Math.PI)).translate([FW / 2, FH / 2]);
+    o.fillStyle = '#000'; o.beginPath(); d3.geoPath(eq, o)(land); o.fill();
+    const px = o.getImageData(0, 0, FW, FH).data;
+    // the Great Lakes, drawn separately so the coastline safety margin does not shrink them away
+    o.clearRect(0, 0, FW, FH); o.beginPath(); d3.geoPath(eq, o)(LAKE_FEATURE); o.fill();
+    const lk = o.getImageData(0, 0, FW, FH).data;
+    const rw = new Uint8Array(FW * FH);
+    for (let k = 0; k < FW * FH; k++) rw[k] = px[k * 4 + 3] > 0 ? 0 : 1; // any land coverage counts as land
+    // grow land by one pixel as a safety margin
+    const fn = new Uint8Array(FW * FH);
+    for (let j = 0; j < FH; j++) {
+      const lat = 90 - (j + 0.5) / 4;
+      for (let i = 0; i < FW; i++) {
+        let w = rw[j * FW + i] && lat < 72 && lat > -62;
+        for (let dj = -1; dj <= 1 && w; dj++) for (let di = -1; di <= 1 && w; di++) {
+          const nj = j + dj; if (nj < 0 || nj >= FH) continue;
+          if (!rw[nj * FW + ((i + di + FW) % FW)]) w = false;
+        }
+        fn[j * FW + i] = w ? 1 : 0;
+      }
+    }
+    for (let k = 0; k < FW * FH; k++) if (lk[k * 4 + 3] >= 250) { fn[k] = 1; rw[k] = 1; } // only pixels fully inside a lake
+    carve(PASSAGES, fn, rw);
+    baseFine = fn; baseRaw = rw;
+    applyCanals(new Set());
+  }
+  // rebuild the sailable water with whichever canals are owned
+  function applyCanals(owned) {
+    if (!baseFine) return;
+    fine = baseFine.slice(); raw = baseRaw.slice();
+    carve(CANALS.filter(c => owned.has(c.id)).map(c => c.line), fine, raw);
+    sea = fine;
+    // keep only water connected to the ocean or to the Great Lakes
+    const seen = new Uint8Array(GW * GH);
+    const stack = [cellOf(-20, -40), cellOf(-88, 47.6), cellOf(-87, 43.5), cellOf(-77.5, 43.7)].filter(c => sea[c]);
+    for (const c of stack) seen[c] = 1;
+    while (stack.length) {
+      const c = stack.pop(), i = c % GW, j = Math.floor(c / GW);
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nj = j + dj; if (nj < 0 || nj >= GH) continue;
+        const n = nj * GW + ((i + di + GW) % GW);
+        if (sea[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+      }
+    }
+    for (let c = 0; c < sea.length; c++) if (!seen[c]) sea[c] = 0;
+  }
+  // GREEN PHONE EDIT: each port docks on the water's edge of the map, so the harbor hop never crosses land
+  const PORT_FIX = {};
+  function dockPorts() {
+    CITY_DATA.forEach((c, i) => {
+      if (!c[3]) return;
+      // prefer a dock with the coastline safety margin if one is close, otherwise the nearest real water
+      const wf = nearestWater(c[2], c[1], k => fine[k] === 1);
+      const near = wf >= 0 && d3.geoDistance(cellCenter(wf), [c[2], c[1]]) < 0.026;
+      const w = near ? wf : nearestWater(c[2], c[1], k => raw[k] === 1);
+      if (w >= 0 && !raw[fIdx(c[2], c[1])]) PORT_FIX[i] = cellCenter(w);
+    });
+    if (S) for (const city of S.cities) if (PORT_FIX[city.id]) { city.lon = PORT_FIX[city.id][0]; city.lat = PORT_FIX[city.id][1]; }
+    for (const r of (S ? S.routes : [])) if (isAir(r.mode)) {
+      const a = S.cities[r.a], b = S.cities[r.b]; r.geom = makeGeom(airPts(a, b, r.mode)); r.dist = r.geom.dist;
+    }
+  }
+  function nearestWater(lon, lat, ok) {
+    ok = ok || (c => sea[c]);
+    const c0 = cellOf(lon, lat);
+    if (ok(c0)) return c0;
+    const i0 = c0 % GW, j0 = Math.floor(c0 / GW);
+    let best = -1, bd = 1e9;
+    for (let dj = -32; dj <= 32; dj++) for (let di = -32; di <= 32; di++) {
+      const j = j0 + dj; if (j < 0 || j >= GH) continue;
+      const c = j * GW + ((i0 + di + GW) % GW);
+      if (ok(c) && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = c; }
+    }
+    return best;
+  }
+  // a leg is clear only if every point along it sits on fine water
+  function losClear(p, q, ok) {
+    ok = ok || (c => fine[c]);
+    const d = d3.geoDistance(p, q) * 6371;
+    const n = Math.max(2, Math.ceil(d / 3));
+    const f = d3.geoInterpolate(p, q);
+    for (let k = 1; k < n; k++) { const m = f(k / n); if (!ok(fIdx(m[0], m[1]))) return false; }
+    return true;
+  }
+  // short hop from a port city to open water, stepping through raw coastline so it barely touches land
+  function harborLeg(city, cell) {
+    return [[city.lon, city.lat], cellCenter(cell)];
+  }
+  function seaPath(a, b) {
+    if (!sea) return null;
+    // near each port, ships may use any real water (no safety margin) so they can leave the harbor without crossing land
+    const nearPort = c => { const q = cellCenter(c);
+      return d3.geoDistance(q, [a.lon, a.lat]) < 0.06 || d3.geoDistance(q, [b.lon, b.lat]) < 0.06; };
+    const ok = c => sea[c] === 1 || (raw[c] === 1 && nearPort(c));
+    const s0 = nearestWater(a.lon, a.lat, ok), g = nearestWater(b.lon, b.lat, ok);
+    if (s0 < 0 || g < 0) return null;
+    const goal = cellCenter(g);
+    const N = GW * GH;
+    const gScore = new Float32Array(N).fill(Infinity);
+    const came = new Int32Array(N).fill(-1);
+    const closed = new Uint8Array(N);
+    const hf = [], hc = [];
+    const push = (c, f) => { hf.push(f); hc.push(c); let i = hf.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break;
+        [hf[p], hf[i]] = [hf[i], hf[p]]; [hc[p], hc[i]] = [hc[i], hc[p]]; i = p; } };
+    const pop = () => { const top = hc[0]; const lf = hf.pop(), lc = hc.pop();
+      if (hf.length) { hf[0] = lf; hc[0] = lc; let i = 0;
+        for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
+          if (l < hf.length && hf[l] < hf[m]) m = l;
+          if (r < hf.length && hf[r] < hf[m]) m = r;
+          if (m === i) break;
+          [hf[m], hf[i]] = [hf[i], hf[m]]; [hc[m], hc[i]] = [hc[i], hc[m]]; i = m; } }
+      return top; };
+    const h = c => d3.geoDistance(cellCenter(c), goal) * 6371;
+    gScore[s0] = 0; push(s0, h(s0));
+    let found = false;
+    while (hf.length) {
+      const c = pop();
+      if (closed[c]) continue; closed[c] = 1;
+      if (c === g) { found = true; break; }
+      const i = c % GW, j = Math.floor(c / GW);
+      const coslat = Math.max(0.15, Math.cos((90 - (j + 0.5) / 4) * Math.PI / 180));
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const nj = j + dj; if (nj < 0 || nj >= GH) continue;
+        const ni = (i + di + GW) % GW, n = nj * GW + ni;
+        if (!ok(n) || closed[n]) continue;
+        if (di && dj && (!ok(j * GW + ni) || !ok(nj * GW + i))) continue; // no corner cutting
+        const ng = gScore[c] + 27.8 * Math.hypot(di * coslat, dj);
+        if (ng < gScore[n]) { gScore[n] = ng; came[n] = c; push(n, ng + h(n)); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let c = g; c !== -1; c = came[c]) cells.push(cellCenter(c));
+    cells.reverse();
+    // string pull: jump to the farthest waypoint with a land free leg
+    const smooth = [cells[0]];
+    let k = 0;
+    while (k < cells.length - 1) {
+      let far = k + 1, lo = k + 1;
+      for (let m = Math.min(cells.length - 1, k + 1500); m > lo; m--) if (losClear(cells[k], cells[m], ok)) { far = m; break; }
+      smooth.push(cells[far]); k = far;
+    }
+    return [[a.lon, a.lat], ...smooth, [b.lon, b.lat]];
+  }
+
+  // cargo aircraft fly their own bowed track so their lanes read apart from passenger routes
+  function airPts(a, b, mode) {
+    const A = [a.lon, a.lat], B = [b.lon, b.lat];
+    if (mode !== 'cargo') return [A, B];
+    const v = ([lon, lat]) => { const l = lon * Math.PI / 180, p = lat * Math.PI / 180; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
+    const va = v(A), vb = v(B);
+    let n = [va[1] * vb[2] - va[2] * vb[1], va[2] * vb[0] - va[0] * vb[2], va[0] * vb[1] - va[1] * vb[0]];
+    const nl = Math.hypot(...n) || 1; n = n.map(x => x / nl);
+    const ang = d3.geoDistance(A, B), f = d3.geoInterpolate(A, B), out = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24, q = v(f(t)), h = 0.12 * ang * Math.sin(Math.PI * t);
+      const w = [q[0] + n[0] * h, q[1] + n[1] * h, q[2] + n[2] * h], wl = Math.hypot(...w);
+      out.push([Math.atan2(w[1], w[0]) * 180 / Math.PI, Math.asin(w[2] / wl) * 180 / Math.PI]);
+    }
+    out[0] = A; out[24] = B;
+    return out;
+  }
+
+  // route geometry helpers (planes fly a great circle, ships follow their sea path)
+  function makeGeom(pts) {
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + d3.geoDistance(pts[k - 1], pts[k]) * 6371);
+    return { pts, cum, dist: cum[cum.length - 1] };
+  }
+  function routePoint(r, fromId, t) {
+    const g = r.geom, total = g.dist;
+    let d = (fromId === r.a ? t : 1 - t) * total;
+    let k = 1;
+    while (k < g.cum.length - 1 && g.cum[k] < d) k++;
+    const segLen = g.cum[k] - g.cum[k - 1] || 1;
+    return d3.geoInterpolate(g.pts[k - 1], g.pts[k])(Math.max(0, Math.min(1, (d - g.cum[k - 1]) / segLen)));
+  }
+
+  // ---------- actions ----------
+  function routeCost(a, b, mode, distKm) {
+    const d = distKm || km(a, b);
+    return Math.round(isAir(mode) ? 60 + d / 80 : 40 + d / 140);
+  }
+  function findRoute(a, b, mode) {
+    return S.routes.find(r => r.mode === mode && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
+  }
+  // GREEN PHONE EDIT: routes are proposed first and only open after you confirm
+  function proposeRoute(ca, cb) {
+    const mode = S.mode;
+    const existing = findRoute(ca.id, cb.id, mode);
+    if (existing) { selectRoute(existing); return; }
+    let pts = airPts(ca, cb, mode);
+    if (mode === 'ship') {
+      if (!ca.port || !cb.port) { toast('Ships need a port at both ends'); return; }
+      if (!sea) { toast('Ocean map still loading, try again in a moment'); return; }
+      pts = seaPath(ca, cb);
+      if (!pts) {
+        toast(ca.port === 2 || cb.port === 2 ? 'Great Lakes ports need the St. Lawrence Seaway (and Welland Canal for Lake Erie and beyond)' : 'No sea route between those ports yet');
+        return;
+      }
+    }
+    const geom = makeGeom(pts);
+    S.pending = { a: ca.id, b: cb.id, mode, geom, cost: routeCost(ca, cb, mode, geom.dist) };
+    S.selected = null; S.selectedRoute = null;
+    renderSheet();
+  }
+  function confirmRoute() {
+    const pr = S.pending; if (!pr) return;
+    const ca = S.cities[pr.a], cb = S.cities[pr.b];
+    if (S.money < pr.cost) { toast('Need $' + pr.cost + ' for that route'); return; }
+    S.money -= pr.cost;
+    S.pending = null;
+    const r = { id: Date.now() + Math.random(), a: pr.a, b: pr.b, mode: pr.mode, geom: pr.geom, dist: pr.geom.dist, level: 1 };
+    const mode = r.mode;
+    S.routes.push(r);
+    addVehicle(r, true);
+    toast(VEH[mode].name + ' route opened: ' + ca.name + ' to ' + cb.name);
+    selectRoute(r);
+  }
+  function addVehicle(r, free) {
+    const spec = VEH[r.mode], cost = vehCost(r);
+    if (!free) {
+      if (S.money < cost) { toast('Need $' + cost + ' for a ' + spec.name.toLowerCase()); return; }
+      S.money -= cost;
+    }
+    const count = S.vehicles.filter(v => v.route === r).length;
+    S.vehicles.push({ route: r, at: count % 2 === 0 ? r.a : r.b, to: count % 2 === 0 ? r.b : r.a,
+      t: 0, state: 'load', wait: 0.6 + count * 0.4, cargo: [] });
+    networkChanged();
+    if (S.selectedRoute === r) renderSheet();
+  }
+  function removeRoute(r) {
+    const vs = S.vehicles.filter(v => v.route === r);
+    let refund = Math.round(routeCost(S.cities[r.a], S.cities[r.b], r.mode, r.dist) * 0.4 + vs.length * vehCost(r) * 0.4);
+    for (const v of vs) {
+      // cargo in transit goes back to the nearest end
+      const home = v.state === 'move' && v.t > 0.5 ? v.to : v.at;
+      for (const it of v.cargo) S.cities[home].queue.push(it);
+    }
+    S.vehicles = S.vehicles.filter(v => v.route !== r);
+    S.routes = S.routes.filter(x => x !== r);
+    S.money += refund;
+    networkChanged();
+    toast('Route closed, refunded $' + refund);
+    S.selectedRoute = null; renderSheet();
+  }
+
+  // ---------- simulation ----------
+  function spawn(c, dt) {
+    c.spawnT -= dt;
+    if (c.spawnT > 0) return;
+    const act = activeCities().filter(x => x !== c);
+    c.spawnT = Math.max(1.1, 4.2 - S.time / 450) * (0.6 + Math.random() * 0.8);
+    if (!act.length) return;
+    let r = Math.random(), type;
+    const fr = c.port ? 0.38 : 0.12;
+    if (r < fr) type = 'freight'; else if (r < fr + 0.27) type = 'mail'; else type = 'pax';
+    let pool = act;
+    if (type === 'freight' && c.port && Math.random() < 0.75) {
+      const ports = act.filter(x => x.port);
+      if (ports.length) pool = ports;
+    }
+    const dest = pool[Math.floor(Math.random() * pool.length)];
+    const n = type === 'freight' ? 2 : 1;
+    for (let i = 0; i < n; i++) c.queue.push({ type, dest: dest.id, origin: c.id, born: S.time });
+  }
+
+  function vehicleStep(v, dt) {
+    const spec = cls(v.route);
+    if (v.state === 'load') {
+      v.wait -= dt;
+      if (v.wait > 0) return;
+      const city = S.cities[v.at];
+      // unload
+      const keep = [];
+      for (const it of v.cargo) {
+        if (it.dest === city.id) {
+          const d = km(S.cities[it.origin], S.cities[it.dest]);
+          let pay = PAY[it.type] * (1 + d / 2500);
+          if (it.type === 'mail' && S.time - it.born > 90) pay *= 0.5;
+          if (it.type === 'pax' && S.time - it.born > 120) pay *= 0.6;
+          pay = Math.round(pay);
+          S.money += pay; S.revenueWeek += pay; S.delivered++;
+          floaters.push({ city: city.id, text: '+$' + pay, life: 1.2 });
+        } else keep.push(it);
+      }
+      for (const it of keep) city.queue.push(it); // transfer drop-off
+      v.cargo = [];
+      // load
+      const room = { ...spec.cap };
+      const stay = [];
+      for (const it of city.queue) {
+        if (room[it.type] > 0 && nextHop(it.type, city.id, it.dest) === v.to) {
+          v.cargo.push(it); room[it.type]--;
+        } else stay.push(it);
+      }
+      city.queue = stay;
+      v.state = 'move'; v.t = 0;
+      return;
+    }
+    v.t += (spec.speed * dt) / Math.max(v.route.dist, 200);
+    if (v.t >= 1) {
+      const from = v.at; v.at = v.to; v.to = from; v.t = 0;
+      v.state = 'load'; v.wait = v.route.mode === 'ship' ? 1.4 : 0.7;
+    }
+  }
+
+  function step(dt) {
+    if (S.over) return;
+    S.time += dt;
+    for (const c of S.cities) if (c.active) {
+      spawn(c, dt);
+      if (c.queue.length > capOf(c)) {
+        if (c.overload === 0) toast(c.name + ' is over capacity! ' + OVERLOAD_LIMIT + 's to fix it');
+        c.overload += dt;
+        if (c.overload >= OVERLOAD_LIMIT) return gameOver(c);
+      } else c.overload = Math.max(0, c.overload - dt * 0.5);
+    }
+    for (const v of S.vehicles) vehicleStep(v, dt);
+    if (S.time >= S.nextUnlock) {
+      S.nextUnlock += WEEK_LEN; S.week++;
+      const bonus = 120 + S.week * 20;
+      S.money += bonus;
+      const c = S.gameMode === 'expansion' ? unlockCity() : null;
+      toast('Week ' + S.week + ': +$' + bonus + (c ? ', ' + c.name + ' joined' + (c.port ? ' (port)' : '') : ''));
+      S.revenueWeek = 0;
+    }
+    for (const f of floaters) f.life -= dt;
+    floaters = floaters.filter(f => f.life > 0);
+  }
+
+  function unlockCity() {
+    const act = activeCities();
+    const locked = S.cities.filter(c => !c.active);
+    if (!locked.length) return null;
+    locked.sort((x, y) => Math.min(...act.map(a => km(a, x))) - Math.min(...act.map(a => km(a, y))));
+    const pick = locked[Math.floor(Math.random() * Math.min(4, locked.length))];
+    pick.active = true;
+    return pick;
+  }
+
+  function gameOver(c) {
+    S.over = true;
+    document.getElementById('endText').textContent =
+      c.name + ' was overwhelmed. You made it to week ' + S.week + ' and delivered ' + S.delivered +
+      ' loads with ' + S.routes.length + ' routes and ' + S.vehicles.length + ' vehicles.';
+    document.getElementById('endScreen').classList.remove('hidden');
+  }
+
+  // ---------- rendering ----------
+  let floaters = [];
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    baseScale = Math.min(W, H - 150) * 0.44;
+    applyZoom();
+  }
+  function applyZoom() {
+    projection.scale(baseScale * zoom).translate([W / 2, 60 + (H - 60 - sheetH()) / 2]);
+  }
+  function sheetH() { const s = document.getElementById('sheet'); return s ? s.offsetHeight : 120; }
+
+  function visible(lon, lat) {
+    const r = projection.rotate();
+    return d3.geoDistance([lon, lat], [-r[0], -r[1]]) < Math.PI / 2 - 0.02;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+    ctx.fillRect(0, 0, W, H);
+    // ocean
+    ctx.beginPath(); path({ type: 'Sphere' });
+    ctx.fillStyle = COL.ocean; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = COL.oceanEdge; ctx.stroke();
+    // graticule
+    ctx.beginPath(); path(d3.geoGraticule10());
+    ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(80,130,160,0.15)'; ctx.stroke();
+    // land
+    if (land) {
+      ctx.beginPath(); path(land);
+      ctx.fillStyle = COL.land; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
+      // canals and straits drawn as water so ships visibly sail through them
+      ctx.beginPath(); path(LAKE_FEATURE);
+      ctx.fillStyle = COL.ocean; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
+      ctx.beginPath(); path({ type: 'MultiLineString', coordinates: PASSAGES });
+      ctx.lineWidth = 2.5; ctx.strokeStyle = COL.ocean; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      // canals: water when owned, dashed when still for sale
+      for (const cn of CANALS) {
+        const owned = S.canals.has(cn.id);
+        ctx.beginPath(); path({ type: 'LineString', coordinates: cn.line });
+        ctx.lineWidth = owned ? 3 : 2; ctx.strokeStyle = owned ? COL.ship : COL.muted;
+        ctx.setLineDash(owned ? [] : [3, 3]); ctx.stroke(); ctx.setLineDash([]);
+        if (!visible(cn.at[0], cn.at[1])) continue;
+        const [x, y] = projection(cn.at), sel = S.selectedCanal === cn;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = owned ? COL.ship : '#fff'; ctx.strokeStyle = sel ? COL.ink : COL.ship; ctx.lineWidth = sel ? 2.5 : 1.8;
+        ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10); ctx.restore();
+        if (sel || zoom > 1.8) {
+          ctx.font = '600 10px system-ui'; ctx.fillStyle = COL.ship;
+          ctx.fillText(cn.name + (owned ? '' : ' $' + cn.price), x + 9, y - 6);
+        }
+      }
+    }
+    // routes
+    if (S.pending) {
+      ctx.beginPath(); path({ type: 'LineString', coordinates: S.pending.geom.pts });
+      ctx.lineWidth = 3; ctx.strokeStyle = COL.muted; ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.9;
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    for (const r of S.routes) {
+      ctx.beginPath(); path({ type: 'LineString', coordinates: r.geom.pts });
+      const sel = S.selectedRoute === r;
+      ctx.lineWidth = sel ? 4 : 2.2;
+      ctx.strokeStyle = VEH[r.mode].color();
+      ctx.globalAlpha = sel ? 0.95 : 0.55;
+      if (r.mode === 'ship') ctx.setLineDash([7, 5]); else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    // vehicles
+    for (const v of S.vehicles) {
+      const t = v.state === 'move' ? v.t : 0;
+      const p = routePoint(v.route, v.at, t);
+      if (!visible(p[0], p[1])) continue;
+      const xy = projection(p);
+      const ahead = projection(routePoint(v.route, v.at, Math.min(1, t + 0.01)));
+      const ang = ahead ? Math.atan2(ahead[1] - xy[1], ahead[0] - xy[0]) : 0;
+      drawVehicle(xy[0], xy[1], ang, v);
+    }
+    // cities
+    for (const c of S.cities) {
+      if (!visible(c.lon, c.lat)) continue;
+      const [x, y] = projection([c.lon, c.lat]);
+      if (c.active) drawCity(c, x, y);
+      else if (available(c)) drawLockedCity(c, x, y);
+    }
+    // pending selection line
+    for (const f of floaters) {
+      const c = S.cities[f.city];
+      if (!visible(c.lon, c.lat)) continue;
+      const [x, y] = projection([c.lon, c.lat]);
+      ctx.globalAlpha = Math.min(1, f.life);
+      ctx.fillStyle = '#1a7f3c'; ctx.font = '600 12px system-ui';
+      ctx.fillText(f.text, x + 10, y - 14 - (1.2 - f.life) * 18);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawVehicle(x, y, ang, v) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    const sc = 1 + 0.18 * ((v.route.level || 1) - 1); ctx.scale(sc, sc);
+    const col = VEH[v.route.mode].color();
+    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (v.route.mode === 'cargo') {
+      ctx.moveTo(8, 0); ctx.lineTo(2, -2.5); ctx.lineTo(-1, -7); ctx.lineTo(-4, -7); ctx.lineTo(-3, -2.5);
+      ctx.lineTo(-8, -2.5); ctx.lineTo(-8, 2.5); ctx.lineTo(-3, 2.5); ctx.lineTo(-4, 7); ctx.lineTo(-1, 7); ctx.lineTo(2, 2.5); ctx.closePath();
+    } else if (v.route.mode === 'plane') {
+      ctx.moveTo(8, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath();
+    } else {
+      ctx.moveTo(9, 0); ctx.lineTo(4, -4.5); ctx.lineTo(-8, -4.5); ctx.lineTo(-8, 4.5); ctx.lineTo(4, 4.5); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (v.cargo.length) {
+      ctx.fillStyle = COL.ink; ctx.font = '600 10px system-ui';
+      ctx.fillText(v.cargo.length, x + 8, y + 12);
+    }
+  }
+
+  function drawLockedCity(c, x, y) {
+    const sel = S.selected === c.id;
+    ctx.globalAlpha = sel ? 1 : 0.55;
+    ctx.beginPath();
+    if (c.port) ctx.rect(x - 4, y - 4, 8, 8); else ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 1.3; ctx.strokeStyle = COL.muted; ctx.stroke();
+    if (sel || zoom > 3.2) {
+      ctx.font = '500 10px system-ui'; ctx.fillStyle = COL.muted;
+      ctx.fillText(sel ? c.name + ' $' + cityPrice(c) : c.code, x + 6, y + 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCity(c, x, y) {
+    const sel = S.selected === c.id;
+    const load = c.queue.length / capOf(c);
+    // overload ring
+    if (c.overload > 0) {
+      ctx.beginPath();
+      ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.overload / OVERLOAD_LIMIT));
+      ctx.strokeStyle = COL.danger; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '700 12px system-ui'; ctx.fillStyle = COL.danger;
+      ctx.fillText(Math.ceil(OVERLOAD_LIMIT - c.overload) + 's', x - 8, y - 17);
+    }
+    ctx.beginPath();
+    if (c.port) { ctx.rect(x - 6.5, y - 6.5, 13, 13); } else { ctx.arc(x, y, 7, 0, Math.PI * 2); }
+    ctx.fillStyle = sel ? COL.ink : '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = load > 1 ? COL.danger : COL.ink; ctx.stroke();
+    if (c.port) {
+      ctx.fillStyle = sel ? '#fff' : COL.ship;
+      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.font = '600 11px system-ui'; ctx.fillStyle = COL.ink;
+    ctx.fillText(c.name + (c.level > 1 ? ' ' + '\u2605'.repeat(c.level - 1) : ''), x + 10, y + 4);
+    // queue pips
+    const counts = { pax: 0, mail: 0, freight: 0 };
+    for (const it of c.queue) counts[it.type]++;
+    let px = x + 10, py = y + 10;
+    for (const type of ['pax', 'mail', 'freight']) {
+      const n = Math.min(counts[type], 12);
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = COL[type];
+        if (type === 'freight') ctx.fillRect(px, py, 5, 5);
+        else { ctx.beginPath(); ctx.arc(px + 2.5, py + 2.5, 2.5, 0, Math.PI * 2); ctx.fill(); }
+        px += 6;
+      }
+    }
+    if (c.queue.length > 36) {
+      ctx.fillStyle = COL.danger; ctx.fillText('+' + (c.queue.length - 36), px + 2, py + 6);
+    }
+  }
+
+  // ---------- UI ----------
+  const $ = id => document.getElementById(id);
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  function hud() {
+    $('money').firstChild.nodeValue = '$' + S.money.toLocaleString();
+    $('week').firstChild.nodeValue = 'W' + S.week;
+    $('delivered').firstChild.nodeValue = String(S.delivered);
+  }
+  function setMode(m) {
+    S.mode = m;
+    $('modePlane').classList.toggle('on', m === 'plane');
+    $('modeShip').classList.toggle('on', m === 'ship');
+    $('modeCargo').classList.toggle('on', m === 'cargo');
+    if (S.selected === null && !S.selectedRoute) renderSheet();
+  }
+  function btn(label, fn, disabled) {
+    const b = document.createElement('button'); b.textContent = label; b.onclick = fn; b.disabled = !!disabled;
+    return b;
+  }
+  function renderSheet() {
+    const title = $('sheetTitle'), text = $('sheetText'), row = $('sheetButtons');
+    row.innerHTML = '';
+    if (S.selectedCanal) {
+      const cn = S.selectedCanal, owned = S.canals.has(cn.id);
+      title.textContent = cn.name;
+      text.textContent = cn.blurb + (owned ? ' You own it, so your ships use it.' : ' Buy it and your ships can sail through.');
+      if (!owned) row.append(btn('Buy canal $' + cn.price, () => buyCanal(cn), S.money < cn.price));
+      row.append(btn('Done', () => { S.selectedCanal = null; renderSheet(); }));
+    } else if (S.pending) {
+      const pr = S.pending, a = S.cities[pr.a], b = S.cities[pr.b], kind = VEH[pr.mode], spec = kind.classes[0];
+      const wait = (from, to) => {
+        const n = { pax: 0, mail: 0, freight: 0 };
+        for (const it of from.queue) if (it.dest === to.id) n[it.type]++;
+        return n;
+      };
+      const ab = wait(a, b), ba = wait(b, a);
+      const fmt = n => (spec.cap.pax ? n.pax + ' passengers, ' : '') + n.mail + ' mail, ' + n.freight + ' freight';
+      const secs = Math.round(pr.geom.dist / spec.speed);
+      title.textContent = 'Open ' + kind.name.toLowerCase() + ' route?';
+      text.textContent = a.name + ' to ' + b.name + ', ' + Math.round(pr.geom.dist).toLocaleString() + ' km, about ' +
+        secs + 's each way. Waiting for this trip now: ' + fmt(ab) + ' at ' + a.name + ', and ' + fmt(ba) + ' at ' + b.name +
+        '. Includes one ' + spec.name.toLowerCase() + '.';
+      row.append(btn('Open route $' + pr.cost, confirmRoute, S.money < pr.cost));
+      row.append(btn('Cancel', () => { S.pending = null; renderSheet(); }));
+    } else if (S.selectedRoute) {
+      const r = S.selectedRoute, a = S.cities[r.a], b = S.cities[r.b];
+      const n = S.vehicles.filter(v => v.route === r).length;
+      const kind = VEH[r.mode], spec = cls(r), lvl = r.level || 1, cost = vehCost(r);
+      title.textContent = a.name + ' to ' + b.name;
+      text.textContent = kind.name + ' route, ' + Math.round(r.dist).toLocaleString() + ' km, ' + n + ' x ' + spec.name +
+        ' (size ' + lvl + ' of ' + kind.classes.length + '). Each carries ' + capText(spec.cap) + ', speed ' + spec.speed + '.';
+      row.append(btn('Add ' + spec.name.toLowerCase() + ' $' + cost, () => { addVehicle(r); renderSheet(); }, S.money < cost));
+      if (lvl < kind.classes.length) {
+        const next = kind.classes[lvl], upCost = next.up * Math.max(1, n);
+        row.append(btn('Upgrade to ' + next.name + ' $' + upCost, () => upgradeRoute(r), S.money < upCost));
+      }
+      row.append(btn('Close route', () => removeRoute(r)));
+      row.append(btn('Done', () => { S.selectedRoute = null; renderSheet(); }));
+    } else if (S.selected !== null && !S.cities[S.selected].active) {
+      const c = S.cities[S.selected];
+      const price = cityPrice(c);
+      title.textContent = c.name + ' (' + c.code + ')' + (c.port === 2 ? ' lake port' : c.port ? ' port' : '');
+      text.textContent = (c.parent < 0 ? 'Hub airport. ' : 'Regional airport near ' + S.cities[c.parent].name + '. ') +
+        'Buy access for $' + price + ' to start serving ' + c.name + '.' +
+        (c.port ? ' It has a port, so ships can dock here.' : '');
+      row.append(btn('Buy access $' + price, () => {
+        if (S.money < price) { toast('Need $' + price); return; }
+        S.money -= price; c.active = true; c.spawnT = 2; S.selected = null;
+        const opened = c.parent < 0 ? S.cities.filter(x => x.parent === c.id && !x.active).length : 0;
+        toast(c.name + ' joined your network' + (opened ? ', ' + opened + ' nearby airports now open' : '')); renderSheet();
+      }, S.money < price));
+      row.append(btn('Cancel', () => { S.selected = null; renderSheet(); }));
+    } else if (S.selected !== null) {
+      const c = S.cities[S.selected];
+      const counts = { pax: 0, mail: 0, freight: 0 };
+      for (const it of c.queue) counts[it.type]++;
+      title.textContent = c.name + ' (' + c.code + ')' + (c.port === 2 ? ' lake port' : c.port ? ' port' : '');
+      text.textContent = cityText(c);
+      if (c.level < MAX_LEVEL) {
+        const b = btn('Upgrade airport $' + upgradeCost(c) + ' (' + capOf(c) + ' to ' + (capOf(c) + CAP_STEP) + ')', () => upgradeCity(c), S.money < upgradeCost(c));
+        b.id = 'upgradeBtn'; row.append(b);
+      } else row.append(btn('Airport fully upgraded', () => {}, true));
+      const mine = S.routes.filter(r => r.a === c.id || r.b === c.id);
+      for (const r of mine.slice(0, 4)) {
+        const o = S.cities[r.a === c.id ? r.b : r.a];
+        row.append(btn(({ plane: 'Air: ', cargo: 'Cargo: ', ship: 'Sea: ' })[r.mode] + o.name, () => { S.selected = null; selectRoute(r); }));
+      }
+    } else {
+      title.textContent = ({ plane: 'Plane mode', cargo: 'Cargo plane mode', ship: 'Ship mode' })[S.mode];
+      text.textContent = ({
+        plane: 'Tap two cities to plan a passenger route. Planes are fast and carry passengers, mail and a little freight.',
+        cargo: 'Tap two cities to plan a cargo route. Cargo planes skip passengers, haul mail and freight, and fly their own track.',
+        ship: 'Tap two ports (square cities) to plan a shipping lane. Ships are slow but haul huge freight loads.'
+      })[S.mode];
+    }
+    applyZoom();
+  }
+  function upgradeRoute(r) {
+    const kind = VEH[r.mode], lvl = r.level || 1;
+    if (lvl >= kind.classes.length) return;
+    const n = S.vehicles.filter(v => v.route === r).length, next = kind.classes[lvl], cost = next.up * Math.max(1, n);
+    if (S.money < cost) { toast('Need $' + cost); return; }
+    S.money -= cost; r.level = lvl + 1;
+    toast('Route upgraded: ' + n + ' x ' + next.name);
+    renderSheet();
+  }
+  function selectRoute(r) { S.selectedRoute = r; S.selected = null; S.pending = null; renderSheet(); }
+
+  function cityAt(x, y) {
+    let best = null, bd = 22;
+    for (const c of S.cities) {
+      if (!available(c) || !visible(c.lon, c.lat)) continue;
+      const [cx, cy] = projection([c.lon, c.lat]);
+      const d = Math.hypot(cx - x, cy - y);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  function routeAt(x, y) {
+    let best = null, bd = 14;
+    for (const r of S.routes) {
+      for (let i = 0; i <= 60; i++) {
+        const p = routePoint(r, r.a, i / 60);
+        if (!visible(p[0], p[1])) continue;
+        const [px, py] = projection(p);
+        const d = Math.hypot(px - x, py - y);
+        if (d < bd) { bd = d; best = r; }
+      }
+    }
+    return best;
+  }
+
+  function canalAt(x, y) {
+    for (const cn of CANALS) {
+      if (!visible(cn.at[0], cn.at[1])) continue;
+      const [cx, cy] = projection(cn.at);
+      if (Math.hypot(cx - x, cy - y) < 16) return cn;
+    }
+    return null;
+  }
+  function buyCanal(cn) {
+    if (S.canals.has(cn.id)) return;
+    if (S.money < cn.price) { toast('Need $' + cn.price); return; }
+    S.money -= cn.price; S.canals.add(cn.id);
+    applyCanals(S.canals);
+    // ships take the shortcut right away if it is shorter
+    let moved = 0;
+    for (const r of S.routes) if (r.mode === 'ship') {
+      const pts = seaPath(S.cities[r.a], S.cities[r.b]);
+      if (!pts) continue;
+      const g = makeGeom(pts);
+      if (g.dist < r.dist - 50) { r.geom = g; r.dist = g.dist; moved++; }
+    }
+    toast(cn.name + ' opened' + (moved ? ', ' + moved + ' shipping lane' + (moved > 1 ? 's' : '') + ' rerouted' : ''));
+    S.selectedCanal = null; renderSheet();
+  }
+  function tap(x, y) {
+    if (S.over) return;
+    if (S.pending) { S.pending = null; }
+    S.selectedCanal = null;
+    const cn = canalAt(x, y);
+    if (cn) { S.selectedCanal = cn; S.selected = null; S.selectedRoute = null; renderSheet(); return; }
+    const c = cityAt(x, y);
+    if (c) {
+      if (!c.active) { S.selected = S.selected === c.id ? null : c.id; S.selectedRoute = null; }
+      else if (S.selected === null || !S.cities[S.selected].active) { S.selected = c.id; S.selectedRoute = null; }
+      else if (S.selected === c.id) { S.selected = null; }
+      else { const a = S.cities[S.selected]; S.selected = null; proposeRoute(a, c); return; }
+      renderSheet(); return;
+    }
+    const r = routeAt(x, y);
+    if (r) { selectRoute(r); return; }
+    S.selected = null; S.selectedRoute = null; renderSheet();
+  }
+
+  // pointer: drag rotate, pinch zoom, tap select
+  const pts = new Map();
+  let dragStart = null, pinchStart = null, moved = 0;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { dragStart = { x: e.clientX, y: e.clientY, rot: projection.rotate() }; moved = 0; }
+    if (pts.size === 2) {
+      const [p, q] = [...pts.values()];
+      pinchStart = { d: Math.hypot(p.x - q.x, p.y - q.y), zoom };
+      dragStart = null; moved = 99;
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinchStart) {
+      const [p, q] = [...pts.values()];
+      zoom = Math.max(0.7, Math.min(MAX_ZOOM, pinchStart.zoom * Math.hypot(p.x - q.x, p.y - q.y) / pinchStart.d));
+      applyZoom();
+    } else if (dragStart) {
+      const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+      moved = Math.max(moved, Math.hypot(dx, dy));
+      const k = 0.25 / zoom;
+      const r = dragStart.rot;
+      projection.rotate([r[0] + dx * k, Math.max(-85, Math.min(85, r[1] - dy * k)), r[2]]);
+    }
+  });
+  function up(e) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size === 0) {
+      if (moved < 8 && dragStart) tap(e.clientX, e.clientY);
+      dragStart = null; pinchStart = null;
+    }
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.7, Math.min(MAX_ZOOM, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); applyZoom();
+  }, { passive: false });
+
+  $('modePlane').onclick = () => setMode('plane');
+  $('modeShip').onclick = () => setMode('ship');
+  $('modeCargo').onclick = () => setMode('cargo');
+  $('zoomIn').onclick = () => { zoom = Math.min(MAX_ZOOM, zoom * 1.5); applyZoom(); };
+  $('zoomOut').onclick = () => { zoom = Math.max(0.7, zoom / 1.5); applyZoom(); };
+  const SPEEDS = [1, 2, 3, 0];
+  $('speedBtn').onclick = () => {
+    const i = (SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length;
+    S.speed = SPEEDS[i];
+    $('speedBtn').textContent = S.speed === 0 ? 'Paused' : S.speed + 'x';
+    $('speedBtn').classList.toggle('on', S.speed === 0);
+  };
+  function begin(gameMode) {
+    S = newState(gameMode);
+    applyCanals(S.canals);
+    $('startScreen').classList.add('hidden'); $('endScreen').classList.add('hidden');
+    $('speedBtn').textContent = '1x'; $('speedBtn').classList.remove('on');
+    setMode('plane'); renderSheet(); focusStart(); running = true;
+    toast(gameMode === 'career' ? 'Career: tap a faded city to buy access' : 'Expansion: a new city joins every week');
+  }
+  $('careerBtn').onclick = () => begin('career');
+  $('expansionBtn').onclick = () => begin('expansion');
+  $('restartBtn').onclick = () => { running = false; $('endScreen').classList.add('hidden'); $('startScreen').classList.remove('hidden'); };
+
+  function focusStart() { projection.rotate([38, -38, 0]); zoom = 1.5; applyZoom(); }
+
+  // ---------- loop ----------
+  let running = false, last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (running && S.speed > 0) {
+      const sub = S.speed;
+      for (let i = 0; i < sub; i++) step(dt);
+    }
+    draw(); hud(); alertBar();
+    if (S.selected !== null && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) renderSheetSoft();
+    requestAnimationFrame(frame);
+  }
+  // GREEN PHONE EDIT: countdown banner for the airport closest to collapse; tap it to fly there
+  let alertCity = null;
+  function alertBar() {
+    const el = $('alert');
+    let worst = null;
+    for (const c of S.cities) if (c.active && c.overload > 0 && (!worst || c.overload > worst.overload)) worst = c;
+    if (!worst || S.over) { el.classList.add('hidden'); alertCity = null; return; }
+    const n = S.cities.filter(c => c.active && c.overload > 0).length;
+    alertCity = worst;
+    el.textContent = worst.name + ' overflowing: ' + Math.ceil(OVERLOAD_LIMIT - worst.overload) + 's' +
+      (n > 1 ? ' (+' + (n - 1) + ' more)' : '') + '. Tap to go there';
+    el.classList.remove('hidden');
+  }
+  $('alert').onclick = () => {
+    if (!alertCity) return;
+    projection.rotate([-alertCity.lon, -alertCity.lat, 0]); zoom = Math.max(zoom, 2.5); applyZoom();
+    S.selected = alertCity.id; S.selectedRoute = null; S.pending = null; S.selectedCanal = null; renderSheet();
+  };
+  function renderSheetSoft() {
+    // refresh waiting counts without rebuilding buttons too often
+    if (S.selected === null || !S.cities[S.selected].active) return;
+    const c = S.cities[S.selected];
+    $('sheetText').textContent = cityText(c);
+    const b = $('upgradeBtn'); if (b) b.disabled = S.money < upgradeCost(c);
+  }
+  function cityText(c) {
+    const counts = { pax: 0, mail: 0, freight: 0 };
+    for (const it of c.queue) counts[it.type]++;
+    return 'Airport level ' + c.level + ', holding ' + c.queue.length + ' of ' + capOf(c) + '. Waiting: ' + counts.pax +
+      ' passengers, ' + counts.mail + ' mail, ' + counts.freight + ' freight. Tap another city to plan a ' + S.mode + ' route.';
+  }
+  function upgradeCity(c) {
+    const cost = upgradeCost(c);
+    if (c.level >= MAX_LEVEL) return;
+    if (S.money < cost) { toast('Need $' + cost); return; }
+    S.money -= cost; c.level++;
+    toast(c.name + ' airport upgraded to level ' + c.level + ', holds ' + capOf(c));
+    renderSheet();
+  }
+
+  // GREEN PHONE EDIT: debug hook for testing
+  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom, losClear, PASSAGES, CANALS, applyCanals, buyCanal, LAKE_FEATURE, get fine() { return fine; }, get baseRaw() { return baseRaw; }, get sea() { return sea; } };
+  S = newState();
+  window.addEventListener('resize', resize);
+  resize(); focusStart(); renderSheet();
+  requestAnimationFrame(frame);
+
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')
+    .then(r => r.json())
+    .then(t => { land = topojson.feature(t, t.objects.land); buildSea(); dockPorts(); })
+    .catch(() => toast('Map outlines did not load, game still works'));
+})();
+</script>
+</body>
+</html>

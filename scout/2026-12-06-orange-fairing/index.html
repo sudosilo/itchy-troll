@@ -91,15 +91,20 @@ input[type=range]{width:100%}
     <button class="b big" id="buyBike" style="display:none">BUY</button>
   </div>
   <div class="panel"><h2 id="garageTitle">GARAGE</h2><div id="parts"></div></div>
-  <div class="panel"><h2>MODE</h2><div class="seg" id="modeSel"><button class="b" data-v="pack">PACK RACE</button><button class="b" data-v="traffic">TRAFFIC</button><button class="b" data-v="pursuit">PURSUIT</button></div>
+  <div class="panel"><h2>MODE</h2><div class="seg" id="modeSel"><button class="b" data-v="pack">PACK RACE</button><button class="b" data-v="traffic">TRAFFIC</button><button class="b" data-v="pursuit">PURSUIT</button><button class="b" data-v="endless">ENDLESS</button></div>
     <div class="muted" id="modeInfo" style="margin-top:8px"></div>
     <h2 style="margin-top:12px">CLASS</h2><div class="seg" id="classSel"></div><div class="muted" id="classInfo" style="margin-top:8px"></div>
     <h2 style="margin-top:12px">ROAD</h2><div class="seg" id="trackSel"></div><div class="muted" id="trackInfo" style="margin-top:8px"></div></div>
+  <div class="panel"><h2>LIGHTS</h2><div id="ledParts"></div>
+    <div class="seg" style="margin-top:6px"><button class="b" id="ledPrev">&lt;</button><button class="b" id="ledName" style="flex:4">CYAN</button><button class="b" id="ledNext">&gt;</button></div>
+    <h2 style="margin-top:12px">TIME OF DAY</h2><div class="seg" id="todSel"><button class="b" data-v="day">DAY</button><button class="b" data-v="dusk">DUSK</button><button class="b" data-v="night">NIGHT</button><button class="b" data-v="cycle">CYCLE</button></div>
+    <div class="muted" style="margin-top:6px">Lights glow on every ride and come alive at night. Cycle runs a full day every few minutes.</div></div>
   <div class="panel"><h2>CONTROLS</h2>
     <div class="seg" id="inputSel"><button class="b" data-v="tilt">TILT</button><button class="b" data-v="thumb">THUMB</button></div>
     <div class="row"><span>SENSITIVITY</span><span id="sensV">1.0</span></div>
     <input type="range" id="sens" min="0.5" max="2" step="0.1" value="1">
     <div class="row"><span>SOUND</span><button class="b" id="sndBtn">ON</button></div>
+    <div class="row"><span>GHOST OF YOUR BEST RUN</span><button class="b" id="ghostBtn">ON</button></div>
     <div class="muted" id="ctrlHelp" style="margin-top:6px"></div>
   </div>
   <button class="b big" id="raceBtn">RIDE</button>
@@ -130,11 +135,11 @@ input[type=range]{width:100%}
 
 // ---------- save ----------
 var SAVE_KEY = "fairing_save_v1";
-var save = {cash:0, upg:{}, unlocked:0, cls:0, trk:0, mode:"pack", input:"tilt", sens:1, sound:true, best:{}, bike:"meridian", owned:{meridian:true}, colors:{}};
+var save = {cash:0, upg:{}, unlocked:0, cls:0, trk:0, mode:"pack", input:"tilt", sens:1, sound:true, best:{}, bike:"meridian", owned:{meridian:true}, colors:{}, ghostOn:true, ghosts:{}, tod:"day", leds:{}};
 function loadSave(){ try{ var s = JSON.parse(localStorage.getItem(SAVE_KEY)); if(s){ for(var k in s) save[k]=s[k]; } }catch(e){} }
 function writeSave(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
 loadSave();
-if(!save.mode) save.mode = "pack"; if(!save.owned) save.owned = {meridian:true}; if(!save.colors) save.colors = {}; if(!save.bike) save.bike = "meridian";
+if(!save.mode) save.mode = "pack"; if(!save.owned) save.owned = {meridian:true}; if(!save.colors) save.colors = {}; if(!save.ghosts) save.ghosts = {}; if(save.ghostOn === undefined) save.ghostOn = true; if(!save.tod) save.tod = "day"; if(!save.leds) save.leds = {}; if(!save.bike) save.bike = "meridian";
 if(!save.upg) save.upg = {};
 if(save.parts && !save.upg[save.bike]) save.upg[save.bike] = save.parts;
 delete save.parts;
@@ -171,14 +176,20 @@ var TRACKS = [
 var BIKES = [
   {id:"meridian", name:"MERIDIAN 750", note:"80s full fairing all rounder. The one you started on.", price:0, cc:750, step:90, top:1.0, handle:1.0, torque:1.0, brake:1.0, endo:1.0, dirt:0.6, style:"full", size:1, weight:0.9, gain:1},
   {id:"kestrel", name:"KESTREL 400", note:"Light and nimble. Flicks into corners, runs out of top end.", price:800, cc:400, step:50, top:0.88, handle:1.3, torque:0.72, brake:0.85, endo:0.9, dirt:0.62, style:"half", size:0.9, weight:0.6, gain:1},
-  {id:"tempest", name:"TEMPEST 900", note:"Retro triple with three stacked pipes. Strong midrange.", price:2500, cc:900, step:80, top:1.05, handle:0.95, torque:1.18, brake:1.0, endo:1.0, dirt:0.6, style:"retro", size:1, weight:0.95, gain:1},
+  {id:"tempest", name:"TEMPEST 900", note:"Retro triple with three stacked pipes. Strong midrange.", price:2500, cc:900, step:80, top:1.05, handle:0.95, torque:1.18, brake:1.0, endo:1.0, dirt:0.6, style:"retro", size:1, weight:0.95, gain:1, sound:"triple"},
   {id:"vanta", name:"VANTA 1300", note:"Heavy hyper bike. Huge pull and top speed, slow to turn, long stops.", price:6000, cc:1300, step:110, top:1.2, handle:0.74, torque:1.6, brake:1.15, endo:1.25, dirt:0.55, style:"hyper", size:1.08, weight:1.2, gain:1},
-  {id:"duster", name:"DUSTER 450", note:"Dirt bike. Grips in the dirt and rides over rocks, slow on pavement.", price:1200, cc:450, step:60, top:0.48, handle:1.2, torque:0.95, brake:0.9, endo:0.95, dirt:1.0, style:"dirt", size:1, weight:0.25, gain:0.45}
+  {id:"duster", name:"DUSTER 450", note:"Dirt bike. Grips in the dirt and rides over rocks, slow on pavement.", price:1200, cc:450, step:60, top:0.48, handle:1.2, torque:0.95, brake:0.9, endo:0.95, dirt:1.0, style:"dirt", size:1, weight:0.25, gain:0.45, sound:"single"},
+  {id:"grande", name:"GRANDE 1800", note:"Premium. Big V twin cruiser with a thunder exhaust. Massive pull down low, drags its pegs in hard corners.", price:7000, cc:1800, step:100, top:1.02, handle:0.66, torque:1.9, brake:1.2, endo:1.4, dirt:0.5, style:"cruiser", size:1.12, weight:1.35, gain:0.9, sound:"vtwin", maxLean:0.62, premium:true},
+  {id:"pulsar", name:"PULSAR X", note:"Premium. Electric concept bike with a hubless glowing wheel. Instant silent torque and the highest top speed in the garage.", price:9000, cc:160, step:20, unit:"KW", top:1.28, handle:1.1, torque:1.3, brake:0.9, endo:1.0, dirt:0.6, style:"future", size:1, weight:0.85, gain:1, sound:"electric", premium:true},
+  {id:"putt", name:"PUTT 50", note:"Premium. A moped with a big heart. Low top speed, flies off every bump, turns on a dime, and pays one and a half times the cash.", price:3000, cc:50, step:10, top:0.72, handle:1.6, torque:0.6, brake:0.7, endo:0.85, dirt:0.8, style:"moped", size:0.82, weight:0.15, gain:1.2, sound:"putt", cashMul:1.5, premium:true}
 ];
 var RIVALS = [
   {name:"VEX", style:"half", color:"#2e3338"}, {name:"DRAKE", style:"full", color:"#7a4fb0"}, {name:"MARLOWE", style:"retro", color:"#2a8fb0"},
   {name:"KITE", style:"hyper", color:"#c8362b"}, {name:"ROOK", style:"hyper", color:"#2e3338"}
 ];
+var LED_COLORS = [["CYAN","0,220,255"],["MAGENTA","255,40,200"],["LIME","90,255,90"],["AMBER","255,170,20"],["RED","255,40,40"],["WHITE","255,255,255"],["VIOLET","160,90,255"]];
+var LED_PARTS = [{id:"under", name:"UNDERGLOW", price:500}, {id:"wheel", name:"WHEEL RING", price:400}, {id:"helmet", name:"HELMET STRIP", price:250}];
+function ledsFor(id){ var l = save.leds[id || save.bike]; if(!l){ l = save.leds[id || save.bike] = {under:false, wheel:false, helmet:false, color:0}; } return l; }
 var BIKE_COLORS = [["ORANGE","#d2601a"],["RED","#c8362b"],["BLUE","#2a62b0"],["GREEN","#3f8a3f"],["GOLD","#c9930e"],["PURPLE","#7a4fb0"],["TEAL","#2a8fb0"],["MAGENTA","#b0407a"],["GRAPHITE","#2e3338"],["SILVER","#8a8f96"]];
 function curBike(){ for(var i=0;i<BIKES.length;i++) if(BIKES[i].id===save.bike) return BIKES[i]; return BIKES[0]; }
 function bikeColor(){ var c = save.colors[save.bike]; return BIKE_COLORS[(c===undefined?0:c) % BIKE_COLORS.length][1]; }
@@ -215,16 +226,35 @@ function bikeParts(style, lean, tireW, exh, noRider){
   function poly(arr, dx){ return arr.map(function(q){ return P(q[0], q[1], dx); }); }
   var parts = [], tw = 3 + tireW;
   function add(kind, pts, role, close, extra){ parts.push({k:kind, p:pts, r:role, c:close, e:extra}); }
-  var dirt = style==="dirt", hyper = style==="hyper", retro = style==="retro", half = style==="half";
-  if(hyper) tw += 1.3; if(half) tw -= 0.4; if(dirt) tw -= 0.6;
-  var tireTop = dirt ? -13 : -11;
+  var dirt = style==="dirt", hyper = style==="hyper", retro = style==="retro", half = style==="half", cruiser = style==="cruiser", future = style==="future", moped = style==="moped";
+  if(hyper) tw += 1.3; if(half) tw -= 0.4; if(dirt) tw -= 0.6; if(cruiser) tw += 2.2; if(moped) tw -= 1.2; if(future) tw += 0.6;
+  var tireTop = dirt ? -13 : moped ? -8 : -11;
   // tire
   add("poly", poly([[-tw,-1],[tw,-1],[tw,tireTop],[-tw,tireTop]]), "tire", true);
   if(dirt){ var kn = []; for(var t=-1;t>tireTop;t-=2){ kn.push(P(-tw-0.8,t)); kn.push(P(-tw,t-1)); } add("line", kn, "ink");
     var kn2 = []; for(var t2=-1;t2>tireTop;t2-=2){ kn2.push(P(tw+0.8,t2)); kn2.push(P(tw,t2-1)); } add("line", kn2, "ink"); }
   else add("line", [P(-tw,-6),P(tw,-6)], "soft");
   // bodywork by style
-  if(style==="full"){
+  if(cruiser){
+    add("poly", poly([[-13,-8],[-8,-8],[-8,-19],[-13,-18]]), "body", true);
+    add("poly", poly([[8,-8],[13,-8],[13,-18],[8,-19]]), "body", true);
+    add("poly", poly([[-tw-1.5,-5],[-tw-1.5,-14],[-3,-18],[3,-18],[tw+1.5,-14],[tw+1.5,-5]]), "body", true);
+    add("poly", poly([[-2.5,-13],[2.5,-13],[2.5,-15],[-2.5,-15]]), "light", true);
+    add("circle", [P(-11,-5)], "chrome", false, 1.7 + exh*0.2);
+    add("circle", [P(11,-5)], "chrome", false, 1.7 + exh*0.2);
+    add("line", [P(-5,-18),P(-5,-37),P(5,-37),P(5,-18)], "chrome");
+  } else if(future){
+    add("poly", poly([[-10,-9],[-12.5,-19],[-4,-29],[4,-29],[12.5,-19],[10,-9]]), "body", true);
+    add("line", [P(-11.5,-14),P(-4,-26)], "neon"); add("line", [P(11.5,-14),P(4,-26)], "neon");
+    add("line", [P(-tw-0.5,-6),P(tw+0.5,-6)], "neon");
+    add("line", [P(-7,-12),P(7,-12)], "light");
+  } else if(moped){
+    add("poly", poly([[-6,-8],[-7,-15],[7,-15],[6,-8]]), "body", true);
+    add("poly", poly([[-5,-16],[5,-16],[5,-21],[-5,-21]]), "plate", true);
+    add("line", [P(-5,-18.5),P(5,-18.5)], "soft"); add("line", [P(0,-16),P(0,-21)], "soft");
+    add("poly", poly([[-1.5,-9.5],[1.5,-9.5],[1.5,-11],[-1.5,-11]]), "light", true);
+    add("circle", [P(5.5,-6)], "chrome", false, 1);
+  } else if(style==="full"){
     add("poly", poly([[-8,-11],[-11,-25],[-8,-27],[8,-27],[11,-25],[8,-11]]), "body", true);
     add("poly", poly([[-tw-1,-12],[tw+1,-12],[tw,-15],[-tw,-15]]), "body", true);
     add("poly", poly([[-6,-16],[6,-16],[4,-23],[-4,-23]]), "body", true);
@@ -260,8 +290,8 @@ function bikeParts(style, lean, tireW, exh, noRider){
   }
   if(noRider) return parts;
   // rider
-  var low = hyper ? 2 : retro ? -1 : dirt ? -4 : 0;
-  var bar = dirt ? 13 : retro ? 12 : 11, barY = dirt ? -33 : retro ? -29 : -27;
+  var low = hyper ? 2 : future ? 3 : retro ? -1 : dirt ? -4 : cruiser ? 4 : moped ? 4 : 0;
+  var bar = dirt ? 13 : retro ? 12 : cruiser ? 12 : moped ? 9 : 11, barY = dirt ? -33 : retro ? -29 : cruiser ? -42 : moped ? -31 : -27;
   var kneeL = -10 - (lean<0? Math.abs(lean)*6:0), kneeR = 10 + (lean>0? Math.abs(lean)*6:0);
   add("line", [P(-6,-21,hx),P(kneeL, dirt ? -18 : -15)], "ink");
   add("line", [P(6,-21,hx),P(kneeR, dirt ? -18 : -15)], "ink");
@@ -270,6 +300,8 @@ function bikeParts(style, lean, tireW, exh, noRider){
   add("line", [P(5.5,-31+low,hx*1.3),P(bar,barY)], "ink");
   add("circle", [P(0,-38+low,hx*1.7)], "helmet", false, 5);
   if(dirt) add("line", [P(-5,-41+low,hx*1.7),P(5,-41+low,hx*1.7)], "body");
+  if(moped){ add("circle", [P(-10,-33)], "chrome", false, 1.4); add("circle", [P(10,-33)], "chrome", false, 1.4);
+    var fl = Math.sin(performance.now()/90)*2; add("line", [P(-2,-33+low,hx*1.5),P(-8,-31+low+fl),P(-13,-33+low-fl)], "body"); }
   add("line", [P(-4,-39+low,hx*1.7),P(4,-39+low,hx*1.7)], "ink");
   return parts;
 }
@@ -287,6 +319,7 @@ function strokeParts(g, parts, color){
       case "helmet": fill = BG; st = color; break;
       case "plate": fill = BG; st = "#6b6f75"; break;
       case "accent": st = "#2e3338"; break;
+      case "neon": st = "#18b8d0"; break;
     }
     g.beginPath();
     if(q.k==="circle") g.arc(q.p[0][0], q.p[0][1], q.e, 0, Math.PI*2);
@@ -533,7 +566,7 @@ function maxSpeedFor(){ var b = curBike(), base = segLen*60; var v = base*(0.80 
 function roadY(z){ var sg = findSeg(z), pc = (((z % segLen) + segLen) % segLen)/segLen; return sg.p1.world.y + (sg.p2.world.y - sg.p1.world.y)*pc; }
 function roadSlope(z){ var sg = findSeg(z); return (sg.p2.world.y - sg.p1.world.y)/segLen; }
 function startRace(){
-  var C = CLASSES[save.cls], pursuit = save.mode === "pursuit", traffic = save.mode === "traffic" || pursuit;
+  var C = CLASSES[save.cls], pursuit = save.mode === "pursuit", endless = save.mode === "endless", traffic = save.mode === "traffic" || pursuit || endless;
   if(!save.owned[save.bike]) save.bike = "meridian";
   if(traffic && TRACKS[save.trk].dirt) save.trk = 0;
   buildTrack(save.cls, save.trk, traffic);
@@ -555,9 +588,12 @@ function startRace(){
   // the named rival starts just behind you in every mode
   var RV = RIVALS[Math.min(save.rivalLvl||0, RIVALS.length-1)];
   rivals.push({dist: playerZ - 700, x:-0.4, tx:-0.4, speed:0, color: RV.color, lean:0, style: TH.dirt ? "dirt" : RV.style, rival:true, name:RV.name, rgap:null});
-  race = {pos:0, x:0.45, speed:0, lap:1, laps:C.laps, rivals:rivals, cars:cars, traffic:traffic, pursuit:pursuit, heat: pursuit ? 1 : 0, maxHeat:1, cop:{dist:-15000, active:pursuit, bust:0, lostT:0, off:0}, escapes:0, busted:false, nextBlock:8, temps:[], clean:0, cornerFlag:{}, cornerOff:{}, earned:0, t:0, lean:0,
+  race = {endless:endless, pos:0, x:0.45, speed:0, lap:1, laps: endless ? 99999 : C.laps, rivals:rivals, cars:cars, traffic:traffic, pursuit:pursuit, heat: pursuit ? 1 : 0, maxHeat:1, cop:{dist:-15000, active:pursuit, bust:0, lostT:0, off:0}, escapes:0, busted:false, nextBlock:8, temps:[], clean:0, cornerFlag:{}, cornerOff:{}, earned:0, t:0, lean:0,
     offroad:false, draft:false, skyOff:0, wh:0, whv:0, st:0, slap:0, fLock:false, rLock:false, slideT:0, absOn:false, wasWheel:false, lastThr:0, crashT:0, skid:false, launch:0,
     lastAhead:C.bikes, ahead:C.bikes, passes:0, carsPassed:0, nearMiss:0, crashes:0, count:3.2, crash:null, ghostT:0, by:0, vy:0, air:false, airT:0, tapeHit:-99};
+  var gk = save.mode+"_"+save.cls+"_"+save.trk, gd = save.ghostOn ? save.ghosts[gk] : null;
+  race.rec = {d:[], x:[], l:[], acc:0};
+  race.ghost = gd ? {data:gd, obj:{ghost:true, dist:0, x:0, lean:0, style:gd.style, on:false}} : null;
   state = "count";
   showScreen(null);
   setHud(true);
@@ -587,6 +623,7 @@ function update(dt){
   R.t += dt;
   moveTraffic(dt);
   moveRivals(dt);
+  ghostTick(dt);
   if(R.crash){ updateCrash(dt); if(R.pursuit && state==="race") updatePursuit(dt, R.pos + playerZ, maxSpeedFor()); return; }
   if(R.ghostT > 0) R.ghostT = Math.max(0, R.ghostT - dt);
   var steer = 0;
@@ -628,6 +665,8 @@ function update(dt){
   var cent = 0.30 * (1 - upg().tires*0.08) / grip * (0.85 + 0.15/BK.handle);
   R.x -= dx * speedPct * playerSeg.curve * cent * (R.air ? 1.8 : 1);
   R.lean += ((steer*0.85*(R.air?0.5:1) + playerSeg.curve*speedPct*0.02) - R.lean) * Math.min(1, dt*(R.air?3:8));
+  R.scrape = false;
+  if(BK.maxLean && Math.abs(R.lean) > BK.maxLean){ R.lean = Math.sign(R.lean)*BK.maxLean; if(speedPct > 0.3 && !R.air){ R.scrape = true; R.speed -= maxS*0.05*dt; if(Math.random() < dt*3) sfx("scrape"); } }
 
   R.draft = false;
   var pz = R.pos + playerZ;
@@ -719,7 +758,7 @@ function update(dt){
   if(TH.dirt && !R.air && ax > 1.3){
     var side = R.x > 0 ? "tR" : "tL", fresh = false;
     for(var tk=-2; tk<=6; tk++){ var ts = findSeg(R.pos + playerZ + tk*segLen); if(ts.tape && !ts[side]){ ts[side] = true; fresh = true; } }
-    if(fresh && R.t - R.tapeHit > 0.6){ R.tapeHit = R.t; R.speed *= 0.88; popup("TAPE"); }
+    if(fresh && R.t - R.tapeHit > 0.6){ R.tapeHit = R.t; R.speed *= 0.88; popup("TAPE"); sfx("snap"); }
   }
   if(R.offroad && !R.air){
     if(R.speed > maxS/4) R.speed -= maxS*0.6*dt;
@@ -775,6 +814,7 @@ function update(dt){
       R.air = false; R.by = ry;
       var hard = 2600 + (1 - BK.weight)*5000;
       if(impact > hard*1.6){ R.vy = want; crash("CASED IT"); return; }
+      sfx("thud");
       if(impact > hard){ R.speed *= 0.82; popup("HARD LANDING", 1); }
       else if(R.airT > 0.45){ var ab = Math.round(R.airT*20)*5; R.earned += ab; popup("AIR +$"+ab); }
       R.vy = want;
@@ -797,7 +837,7 @@ function update(dt){
     else if(rr.rgap !== null && rr.rgap <= 0 && rg > 0) popup(rr.name + " GOT BY", 1);
     rr.rgap = rg; }
   var lapNow = Math.floor(pz / trackLen) + 1;
-  if(lapNow > R.lap){ R.lap = lapNow; if(R.lap <= R.laps) popup("LAP "+R.lap); }
+  if(lapNow > R.lap){ R.lap = lapNow; if(R.lap <= R.laps && !R.endless) popup("LAP "+R.lap); }
   if(pz >= R.laps*trackLen) finishRace();
 }
 function moveTraffic(dt){
@@ -870,7 +910,7 @@ function crash(msg){
   var side = R.lean > 0.05 ? 1 : R.lean < -0.05 ? -1 : (Math.random()<0.5?-1:1);
   R.crash = {t:0, bv:R.speed*0.85, rv:Math.max(R.speed, maxS*0.3), rz:0, rx:R.x, rvx:side*(0.4+Math.random()*0.5), side:side, rot:0};
   R.speed = 0; R.wh = 0; R.whv = 0; R.st = 0; R.slap = 0; R.slideT = 0; R.crashes++;
-  popup(msg, 1);
+  popup(msg, 1); sfx("crash");
 }
 function updateCrash(dt){
   var R = race, c = R.crash, maxS = maxSpeedFor();
@@ -886,9 +926,24 @@ function updateCrash(dt){
   R.lean = c.side*Math.min(1.7, Math.abs(R.lean) + dt*6);
   if(bv0 > 0 && Math.random() < 0.7){ var sk = findSeg(R.pos + playerZ); sk.skids = sk.skids || []; if(sk.skids.length < 6) sk.skids.push(R.x); skidSegs.push(sk); }
   if((c.rv === 0 && c.t > 1.6) || c.t > 4.5){
-    R.crash = null; R.lean = 0; R.x = Math.max(-0.8, Math.min(0.8, R.x)); R.ghostT = 2; popup("GO");
+    R.crash = null; R.lean = 0; R.x = Math.max(-0.8, Math.min(0.8, R.x)); R.ghostT = 2;
+    if(R.endless && R.crashes >= 3){ finishRace(); return; }
+    popup(R.endless ? "STRIKE " + R.crashes + " OF 3" : "GO", R.endless);
     if(R.traffic){ var pz = R.pos + playerZ; R.cars.forEach(function(cr){ cr.gap = cr.dist - pz; }); }
   }
+}
+// ghost: your best run on this mode, class and road, sampled ten times a second
+function ghostTick(dt){
+  var R = race, rc = R.rec;
+  rc.acc += dt;
+  if(rc.acc >= 0.1 && rc.d.length < 6000){ rc.acc -= 0.1; rc.d.push(Math.round((R.pos + playerZ)/10)); rc.x.push(Math.round(R.x*100)); rc.l.push(Math.round(R.lean*100)); }
+  if(!R.ghost) return;
+  var g = R.ghost, gd = g.data, fi = R.t/0.1, i0 = Math.floor(fi), fr = fi - i0;
+  if(i0 >= gd.d.length - 1){ g.obj.on = false; return; }
+  g.obj.on = true;
+  g.obj.dist = (gd.d[i0] + (gd.d[i0+1] - gd.d[i0])*fr)*10;
+  g.obj.x = (gd.x[i0] + (gd.x[i0+1] - gd.x[i0])*fr)/100;
+  g.obj.lean = (gd.l[i0] + (gd.l[i0+1] - gd.l[i0])*fr)/100;
 }
 function addHeat(v){
   var R = race; if(!R || !R.pursuit) return;
@@ -953,8 +1008,11 @@ function finishRace(){
   state = "finishing"; R.finT = 0; R.finX = R.x;
   var rows = [], total, unlockMsg = "";
   var key = save.mode+"_"+save.cls+"_"+save.trk, tm = R.t, prev = save.best[key], newBest = !prev || tm < prev;
+  var miles = (R.pos + playerZ)/227368;
+  if(R.endless){ newBest = !prev || miles > prev; tm = miles; }
   if(R.busted) newBest = false;
   if(newBest) save.best[key] = tm;
+  if(newBest && R.rec && R.rec.d.length > 10){ save.ghosts[key] = {d:R.rec.d, x:R.rec.x, l:R.rec.l, style:curBike().style}; }
   function row(a,b){ rows.push("<div class='ln'><span>"+a+"</span><span>"+b+"</span></div>"); }
   var rvl = null; for(var ri=0; ri<R.rivals.length; ri++) if(R.rivals[ri].rival) rvl = R.rivals[ri];
   var rivalBeat = rvl && !R.busted && rvl.dist < R.pos + playerZ;
@@ -966,6 +1024,11 @@ function finishRace(){
     if(place <= 3 && save.cls === save.unlocked && save.unlocked < CLASSES.length-1){ save.unlocked++; unlockMsg = CLASSES[save.unlocked].name+" CLASS UNLOCKED"; }
     R.finPlace = ordinal(place); R.finSub = "OF " + field;
     row("BIKES PASSED", R.passes); row("CLEAN CORNERS", R.clean); row("PLACE BONUS", "+$"+placeBonus);
+  } else if(R.endless){
+    var mp = Math.round(miles*40*(1 + save.cls*0.5));
+    total = R.earned + mp;
+    R.finPlace = miles.toFixed(1) + " MI"; R.finSub = "ENDLESS";
+    row("DISTANCE", miles.toFixed(2) + " MI" + (newBest ? "  BEST" : "")); row("MILEAGE PAY", "+$" + mp); row("CARS PASSED", R.carsPassed); row("NEAR MISSES", R.nearMiss);
   } else if(R.pursuit){
     var esc = R.busted ? 0 : Math.round(200*(1 + R.maxHeat*0.5)*(1+save.cls*0.4));
     total = R.busted ? Math.round(R.earned*0.5) : R.earned + esc;
@@ -985,7 +1048,9 @@ function finishRace(){
     else row(rvl.name + " BEAT YOU", "");
   }
   if(R.busted) newBest = false;
-  row("TIME", fmtTime(tm) + (newBest ? "  BEST" : ""));
+  var cm = curBike().cashMul || 1;
+  if(cm !== 1 && total > 0){ var extra = Math.round(total*(cm-1)); total += extra; row(curBike().name + " BONUS", "+$" + extra); }
+  if(!R.endless) row("TIME", fmtTime(tm) + (newBest ? "  BEST" : ""));
   save.cash += total;
   writeSave();
   row("<b>EARNED</b>", "<b>$"+total+"</b>"); row("CASH", "$"+save.cash);
@@ -1102,7 +1167,60 @@ function renderSeg(seg, n){
   if(seg.skids){ ctx.beginPath(); for(var q=0;q<seg.skids.length;q++){ var sx = seg.skids[q]; ln(p1.x+sx*p1.w, p1.y, p2.x+sx*p2.w, p2.y); } ctx.strokeStyle = "rgba(46,51,56,.55)"; ctx.lineWidth = Math.max(0.8, p1.w*0.02); ctx.stroke(); }
   if(seg.marker && seg.index % 3 === 0){ ctx.beginPath(); ln(p1.x-p1.w*0.9, p1.y, p1.x-p1.w*0.1, p1.y); ln(p1.x+p1.w*0.1, p1.y, p1.x+p1.w*0.9, p1.y); ctx.strokeStyle = "rgba(200,54,43,.75)"; ctx.lineWidth = Math.max(0.8, p1.w*0.014); ctx.stroke(); }
 }
+var LIGHTS = [], NC = document.createElement("canvas"), STARS = [];
+for(var si0=0; si0<90; si0++) STARS.push([Math.random(), Math.random(), Math.random()]);
+function darkness(){
+  var m = save.tod; if(m === "day") return 0; if(m === "dusk") return 0.5; if(m === "night") return 1;
+  var ph = ((race ? race.t : 0)/240 + 0.1) % 1; return Math.max(0, Math.min(1, 0.5 - 0.75*Math.cos(ph*Math.PI*2)));
+}
+// LED kit on a bike: underglow, wheel ring, helmet strip
+function drawLeds(g, x, y, k, lean, dark, kit, size){
+  if(!kit || !(kit.under === 1 || kit.wheel === 1 || kit.helmet === 1)) return;
+  var c = LED_COLORS[kit.color % LED_COLORS.length][1], kk = k*(size||1), a = lean*52*Math.PI/180, ca = Math.cos(a), sa = Math.sin(a);
+  function P(px, py2){ return [x + (px*ca - py2*sa)*kk, y + (px*sa + py2*ca)*kk]; }
+  g.save();
+  for(var pass=0; pass<2; pass++){
+    if(pass === 1){ if(dark < 0.05) break; g.globalCompositeOperation = "lighter"; }
+    var al = pass === 0 ? 0.9 : 0.7*dark, w = pass === 0 ? Math.max(1, kk*0.6) : Math.max(2, kk*2.2);
+    g.lineCap = "round"; g.strokeStyle = "rgba(" + c + "," + al + ")"; g.lineWidth = w;
+    if(kit.under === 1){
+      if(pass === 1){ var gr = g.createRadialGradient(x, y, 0, x, y, kk*18); gr.addColorStop(0, "rgba(" + c + "," + (0.55*dark) + ")"); gr.addColorStop(1, "rgba(" + c + ",0)"); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, kk*18, kk*5, 0, 0, Math.PI*2); g.fill(); }
+      else { var u1 = P(-7,-10), u2 = P(7,-10); g.beginPath(); g.moveTo(u1[0], u1[1]); g.lineTo(u2[0], u2[1]); g.stroke(); }
+    }
+    if(kit.wheel === 1){ var wc = P(0,-6); g.beginPath(); g.ellipse(wc[0], wc[1], kk*4.2, kk*6.4, a, 0, Math.PI*2); g.stroke(); }
+    if(kit.helmet === 1){ var h1 = P(lean*8.5 - 4.5, -41), h2 = P(lean*8.5 + 4.5, -41); g.beginPath(); g.moveTo(h1[0], h1[1]); g.lineTo(h2[0], h2[1]); g.stroke(); }
+  }
+  g.restore();
+}
+// night: darken the scene, cut out headlight and lamp pools, then add glows
+function nightPass(dark, py, k, lean){
+  if(dark < 0.02) return;
+  var R = race;
+  if(NC.width !== cv.width || NC.height !== cv.height){ NC.width = cv.width; NC.height = cv.height; }
+  var g = NC.getContext("2d");
+  g.setTransform(DPR,0,0,DPR,0,0); g.globalCompositeOperation = "source-over"; g.clearRect(0,0,W,H);
+  g.fillStyle = "rgba(12,16,38," + (0.86*dark) + ")"; g.fillRect(0,0,W,H);
+  g.globalCompositeOperation = "destination-out";
+  if(!R.crash){
+    var nx = W/2 + lean*k*6, ny = py - k*14, fx = W/2 + lean*W*0.2, fy = horizon + (py - horizon)*0.12;
+    var gd = g.createLinearGradient(nx, ny, fx, fy); gd.addColorStop(0, "rgba(0,0,0,0.95)"); gd.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gd; g.beginPath(); g.moveTo(nx - k*8, ny); g.lineTo(fx - W*0.3, fy); g.lineTo(fx + W*0.3, fy); g.lineTo(nx + k*8, ny); g.closePath(); g.fill();
+  }
+  var pg = g.createRadialGradient(W/2, py - k*8, 0, W/2, py - k*8, k*34); pg.addColorStop(0, "rgba(0,0,0,0.7)"); pg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = pg; g.fillRect(W/2 - k*40, py - k*45, k*80, k*80);
+  for(var i=0;i<LIGHTS.length;i++){ var L = LIGHTS[i], rr = L.r*(L.beam ? 10 : 5);
+    var lg = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, rr); lg.addColorStop(0, "rgba(0,0,0,0.8)"); lg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = lg; g.fillRect(L.x - rr, L.y - rr, rr*2, rr*2); }
+  ctx.drawImage(NC, 0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  if(dark > 0.3){ ctx.fillStyle = "rgba(255,255,240," + (0.7*(dark - 0.3)) + ")"; for(var s0=0; s0<STARS.length; s0++){ var st = STARS[s0]; ctx.fillRect((st[0]*W + (R.skyOff*W*0.2)) % W, st[1]*horizon*0.8, 1 + st[2], 1 + st[2]); } }
+  LIGHTS.push({x:W/2 + lean*k*2, y:py - k*18, r:k*2.4, c:"255,40,30"});
+  for(var j=0;j<LIGHTS.length;j++){ var M = LIGHTS[j], rg = M.r*(M.beam ? 6 : 3.5);
+    var gg = ctx.createRadialGradient(M.x, M.y, 0, M.x, M.y, rg); gg.addColorStop(0, "rgba(" + M.c + "," + (0.95*dark) + ")"); gg.addColorStop(0.25, "rgba(" + M.c + "," + (0.45*dark) + ")"); gg.addColorStop(1, "rgba(" + M.c + ",0)");
+    ctx.fillStyle = gg; ctx.fillRect(M.x - rg, M.y - rg, rg*2, rg*2); }
+  ctx.restore();
+}
 function render(){
+  LIGHTS.length = 0;
   ctx.setTransform(DPR,0,0,DPR,0,0);
   renderBg();
   if(!race || !segments.length) return;
@@ -1115,6 +1233,7 @@ function render(){
   for(i=0;i<len;i++) segments[i].cars.length = 0;
   for(i=0;i<R.rivals.length;i++){ var rv = R.rivals[i]; findSeg(rv.dist).cars.push(rv); }
   for(i=0;i<R.cars.length;i++){ var cr = R.cars[i]; findSeg(cr.dist).cars.push(cr); }
+  if(R.ghost && R.ghost.obj.on) findSeg(R.ghost.obj.dist).cars.push(R.ghost.obj);
   if(R.crash){ var rd = {rider:true, dist:R.pos + playerZ + R.crash.rz, x:R.crash.rx, rot:R.crash.rot}; findSeg(rd.dist).cars.push(rd); }
   var posInLap = ((R.pos % trackLen) + trackLen) % trackLen;
   var vis = [];
@@ -1143,10 +1262,16 @@ function render(){
       var csc = (seg.p1.screen.scale + (seg.p2.screen.scale - seg.p1.screen.scale)*cpct)*F;
       var cxp = seg.p1.screen.x + (seg.p2.screen.x - seg.p1.screen.x)*cpct + csc*car.x*roadW;
       var cyp = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y)*cpct;
-      if(car.rider) drawRider(ctx, cxp, cyp, csc*BIKE_U, car.rot, col);
-      else if(car.dir) drawProp(ctx, car.semi ? "semiR" : car.dir > 0 ? "carR" : "carF", cxp, cyp, csc, car.color);
+      if(car.ghost){ ctx.globalAlpha = 0.35; drawBike(ctx, cxp, cyp, csc*BIKE_U, car.lean, "#6b6f75", {style:car.style, tires:1, exh:1}); ctx.globalAlpha = 1;
+        if(csc*BIKE_U > 0.25){ ctx.font = "800 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(107,111,117,.8)"; ctx.fillText("GHOST", cxp, cyp - csc*BIKE_U*50); } }
+      else if(car.rider) drawRider(ctx, cxp, cyp, csc*BIKE_U, car.rot, col);
+      else if(car.dir){ drawProp(ctx, car.semi ? "semiR" : car.dir > 0 ? "carR" : "carF", cxp, cyp, csc, car.color);
+        var cw = PROP.carR.w*csc, ch = PROP[car.semi ? "semiR" : "carR"].h*csc, ly = car.semi ? cyp - ch*0.2 : cyp - ch*0.42, lr = Math.max(1, cw*0.05);
+        if(car.dir > 0){ LIGHTS.push({x:cxp - cw*0.36, y:ly, r:lr, c:"255,40,30"}); LIGHTS.push({x:cxp + cw*0.36, y:ly, r:lr, c:"255,40,30"}); }
+        else { LIGHTS.push({x:cxp - cw*0.36, y:ly, r:lr*1.6, c:"255,240,200", beam:true}); LIGHTS.push({x:cxp + cw*0.36, y:ly, r:lr*1.6, c:"255,240,200", beam:true}); } }
       else {
         drawBike(ctx, cxp, cyp, csc*BIKE_U, car.lean, car.color, {style:car.style, tires:1, exh:1});
+        LIGHTS.push({x:cxp, y:cyp - csc*BIKE_U*18, r:Math.max(1, csc*BIKE_U*2.2), c:"255,40,30"});
         if(car.rival && csc*BIKE_U > 0.25){ ctx.font = "800 " + Math.max(9, Math.min(13, csc*BIKE_U*4)) + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = car.color; ctx.fillText(car.name, cxp, cyp - csc*BIKE_U*50); }
       }
     }
@@ -1171,8 +1296,12 @@ function render(){
     if(R.ghostT > 0 && Math.floor(R.ghostT*8) % 2 === 0) ctx.globalAlpha = 0.25;
     drawBike(ctx, W/2, py, k, lean, col, bo);
     ctx.globalAlpha = 1;
+    if(R.scrape){ var sd = Math.sign(R.lean); ctx.beginPath(); for(var sc2=0; sc2<5; sc2++){ var sx2 = W/2 + sd*k*(11 + Math.random()*4), sy2 = py - k*(3 + Math.random()*2); ln(sx2, sy2, sx2 - sd*k*(2 + Math.random()*5), sy2 + k*(1 + Math.random()*3)); } ctx.strokeStyle = "#d99a00"; ctx.lineWidth = 0.9; ctx.stroke(); }
   }
   drawRoost();
+  var dk = darkness();
+  nightPass(dk, py, k, lean);
+  if(!R.crash) drawLeds(ctx, W/2, py, k, lean, dk, ledsFor(), BK.size);
   if(R.pursuit && R.cop.active){
     var cg = R.pos + playerZ - R.cop.dist, near2 = Math.max(0, Math.min(1, 1 - (cg - 400)/4000));
     if(near2 > 0){
@@ -1280,7 +1409,9 @@ function updateHud(){
   if(!race || (state!=="race" && state!=="count")) return;
   var R = race, C = CLASSES[save.cls];
   var mid = R.pursuit ? "HEAT " + Math.floor(R.heat) + (R.cop.active ? " " + Math.max(0, Math.round((R.pos + playerZ - R.cop.dist)*0.0232)) + "FT" : " CLEAR") : R.traffic ? "CARS "+R.carsPassed : "POS "+(R.ahead+1)+"/"+(R.rivals.length+1);
-  var s = "LAP "+Math.min(R.lap,R.laps)+"/"+R.laps+"|"+mid+"|+$"+R.earned+"|"+Math.round(R.speed/(segLen*60)*190);
+  if(R.endless) mid = "STRIKES " + R.crashes + "/3";
+  var lapTxt = R.endless ? ((R.pos + playerZ)/227368).toFixed(1) + " MI" : "LAP "+Math.min(R.lap,R.laps)+"/"+R.laps;
+  var s = lapTxt+"|"+mid+"|+$"+R.earned+"|"+Math.round(R.speed/(segLen*60)*190);
   if(s===lastHud) return; lastHud = s;
   var p = s.split("|");
   document.getElementById("hLap").textContent = p[0];
@@ -1291,23 +1422,63 @@ function updateHud(){
 var popEl = document.getElementById("pop"), popT = 0;
 function popup(t, bad){ popEl.textContent = t; popEl.className = bad ? "bad" : ""; popEl.style.display = "block"; popT = 1.1; }
 
-// ---------- audio ----------
-var actx = null, osc = null, osc2 = null, gain = null, filt = null;
+// ---------- audio: every sound is synthesized here, no sound files ----------
+var actx = null, osc = null, osc2 = null, gain = null, filt = null, am = null, lfo = null, lfoGain = null, noiseBuf = null;
+var wind = null, windGain = null, squeal = null, squealGain = null, sndType = "inline";
+function makeNoise(){
+  var len = actx.sampleRate*2, b = actx.createBuffer(1, len, actx.sampleRate), d = b.getChannelData(0);
+  for(var i=0;i<len;i++) d[i] = Math.random()*2 - 1;
+  return b;
+}
+function loopNoise(type, freq, q){
+  var src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  var f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq; if(q) f.Q.value = q;
+  var g = actx.createGain(); g.gain.value = 0;
+  src.connect(f); f.connect(g); g.connect(actx.destination); src.start();
+  return {src:src, g:g};
+}
 function audioStart(){
   if(!save.sound) return;
   try{
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if(actx.state==="suspended") actx.resume();
-    osc = actx.createOscillator(); osc.type = "sawtooth";
-    osc2 = actx.createOscillator(); osc2.type = "square";
-    filt = actx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 900;
-    gain = actx.createGain(); gain.gain.value = 0.035;
-    osc.connect(filt); osc2.connect(filt); filt.connect(gain); gain.connect(actx.destination);
-    osc.start(); osc2.start();
+    if(!noiseBuf) noiseBuf = makeNoise();
+    sndType = curBike().sound || "inline";
+    osc = actx.createOscillator(); osc2 = actx.createOscillator();
+    filt = actx.createBiquadFilter(); am = actx.createGain(); gain = actx.createGain(); gain.gain.value = 0.035;
+    lfo = actx.createOscillator(); lfoGain = actx.createGain(); lfo.type = "square";
+    if(sndType === "electric"){ osc.type = "sine"; osc2.type = "triangle"; filt.type = "highpass"; filt.frequency.value = 80; am.gain.value = 1; lfoGain.gain.value = 0.08; lfo.type = "sine"; }
+    else if(sndType === "vtwin"){ osc.type = "sawtooth"; osc2.type = "square"; filt.type = "lowpass"; filt.frequency.value = 420; am.gain.value = 0.55; lfoGain.gain.value = 0.45; }
+    else if(sndType === "putt"){ osc.type = "square"; osc2.type = "square"; filt.type = "bandpass"; filt.frequency.value = 900; filt.Q.value = 0.8; am.gain.value = 0.5; lfoGain.gain.value = 0.5; }
+    else if(sndType === "single"){ osc.type = "square"; osc2.type = "sawtooth"; filt.type = "bandpass"; filt.frequency.value = 700; filt.Q.value = 0.7; am.gain.value = 0.7; lfoGain.gain.value = 0.3; }
+    else { osc.type = "sawtooth"; osc2.type = "square"; filt.type = "lowpass"; filt.frequency.value = sndType === "triple" ? 1100 : 1400; am.gain.value = 1; lfoGain.gain.value = 0.05; }
+    lfo.connect(lfoGain); lfoGain.connect(am.gain);
+    osc.connect(filt); osc2.connect(filt); filt.connect(am); am.connect(gain); gain.connect(actx.destination);
+    osc.start(); osc2.start(); lfo.start();
+    wind = loopNoise("lowpass", 700); squeal = loopNoise("bandpass", 2600, 6);
   }catch(e){ osc = null; }
 }
+// one shot effects: crash, landing thud, tape snap, scrape
+function sfx(kind){
+  if(!actx || !save.sound || !noiseBuf) return;
+  try{
+    var t = actx.currentTime, src = actx.createBufferSource(); src.buffer = noiseBuf;
+    var f = actx.createBiquadFilter(), g = actx.createGain();
+    var dur = kind === "crash" ? 0.9 : kind === "thud" ? 0.25 : kind === "snap" ? 0.12 : 0.18;
+    f.type = kind === "snap" || kind === "scrape" ? "highpass" : "lowpass";
+    f.frequency.value = kind === "crash" ? 1800 : kind === "thud" ? 180 : kind === "snap" ? 2500 : 3000;
+    var peak = kind === "crash" ? 0.22 : kind === "thud" ? 0.25 : 0.08;
+    g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(f); f.connect(g); g.connect(actx.destination); src.start(t, Math.random()); src.stop(t + dur);
+    if(kind === "crash" || kind === "thud"){
+      var o = actx.createOscillator(), og = actx.createGain(); o.type = "sine"; o.frequency.setValueAtTime(kind === "crash" ? 90 : 70, t); o.frequency.exponentialRampToValueAtTime(30, t + dur);
+      og.gain.setValueAtTime(kind === "crash" ? 0.3 : 0.25, t); og.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(og); og.connect(actx.destination); o.start(t); o.stop(t + dur);
+    }
+  }catch(e){}
+}
 var siren = null, sirenGain = null;
-function audioStop(){ try{ if(osc){ osc.stop(); osc2.stop(); } if(siren){ siren.stop(); } }catch(e){} osc = null; siren = null; }
+function audioStop(){ try{ if(osc){ osc.stop(); osc2.stop(); lfo.stop(); } if(wind){ wind.src.stop(); squeal.src.stop(); } if(siren){ siren.stop(); } }catch(e){} osc = null; siren = null; wind = null; squeal = null; }
 function sirenTick(){
   if(!actx || !race || !race.pursuit || !save.sound || state !== "race"){ if(sirenGain && actx) sirenGain.gain.setTargetAtTime(0, actx.currentTime, 0.1); return; }
   if(!siren){ try{ siren = actx.createOscillator(); siren.type = "triangle"; sirenGain = actx.createGain(); sirenGain.gain.value = 0; siren.connect(sirenGain); sirenGain.connect(actx.destination); siren.start(); }catch(e){ siren = null; return; } }
@@ -1318,11 +1489,20 @@ function sirenTick(){
 }
 function audioTick(){
   if(!osc || !race) return;
-  var p = race.speed/maxSpeedFor();
-  var f = 55 + p*150 + input.throttle*40 + (input.bId!==null ? -20 : 0);
-  osc.frequency.setTargetAtTime(f, actx.currentTime, 0.05);
-  osc2.frequency.setTargetAtTime(f*0.5, actx.currentTime, 0.05);
-  gain.gain.setTargetAtTime(state==="race" ? 0.035 : 0.015, actx.currentTime, 0.1);
+  var R = race, p = R.speed/maxSpeedFor(), th = input.throttle, now = actx.currentTime, f, f2, lf;
+  var air = R.air ? 0.25 : 0;
+  if(sndType === "electric"){ f = 140 + p*820 + th*60; f2 = f*1.5 + 3; lf = 5; }
+  else if(sndType === "vtwin"){ f = 30 + p*62 + th*10 + air*40; f2 = f*0.5; lf = f*0.5*(0.92 + Math.random()*0.16); }
+  else if(sndType === "putt"){ f = 48 + p*150 + th*30 + air*80; f2 = f*2.01; lf = f*0.5; }
+  else if(sndType === "single"){ f = 45 + p*170 + th*35 + air*90; f2 = f*0.5; lf = f*0.5; }
+  else if(sndType === "triple"){ f = 60 + p*175 + th*40 + air*60; f2 = f*1.5; lf = f; }
+  else { f = 70 + p*210 + th*45 + air*70; f2 = f*0.5; lf = f; }
+  osc.frequency.setTargetAtTime(f, now, 0.05); osc2.frequency.setTargetAtTime(f2, now, 0.05); lfo.frequency.setTargetAtTime(lf, now, 0.05);
+  var vol = sndType === "electric" ? 0.018 + p*0.02 : sndType === "vtwin" ? 0.06 : 0.035;
+  gain.gain.setTargetAtTime(state==="race" ? vol : vol*0.4, now, 0.1);
+  if(wind){ wind.g.gain.setTargetAtTime(state==="race" ? 0.06*p*p : 0, now, 0.2);
+    var sq = state==="race" && !R.crash ? ((R.skid || R.fLock) ? 0.05 : (R.absOn ? 0.02 : 0)) : 0;
+    squeal.g.gain.setTargetAtTime(sq, now, 0.04); }
 }
 
 // ---------- input ----------
@@ -1403,7 +1583,7 @@ function renderGarage(){
     var lv = upg()[p.id], price = partPrice(lv);
     var row = document.createElement("div"); row.className = "row";
     var pips = ""; for(var i=0;i<5;i++) pips += i<lv ? "■" : "□";
-    var nm = p.id==="engine" ? "ENGINE "+(curBike().cc + lv*curBike().step)+"CC" : p.id==="brakes" ? "BRAKES "+BRAKE_NAME[lv] : p.name;
+    var nm = p.id==="engine" ? (curBike().unit==="KW" ? "MOTOR "+(curBike().cc + lv*curBike().step)+"KW" : "ENGINE "+(curBike().cc + lv*curBike().step)+"CC") : p.id==="brakes" ? "BRAKES "+BRAKE_NAME[lv] : p.name;
     row.innerHTML = "<div><div>"+nm+"</div><div class='muted'>"+p.note+"</div><div class='pips'>"+pips+"</div></div>";
     var b = document.createElement("button"); b.className = "b";
     if(lv >= 5){ b.textContent = "MAX"; b.disabled = true; }
@@ -1412,7 +1592,7 @@ function renderGarage(){
   });
   [].forEach.call(document.querySelectorAll("#modeSel button"), function(b){ b.classList.toggle("sel", b.dataset.v===save.mode); });
   var rvn = RIVALS[Math.min(save.rivalLvl||0, RIVALS.length-1)].name;
-  document.getElementById("modeInfo").textContent = (save.mode==="pack" ? "Closed road, no cars. Pass the pack for cash." : save.mode==="traffic" ? "Open road, just you. Pass cars, thread near misses, mind the oncoming lane." : "Open road with the law behind you. Near misses, solid lines and speed raise the heat. Heat brings spike strips and roadblocks. Get far enough ahead to lose them, stay close too long and you are busted.") + " Your rival " + rvn + " rides in every mode.";
+  document.getElementById("modeInfo").textContent = (save.mode==="pack" ? "Closed road, no cars. Pass the pack for cash." : save.mode==="traffic" ? "Open road, just you. Pass cars, thread near misses, mind the oncoming lane." : save.mode==="endless" ? "One road that never ends, with traffic. Ride as far as you can. Three crashes and the run is over. Pays by the mile." : "Open road with the law behind you. Near misses, solid lines and speed raise the heat. Heat brings spike strips and roadblocks. Get far enough ahead to lose them, stay close too long and you are busted.") + " Your rival " + rvn + " rides in every mode.";
   var cs = document.getElementById("classSel"); cs.innerHTML = "";
   CLASSES.forEach(function(c, i){
     var b = document.createElement("button"); b.className = "b"+(save.cls===i?" sel":""); b.textContent = c.name;
@@ -1430,12 +1610,14 @@ function renderGarage(){
   var best = save.best[save.mode+"_"+save.cls+"_"+save.trk];
   var tk = TRACKS[save.trk];
   var tinfo = tk.dirt ? "Dirt road. Street bikes slide and slow down here, the dirt bike is at home. " : tk.kind === "country" ? "Narrow and tree lined at dusk. Blind crests, and deer step out. " : tk.kind === "highway" ? "Four lanes one way. Semis pull a big draft, split lanes for near misses. " : "";
-  document.getElementById("trackInfo").textContent = tinfo + (best ? "Best "+fmtTime(best) : "No time set yet");
+  document.getElementById("trackInfo").textContent = tinfo + (best ? (save.mode==="endless" ? "Best " + best.toFixed(1) + " miles" : "Best "+fmtTime(best)) : "No time set yet");
   [].forEach.call(document.querySelectorAll("#inputSel button"), function(b){ b.classList.toggle("sel", b.dataset.v===save.input); });
   document.getElementById("sens").value = save.sens; document.getElementById("sensV").textContent = (+save.sens).toFixed(1);
   document.getElementById("sndBtn").textContent = save.sound ? "ON" : "OFF";
+  document.getElementById("ghostBtn").textContent = save.ghostOn ? "ON" : "OFF";
   document.getElementById("ctrlHelp").textContent = save.input==="tilt" ? "Hold the phone how you like at the countdown. Tip it toward flat for throttle, lift it back to roll off. Tilt sideways to lean. Left thumb pad brakes: higher is more front, push inward for more squeeze. Green band is the safe zone at full squeeze." : "Right thumb: slide sideways to lean, slide up for more throttle, lift off to roll off. Left thumb pad brakes: higher is more front, push inward for more squeeze.";
   renderBikePanel();
+  renderLights();
 }
 function renderBikePanel(){
   var b = curBike(), owned = !!save.owned[b.id], ci = save.colors[b.id] || 0;
@@ -1443,6 +1625,7 @@ function renderBikePanel(){
   pg.setTransform(1,0,0,1,0,0); pg.fillStyle = "#fbfaf6"; pg.fillRect(0,0,pc.width,pc.height);
   pg.strokeStyle = "#d8d5cb"; pg.lineWidth = 1.5; pg.beginPath(); pg.moveTo(0,212); pg.lineTo(400,212); pg.stroke();
   drawBike(pg, 200, 212, 4, 0.3, BIKE_COLORS[ci][1], {style:b.style, tires:upg().tires, exh:upg().engine, size:b.size});
+  drawLeds(pg, 200, 212, 4, 0.3, 0, ledsFor(b.id), b.size);
   document.getElementById("bikeName").textContent = b.name + (owned ? "" : "  $"+b.price);
   document.getElementById("bikeNote").textContent = b.note;
   var st = [["SPEED", (b.top-0.8)/0.45], ["PULL", (b.torque-0.6)/1.05], ["HANDLING", (b.handle-0.65)/0.7], ["DIRT", (b.dirt-0.5)/0.5], ["BRAKING", (1.25-b.brake)/0.45]];
@@ -1455,6 +1638,26 @@ function renderBikePanel(){
   document.getElementById("raceBtn").disabled = !owned;
   document.getElementById("raceBtn").textContent = owned ? "RIDE" : "BUY THIS BIKE TO RIDE";
 }
+function renderLights(){
+  var kit = ledsFor(), box = document.getElementById("ledParts"); box.innerHTML = "";
+  LED_PARTS.forEach(function(pt){
+    var row = document.createElement("div"); row.className = "row";
+    var st = kit[pt.id] ? "Fitted to " + curBike().name : "Fits " + curBike().name;
+    row.innerHTML = "<div><div>" + pt.name + "</div><div class='muted'>" + st + "</div></div>";
+    var b = document.createElement("button"); b.className = "b";
+    if(!kit[pt.id]){ b.textContent = "$" + pt.price; b.disabled = save.cash < pt.price; b.onclick = function(){ if(save.cash >= pt.price){ save.cash -= pt.price; kit[pt.id] = 1; writeSave(); renderGarage(); } }; }
+    else { b.textContent = kit[pt.id] === 1 ? "ON" : "OFF"; b.onclick = function(){ kit[pt.id] = kit[pt.id] === 1 ? 2 : 1; writeSave(); renderGarage(); }; }
+    row.appendChild(b); box.appendChild(row);
+  });
+  var lc = LED_COLORS[kit.color % LED_COLORS.length], ln2 = document.getElementById("ledName");
+  ln2.textContent = "LED " + lc[0]; ln2.style.color = "rgb(" + lc[1] + ")";
+  [].forEach.call(document.querySelectorAll("#todSel button"), function(b){ b.classList.toggle("sel", b.dataset.v === save.tod); });
+}
+function cycleLed(d){ var kit = ledsFor(); kit.color = (kit.color + d + LED_COLORS.length) % LED_COLORS.length; writeSave(); renderGarage(); }
+document.getElementById("ledPrev").onclick = function(){ cycleLed(-1); };
+document.getElementById("ledNext").onclick = function(){ cycleLed(1); };
+document.getElementById("ledName").onclick = function(){ cycleLed(1); };
+[].forEach.call(document.querySelectorAll("#todSel button"), function(b){ b.onclick = function(){ save.tod = b.dataset.v; writeSave(); renderGarage(); }; });
 function cycleBike(d){ var i = 0; for(var q=0;q<BIKES.length;q++) if(BIKES[q].id===save.bike) i = q; i = (i + d + BIKES.length) % BIKES.length; save.bike = BIKES[i].id; writeSave(); renderGarage(); }
 function cycleColor(d){ var c = save.colors[save.bike] || 0; save.colors[save.bike] = (c + d + BIKE_COLORS.length) % BIKE_COLORS.length; writeSave(); renderBikePanel(); }
 document.getElementById("bikePrevBtn").onclick = function(){ cycleBike(-1); };
@@ -1472,6 +1675,7 @@ document.getElementById("buyBike").onclick = function(){ var b = curBike(); if(!
 });
 document.getElementById("sens").oninput = function(e){ save.sens = +e.target.value; document.getElementById("sensV").textContent = save.sens.toFixed(1); writeSave(); };
 document.getElementById("sndBtn").onclick = function(){ save.sound = !save.sound; writeSave(); renderGarage(); };
+document.getElementById("ghostBtn").onclick = function(){ save.ghostOn = !save.ghostOn; writeSave(); renderGarage(); };
 document.getElementById("raceBtn").onclick = function(){ if(save.owned[save.bike]) startRace(); };
 document.getElementById("againBtn").onclick = startRace;
 document.getElementById("garageBtn").onclick = function(){ race = null; state = "garage"; hideResults(); showScreen("garage"); renderGarage(); };
