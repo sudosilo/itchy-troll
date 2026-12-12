@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Bean Blast</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#fffbea;font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",system-ui,sans-serif;color:#111;touch-action:none;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#top{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px;background:#e6f0ff;border-bottom:3px solid #111}
+#menuBtn{width:42px;height:42px;flex:none;border:3px solid #111;border-radius:10px;background:#1e6bff;color:#fff;font-size:22px;font-weight:900;box-shadow:3px 3px 0 #111}
+#title{font-weight:900;font-size:21px;letter-spacing:1px;color:#1e6bff;text-shadow:2px 2px 0 #111;flex:none}
+#stats{margin-left:auto;flex:none;width:128px;text-align:right;font-size:12px;line-height:1.25;font-weight:800}
+#info{height:36px;flex:none;display:flex;align-items:center;padding:0 10px;background:#fff;border-bottom:3px solid #111;font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scrub{height:34px;flex:none;width:100%;display:block;border-bottom:3px solid #111;background:#fff}
+#wrap{position:relative;flex:1;min-height:0}
+#board{position:absolute;inset:0;width:100%;height:100%;display:block;background:#fff4cc}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%) scale(.6);opacity:0;pointer-events:none;background:#fff;border:3px solid #111;border-radius:14px;box-shadow:4px 4px 0 #1e6bff;padding:8px 14px;font-weight:900;font-size:15px;text-align:center;max-width:88%;transition:opacity .2s,transform .2s;z-index:5}
+#toast.on{opacity:1;transform:translateX(-50%) scale(1)}
+#toast small{display:block;font-size:11px;color:#1e6bff}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;z-index:20}
+#panel{position:fixed;top:0;left:0;bottom:0;width:min(84vw,380px);background:#fffdf4;border-right:4px solid #111;z-index:21;transform:translateX(-105%);transition:transform .2s;display:flex;flex-direction:column}
+#panel.on{transform:none}
+#scrim.on{display:block}
+#phead{height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#1e6bff;color:#fff;border-bottom:3px solid #111;font-weight:900;font-size:19px}
+#closeBtn{width:40px;height:40px;border:3px solid #111;border-radius:10px;background:#fff;color:#111;font-size:20px;font-weight:900}
+#pbody{flex:1;overflow-y:auto;padding:10px;touch-action:pan-y}
+details{border:3px solid #111;border-radius:12px;background:#fff;margin-bottom:10px;box-shadow:3px 3px 0 #111}
+summary{padding:10px 12px;font-weight:900;font-size:16px;cursor:pointer;list-style:none;color:#1e6bff}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";float:right;color:#111}
+details[open] summary::after{content:"-"}
+.dbody{padding:0 12px 12px;font-size:14px;line-height:1.4}
+.tier{display:flex;justify-content:space-between;font-weight:800;padding:3px 0;border-bottom:2px dotted #bbb}
+#search{width:100%;margin:10px 0 8px;padding:9px;border:3px solid #111;border-radius:10px;font:inherit;font-size:15px}
+#list{max-height:46vh;overflow-y:auto;touch-action:pan-y}
+.row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:2px solid #eee;font-weight:700;font-size:13px}
+.sw{width:34px;height:22px;border:2px solid #111;border-radius:50%;flex:none;transform:rotate(-15deg)}
+.btn{display:block;width:100%;padding:11px;margin-top:8px;border:3px solid #111;border-radius:10px;background:#1e6bff;color:#fff;font:inherit;font-weight:900;font-size:15px;box-shadow:3px 3px 0 #111}
+.btn.warn{background:#ff5a4e}
+#mileRange{width:100%;margin-top:10px;accent-color:#1e6bff}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button id="menuBtn" aria-label="menu">&#9776;</button>
+    <div id="title">BEAN BLAST</div>
+    <div id="stats"></div>
+  </div>
+  <div id="info">Tap a bean, then tap a neighbor. Match three to blast. No match means SMASH.</div>
+  <canvas id="scrub"></canvas>
+  <div id="wrap">
+    <canvas id="board"></canvas>
+    <div id="toast"></div>
+  </div>
+</div>
+<div id="scrim"></div>
+<div id="panel">
+  <div id="phead"><span>BEAN LAB</span><button id="closeBtn">X</button></div>
+  <div id="pbody">
+    <details open>
+      <summary>Bean Book</summary>
+      <div class="dbody">
+        <div id="tiers"></div>
+        <input id="search" placeholder="search flavors" autocomplete="off">
+        <div id="list"></div>
+      </div>
+    </details>
+    <details>
+      <summary>How Smashing Works</summary>
+      <div class="dbody">
+        Tap a bean, then tap the bean next to it. If the swap lines up three or more of the same bean, they blast. If it does not, the first bean smashes into the second and the two flavors fuse into one bean.<br><br>
+        Every new fused flavor unlocks, goes into the reservoir, and starts falling from the top in every mile that holds one of its flavors.<br><br>
+        A flavor can join a three flavor bean only after it has been in two different two flavor beans. A flavor can join a four flavor bean only after it has been in two different three flavor beans. Four flavors is the cap.<br><br>
+        Drag the board sideways to travel. Every mile has its own core flavors. Drag the strip under the info bar to fly across the whole crusher.
+      </div>
+    </details>
+    <details>
+      <summary>Jump To Mile</summary>
+      <div class="dbody">
+        <div id="mileLabel" style="font-weight:900">Mile 1</div>
+        <input type="range" id="mileRange" min="1" max="50" value="1">
+        <button class="btn" id="mileGo">Go</button>
+      </div>
+    </details>
+    <details>
+      <summary>Wipe Progress</summary>
+      <div class="dbody">
+        Clears every discovered flavor, the score, and the whole crusher.
+        <button class="btn warn" id="wipeBtn">Wipe everything</button>
+      </div>
+    </details>
+  </div>
+</div>
+<script>
+"use strict";
+const FL=("Ketchup|Mustard|Mayo|Relish|Hot Sauce|Ranch|Barbecue|Sriracha|Soy Sauce|Teriyaki|Honey Mustard|Horseradish|Wasabi|Salsa|Guacamole|Pesto|Marinara|Alfredo|Gravy|Tartar Sauce|Cocktail Sauce|Buffalo|Chimichurri|Tahini|Hummus|"+
+"Popcorn|Burrito|Pizza|Taco|Nacho|Cheeseburger|Hot Dog|Corn Dog|French Fry|Onion Ring|Mozzarella Stick|Chicken Nugget|Fried Chicken|Meatloaf|Mac And Cheese|Lasagna|Spaghetti|Ramen|Dumpling|Egg Roll|Fried Rice|Sushi|Enchilada|Quesadilla|Tamale|"+
+"Pancake|Waffle|Maple Syrup|Bacon|Sausage|Scrambled Egg|Hash Brown|Toast|Butter|Cinnamon Roll|Oatmeal|Grits|Biscuit|Granola|Yogurt|"+
+"Strawberry|Blueberry|Raspberry|Blackberry|Cherry|Grape|Watermelon|Cantaloupe|Honeydew|Banana|Mango|Pineapple|Papaya|Coconut|Lime|Lemon|Orange|Grapefruit|Tangerine|Peach|Pear|Apple|Green Apple|Plum|Apricot|Kiwi|Pomegranate|Passion Fruit|Guava|Lychee|Dragon Fruit|Fig|Date|Cranberry|Gooseberry|Starfruit|Persimmon|Nectarine|Boysenberry|Elderberry|"+
+"Chocolate|White Chocolate|Dark Chocolate|Vanilla|Caramel|Butterscotch|Toffee|Fudge|Marshmallow|Cotton Candy|Bubble Gum|Licorice|Peppermint|Spearmint|Cookie Dough|Brownie|Cheesecake|Key Lime Pie|Pumpkin Pie|Apple Pie|Pecan Pie|Banana Split|Birthday Cake|Red Velvet|Tiramisu|Creme Brulee|Custard|Pudding|Sherbet|Rocky Road|"+
+"Cola|Root Beer|Cream Soda|Ginger Ale|Lemonade|Iced Tea|Sweet Tea|Coffee|Espresso|Mocha|Latte|Hot Cocoa|Chai|Green Tea|Matcha|Horchata|Eggnog|Milkshake|Smoothie|Fruit Punch|"+
+"Cinnamon|Nutmeg|Ginger|Clove|Cardamom|Black Pepper|Chili|Jalapeno|Habanero|Ghost Pepper|Paprika|Cumin|Curry|Garlic|Onion|Basil|Oregano|Rosemary|Thyme|Dill|Cilantro|Mint|Sea Salt|Smoked Salt|Lavender|"+
+"Pickle|Olive|Tomato|Cucumber|Carrot|Celery|Broccoli|Cauliflower|Spinach|Kale|Corn|Sweet Potato|Potato|Mushroom|Beet|Radish|Artichoke|Asparagus|Avocado|Bell Pepper|"+
+"Peanut Butter|Almond|Cashew|Pistachio|Hazelnut|Walnut|Macadamia|Sesame|Sunflower Seed|Pretzel|Potato Chip|Cheese Puff|Cracker|Graham Cracker|Trail Mix|Beef Jerky|Pork Rind|Cheddar|Parmesan|Blue Cheese|"+
+"Pickle Juice|Motor Oil|Dirt|Grass Clipping|Crayon|Soap|Pencil Eraser|Cardboard|Glue Stick|Sock|Sunscreen|Rubber Tire|Campfire|Old Penny|Rain Puddle|Cactus|Desert Dust|Creosote|Tumbleweed|Sagebrush|Mesquite|Prickly Pear|Coyote|Rattlesnake|Gas Station|"+
+"Lava|Thunder|Moonbeam|Stardust|Rocket Fuel").split("|");
+const N=FL.length, ROWS=9, PER=5, RW=10, REG=Math.ceil(N/PER), COLS=REG*RW, TOT=COLS*ROWS;
+const SAVE="beanblast-v1-save";
+function choose(n,k){let r=1;for(let i=0;i<k;i++)r=r*(n-i)/(i+1);return Math.round(r);}
+const TOTALS={2:choose(N,2),3:choose(N,3),4:choose(N,4)};
+const COL=FL.map((_,i)=>{const h=(i*137.508)%360;return `hsl(${h.toFixed(0)},${62+(i%3)*12}%,${50+(i%4)*7}%)`;});
+const INI=FL.map(n=>{const w=n.split(" ");return (w.length>1?w[0][0]+w[1][0]:n.slice(0,2)).toUpperCase();});
+const PC={};
+function parts(k){let p=PC[k];if(!p){p=k.split(".").map(Number);PC[k]=p;}return p;}
+function nameOf(k){return parts(k).map(i=>FL[i]).join(" ")+" Bean";}
+function gradOf(k){const p=parts(k);if(p.length===1)return COL[p[0]];const s=100/p.length;return "linear-gradient(90deg,"+p.map((i,j)=>`${COL[i]} ${(j*s).toFixed(1)}% ${((j+1)*s).toFixed(1)}%`).join(",")+")";}
+
+let grid=new Array(TOT).fill(null);
+const ox=new Float32Array(TOT), oy=new Float32Array(TOT), shk=new Float32Array(TOT), pop=new Float32Array(TOT);
+let score=0, disc=[], discSet=new Set(), c2=new Array(N).fill(0), c3=new Array(N).fill(0);
+let hyb=[];for(let r=0;r<REG;r++)hyb.push([]);
+let camX=0, vel=0, sel=-1, busy=false, parts_fx=[];
+
+const regionOf=c=>Math.floor(c/RW);
+function spawnKey(c){
+  const r=regionOf(c), h=hyb[r];
+  if(h.length&&Math.random()<0.13)return h[Math.random()*h.length|0];
+  const lo=r*PER, hi=Math.min(N,lo+PER);
+  return String(lo+(Math.random()*(hi-lo)|0));
+}
+const I=(c,r)=>c*ROWS+r;
+function genBoard(){
+  for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++){
+    let k,t=0;
+    do{k=spawnKey(c);t++;}while(t<30&&((c>=2&&grid[I(c-1,r)]===k&&grid[I(c-2,r)]===k)||(r>=2&&grid[I(c,r-1)]===k&&grid[I(c,r-2)]===k)));
+    grid[I(c,r)]=k;
+  }
+}
+function addDisc(k){
+  if(discSet.has(k))return false;
+  discSet.add(k);disc.push(k);
+  const p=parts(k);
+  for(const i of p){if(p.length===2)c2[i]++;if(p.length===3)c3[i]++;}
+  const regs=new Set(p.map(i=>Math.floor(i/PER)));
+  for(const r of regs)hyb[r].push(k);
+  return true;
+}
+function findMatches(){
+  const m=new Set();
+  for(let r=0;r<ROWS;r++){
+    let run=1;
+    for(let c=1;c<=COLS;c++){
+      if(c<COLS&&grid[I(c,r)]!==null&&grid[I(c,r)]===grid[I(c-1,r)])run++;
+      else{if(run>=3)for(let j=c-run;j<c;j++)m.add(I(j,r));run=1;}
+    }
+  }
+  for(let c=0;c<COLS;c++){
+    let run=1;
+    for(let r=1;r<=ROWS;r++){
+      if(r<ROWS&&grid[I(c,r)]!==null&&grid[I(c,r)]===grid[I(c,r-1)])run++;
+      else{if(run>=3)for(let j=r-run;j<r;j++)m.add(I(c,j));run=1;}
+    }
+  }
+  return m;
+}
+function gravity(){
+  for(let c=0;c<COLS;c++){
+    const b=c*ROWS;let has=false;
+    for(let r=0;r<ROWS;r++)if(grid[b+r]===null){has=true;break;}
+    if(!has)continue;
+    let w=ROWS-1;
+    for(let r=ROWS-1;r>=0;r--){
+      const k=grid[b+r];
+      if(k!==null){
+        if(w!==r){grid[b+w]=k;oy[b+w]=oy[b+r]-(w-r);ox[b+w]=0;grid[b+r]=null;oy[b+r]=0;}
+        w--;
+      }
+    }
+    const e=w+1;
+    for(let r=w;r>=0;r--){grid[b+r]=spawnKey(c);oy[b+r]=-e-0.3;ox[b+r]=0;}
+  }
+}
+function trySmash(a,b){
+  const ka=grid[a],kb=grid[b];
+  if(ka===kb)return{ok:false,msg:"Same bean. Nothing new to smash."};
+  const pa=parts(ka),pb=parts(kb);
+  const set=[...new Set([...pa,...pb])].sort((x,y)=>x-y);
+  if(set.length===pa.length||set.length===pb.length)return{ok:false,msg:"That flavor is already inside that bean."};
+  if(set.length>4)return{ok:false,msg:"Four flavors max. No popcorn burrito pizza taco nacho beans."};
+  if(set.length===3){const lack=set.filter(i=>c2[i]<2);if(lack.length)return{ok:false,msg:`${FL[lack[0]]} needs to be in two different double beans first.`};}
+  if(set.length===4){const lack=set.filter(i=>c3[i]<2);if(lack.length)return{ok:false,msg:`${FL[lack[0]]} needs to be in two different triple beans first.`};}
+  return{ok:true,key:set.join(".")};
+}
+function swapC(a,b){const t=grid[a];grid[a]=grid[b];grid[b]=t;}
+function adj(a,b){const ca=Math.floor(a/ROWS),ra=a%ROWS,cb=Math.floor(b/ROWS),rb=b%ROWS;return Math.abs(ca-cb)+Math.abs(ra-rb)===1;}
+function later(ms,f){setTimeout(f,ms);}
+function burst(idx,k,n){
+  const c=Math.floor(idx/ROWS),r=idx%ROWS,p=parts(k);
+  for(let i=0;i<n;i++){const a=Math.random()*6.283,s=1.5+Math.random()*4;parts_fx.push({x:c+.5,y:r+.5,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,life:.6+Math.random()*.4,col:COL[p[i%p.length]]});}
+}
+function act(a,b){
+  swapC(a,b);
+  const m=findMatches();
+  if(m.size){
+    const ca=Math.floor(a/ROWS),ra=a%ROWS,cb=Math.floor(b/ROWS),rb=b%ROWS;
+    ox[a]=cb-ca;oy[a]=rb-ra;ox[b]=ca-cb;oy[b]=ra-rb;
+    busy=true;later(170,()=>resolve(findMatches(),1));
+    return;
+  }
+  swapC(a,b);
+  const res=trySmash(a,b);
+  if(!res.ok){shk[a]=.35;shk[b]=.35;say(res.msg);buzz(40);return;}
+  const n=parts(res.key).length;
+  grid[b]=res.key;grid[a]=null;pop[b]=1;
+  burst(b,res.key,22);
+  const isNew=addDisc(res.key);
+  if(isNew){score+=150*n;toast("NEW FLAVOR",nameOf(res.key));buzz(60);}
+  else{score+=15*n;buzz(20);}
+  say("Smashed: "+nameOf(res.key));
+  busy=true;gravity();later(260,cascade);
+}
+function resolve(m,chain){
+  for(const idx of m){const k=grid[idx];score+=10*parts(k).length*chain;if(Math.random()<.5)burst(idx,k,5);grid[idx]=null;}
+  if(chain>1)say(`Chain x${chain}`);
+  buzz(15);gravity();
+  later(260,()=>cascade(chain+1));
+}
+function cascade(chain){
+  chain=chain||1;
+  const m=findMatches();
+  if(m.size)resolve(m,chain);else{busy=false;save();}
+}
+let buzzOk=true;function buzz(ms){if(buzzOk&&navigator.vibrate){try{navigator.vibrate(ms);}catch(e){buzzOk=false;}}}
+
+const infoEl=document.getElementById("info"),statsEl=document.getElementById("stats"),toastEl=document.getElementById("toast");
+function say(t){infoEl.textContent=t;}
+let toastT=0;
+function toast(a,b){toastEl.innerHTML=`${a}<small>${b}</small>`;toastEl.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove("on"),1700);}
+
+let saveT=0;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(SAVE,JSON.stringify({g:grid.join(","),s:score,d:disc,x:camX}));}catch(e){}},300);}
+function load(){
+  try{
+    const o=JSON.parse(localStorage.getItem(SAVE)||"null");
+    if(!o)return false;
+    const g=o.g.split(",");if(g.length!==TOT)return false;
+    grid=g;score=o.s||0;
+    for(const k of o.d||[])addDisc(k);
+    camX=o.x||0;return true;
+  }catch(e){return false;}
+}
+function wipe(){try{localStorage.removeItem(SAVE);}catch(e){}location.reload();}
+
+const cv=document.getElementById("board"),ctx=cv.getContext("2d");
+const sc=document.getElementById("scrub"),sctx=sc.getContext("2d");
+let W=0,H=0,CS=40,BT=0,DPR=1,SW=0,SH=0;
+function resize(){
+  DPR=Math.min(2.5,window.devicePixelRatio||1);
+  const r=cv.getBoundingClientRect();W=r.width;H=r.height;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  CS=Math.floor(Math.min((H-18)/ROWS,W/5.5));
+  BT=Math.max(18,(H-CS*ROWS)/2);
+  const s=sc.getBoundingClientRect();SW=s.width;SH=s.height;
+  sc.width=Math.round(SW*DPR);sc.height=Math.round(SH*DPR);
+  clampCam();
+}
+function maxCam(){return Math.max(0,COLS*CS-W);}
+function clampCam(){camX=Math.max(0,Math.min(maxCam(),camX));}
+
+function drawBean(x,y,s,k,scale){
+  const p=parts(k);
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.rotate(-.32);
+  const w=s*.42,h=s*.29;
+  ctx.beginPath();ctx.ellipse(0,0,w,h,0,0,6.2832);
+  if(p.length===1){ctx.fillStyle=COL[p[0]];ctx.fill();}
+  else{ctx.save();ctx.clip();const sw=2*w/p.length;for(let j=0;j<p.length;j++){ctx.fillStyle=COL[p[j]];ctx.fillRect(-w+j*sw,-h,sw+1,2*h);}ctx.restore();}
+  ctx.lineWidth=Math.max(2,s*.055);ctx.strokeStyle="#111";ctx.stroke();
+  ctx.beginPath();ctx.ellipse(-w*.38,-h*.38,w*.26,h*.17,0,0,6.2832);ctx.fillStyle="rgba(255,255,255,.65)";ctx.fill();
+  ctx.rotate(.32);
+  const txt=p.map(i=>INI[i]).join("");
+  ctx.font=`900 ${s*(p.length>3?.105:p.length>2?.135:.19)}px system-ui,sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.lineWidth=Math.max(2,s*.06);ctx.strokeStyle="#111";ctx.strokeText(txt,0,s*.02);ctx.fillStyle="#fff";ctx.fillText(txt,0,s*.02);
+  if(p.length>1){ctx.fillStyle="#1e6bff";ctx.strokeStyle="#111";ctx.lineWidth=1.5;for(let j=0;j<p.length;j++){ctx.beginPath();ctx.arc((j-(p.length-1)/2)*s*.1,s*.3,s*.035,0,6.2832);ctx.fill();ctx.stroke();}}
+  ctx.restore();
+}
+function render(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle="#fff4cc";ctx.fillRect(0,0,W,H);
+  const c0=Math.max(0,Math.floor(camX/CS)-1),c1=Math.min(COLS-1,Math.ceil((camX+W)/CS)+1);
+  for(let r=regionOf(c0);r<=regionOf(c1);r++){
+    const x=r*RW*CS-camX;
+    ctx.fillStyle=r%2?"#ffeeb0":"#fff7d9";ctx.fillRect(x,BT,RW*CS,ROWS*CS);
+    ctx.strokeStyle="#111";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,BT-14);ctx.lineTo(x,BT+ROWS*CS);ctx.stroke();
+    ctx.fillStyle="#1e6bff";ctx.font="900 12px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="bottom";
+    ctx.fillText("MILE "+(r+1),x+5,BT-2);
+  }
+  ctx.strokeStyle="#111";ctx.lineWidth=3;ctx.strokeRect(-camX,BT,COLS*CS,ROWS*CS);
+  for(let c=c0;c<=c1;c++)for(let r=0;r<ROWS;r++){
+    const i=I(c,r),k=grid[i];if(k===null)continue;
+    let x=(c+.5+ox[i])*CS-camX,y=BT+(r+.5+oy[i])*CS;
+    if(shk[i]>0)x+=Math.sin(shk[i]*60)*CS*.08;
+    if(i===sel){ctx.fillStyle="rgba(30,107,255,.18)";ctx.fillRect(c*CS-camX+2,BT+r*CS+2,CS-4,CS-4);ctx.strokeStyle="#1e6bff";ctx.lineWidth=4;ctx.strokeRect(c*CS-camX+3,BT+r*CS+3,CS-6,CS-6);}
+    drawBean(x,y,CS,k,1+pop[i]*.35);
+  }
+  for(const p of parts_fx){ctx.globalAlpha=Math.max(0,Math.min(1,p.life*1.5));ctx.fillStyle=p.col;ctx.strokeStyle="#111";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x*CS-camX,BT+p.y*CS,CS*.07,0,6.2832);ctx.fill();ctx.stroke();}
+  ctx.globalAlpha=1;
+  renderScrub();
+}
+function renderScrub(){
+  sctx.setTransform(DPR,0,0,DPR,0,0);
+  const w=SW/REG;
+  for(let r=0;r<REG;r++){sctx.fillStyle=COL[Math.min(N-1,r*PER+2)];sctx.fillRect(r*w,0,w+1,SH);}
+  for(let r=0;r<REG;r++){if(hyb[r].length){sctx.fillStyle="#fff";sctx.fillRect(r*w,SH-6,w*Math.min(1,hyb[r].length/40),5);}}
+  const tw=COLS*CS,vx=camX/tw*SW,vw=Math.max(8,W/tw*SW);
+  sctx.lineWidth=4;sctx.strokeStyle="#111";sctx.strokeRect(vx,2,vw,SH-4);
+  sctx.lineWidth=2;sctx.strokeStyle="#1e6bff";sctx.strokeRect(vx+3,5,vw-6,SH-10);
+}
+function updStats(){
+  const mile=regionOf(Math.floor((camX+W/2)/CS))+1;
+  statsEl.innerHTML=`Score ${score.toLocaleString()}<br>Flavors ${disc.length.toLocaleString()}<br>Mile ${mile} of ${REG}`;
+}
+let last=performance.now(),statT=0;
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(!dragging&&Math.abs(vel)>5){camX-=vel*dt;vel*=Math.pow(.04,dt);clampCam();}else if(!dragging)vel=0;
+  const c0=Math.max(0,Math.floor(camX/CS)-1),c1=Math.min(COLS-1,Math.ceil((camX+W)/CS)+1);
+  const sp=dt*13;
+  for(let i=0;i<TOT;i++){
+    if(ox[i]!==0)ox[i]=ox[i]>0?Math.max(0,ox[i]-sp):Math.min(0,ox[i]+sp);
+    if(oy[i]!==0)oy[i]=oy[i]>0?Math.max(0,oy[i]-sp):Math.min(0,oy[i]+sp);
+    if(shk[i]>0)shk[i]=Math.max(0,shk[i]-dt);
+    if(pop[i]>0)pop[i]=Math.max(0,pop[i]-dt*3);
+  }
+  for(const p of parts_fx){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=9*dt;p.life-=dt;}
+  parts_fx=parts_fx.filter(p=>p.life>0);
+  render();
+  statT+=dt;if(statT>.2){statT=0;updStats();}
+  requestAnimationFrame(loop);
+}
+
+let dragging=false,downX=0,downY=0,camX0=0,moved=false,lastX=0,lastT=0,pid=null;
+cv.addEventListener("pointerdown",e=>{pid=e.pointerId;cv.setPointerCapture(pid);dragging=true;moved=false;downX=lastX=e.clientX;downY=e.clientY;camX0=camX;vel=0;lastT=performance.now();});
+cv.addEventListener("pointermove",e=>{
+  if(!dragging||e.pointerId!==pid)return;
+  const dx=e.clientX-downX,dy=e.clientY-downY;
+  if(!moved&&Math.hypot(dx,dy)>10)moved=true;
+  if(moved){camX=camX0-dx;clampCam();const now=performance.now(),dtm=Math.max(1,now-lastT);vel=vel*.6+((e.clientX-lastX)/dtm*1000)*.4;lastX=e.clientX;lastT=now;}
+});
+function endDrag(e){
+  if(!dragging||e.pointerId!==pid)return;dragging=false;
+  if(performance.now()-lastT>90)vel=0;
+  if(!moved)tap(e.clientX,e.clientY);
+  save();
+}
+cv.addEventListener("pointerup",endDrag);cv.addEventListener("pointercancel",e=>{dragging=false;});
+function tap(cx,cy){
+  const rc=cv.getBoundingClientRect(),x=cx-rc.left,y=cy-rc.top;
+  const c=Math.floor((x+camX)/CS),r=Math.floor((y-BT)/CS);
+  if(c<0||c>=COLS||r<0||r>=ROWS){sel=-1;return;}
+  const i=I(c,r);
+  if(busy)return;
+  if(sel<0){sel=i;say(nameOf(grid[i]));return;}
+  if(i===sel){sel=-1;say(nameOf(grid[i]));return;}
+  if(adj(sel,i)){const a=sel;sel=-1;act(a,i);return;}
+  sel=i;say(nameOf(grid[i]));
+}
+let sdrag=false;
+function scrubTo(cx){const rc=sc.getBoundingClientRect();const f=(cx-rc.left)/rc.width;camX=f*COLS*CS-W/2;vel=0;clampCam();}
+sc.addEventListener("pointerdown",e=>{sdrag=true;sc.setPointerCapture(e.pointerId);scrubTo(e.clientX);});
+sc.addEventListener("pointermove",e=>{if(sdrag)scrubTo(e.clientX);});
+sc.addEventListener("pointerup",()=>{sdrag=false;save();});
+sc.addEventListener("pointercancel",()=>{sdrag=false;});
+
+const panel=document.getElementById("panel"),scrim=document.getElementById("scrim");
+function openPanel(){renderBook();panel.classList.add("on");scrim.classList.add("on");}
+function closePanel(){panel.classList.remove("on");scrim.classList.remove("on");}
+document.getElementById("menuBtn").onclick=openPanel;
+document.getElementById("closeBtn").onclick=closePanel;
+scrim.onclick=closePanel;
+const searchEl=document.getElementById("search"),listEl=document.getElementById("list"),tiersEl=document.getElementById("tiers");
+searchEl.oninput=renderList;
+function renderBook(){
+  const t={2:0,3:0,4:0};for(const k of disc)t[parts(k).length]++;
+  const open3=c2.filter(v=>v>=2).length,open4=c3.filter(v=>v>=2).length;
+  tiersEl.innerHTML=`<div class="tier"><span>Core flavors</span><span>${N}</span></div>`+
+    `<div class="tier"><span>Double beans</span><span>${t[2].toLocaleString()} of ${TOTALS[2].toLocaleString()}</span></div>`+
+    `<div class="tier"><span>Triple beans</span><span>${t[3].toLocaleString()} of ${TOTALS[3].toLocaleString()}</span></div>`+
+    `<div class="tier"><span>Quad beans</span><span>${t[4].toLocaleString()} of ${TOTALS[4].toLocaleString()}</span></div>`+
+    `<div class="tier"><span>Flavors cleared for triples</span><span>${open3}</span></div>`+
+    `<div class="tier"><span>Flavors cleared for quads</span><span>${open4}</span></div>`;
+  renderList();
+}
+function renderList(){
+  const q=searchEl.value.trim().toLowerCase();
+  const out=[];
+  for(let j=disc.length-1;j>=0&&out.length<300;j--){const k=disc[j],n=nameOf(k);if(!q||n.toLowerCase().includes(q))out.push(`<div class="row" data-k="${k}"><div class="sw" style="background:${gradOf(k)}"></div><span>${n}</span></div>`);}
+  if(!disc.length)out.push(`<div class="row">No smashed flavors yet. Get smashing.</div>`);
+  else if(!out.length)out.push(`<div class="row">Nothing matches that.</div>`);
+  listEl.innerHTML=out.join("");
+}
+listEl.onclick=e=>{
+  const row=e.target.closest(".row");if(!row||!row.dataset.k)return;
+  const k=row.dataset.k;const ctr=Math.floor((camX+W/2)/CS);
+  let best=-1,bd=1e9;for(let i=0;i<TOT;i++)if(grid[i]===k){const d=Math.abs(Math.floor(i/ROWS)-ctr);if(d<bd){bd=d;best=i;}}
+  closePanel();
+  if(best<0){say(nameOf(k)+" is in the reservoir but not on the board right now.");return;}
+  camX=Math.floor(best/ROWS)*CS-W/2+CS/2;clampCam();sel=best;say("Found: "+nameOf(k));
+};
+const mr=document.getElementById("mileRange"),ml=document.getElementById("mileLabel");
+mr.max=REG;mr.oninput=()=>{const r=mr.value-1;ml.textContent=`Mile ${mr.value}: `+FL.slice(r*PER,Math.min(N,r*PER+PER)).join(", ");};
+document.getElementById("mileGo").onclick=()=>{camX=(mr.value-1)*RW*CS;vel=0;clampCam();closePanel();save();};
+let wipeArm=false;const wb=document.getElementById("wipeBtn");
+wb.onclick=()=>{if(!wipeArm){wipeArm=true;wb.textContent="Tap again to wipe";setTimeout(()=>{wipeArm=false;wb.textContent="Wipe everything";},2500);}else wipe();};
+
+if(!load()){genBoard();}
+window.addEventListener("resize",resize);
+resize();mr.oninput();updStats();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Core Builder</title>
+<style>
+:root{--bg:#f7f5ef;--card:#ffffff;--fg:#1d1d1b;--muted:#6b6a64;--accent:#e86a17;--line:#e3dfd4;--ok:#2f8a4a;--bad:#c23b2a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:18px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+textarea,input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--fg)}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+button{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:11px 16px;margin-top:12px;width:100%}
+button.small{width:auto;padding:6px 12px;margin-top:8px;background:#fff;color:var(--accent);border:1px solid var(--accent)}
+.stage{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line)}
+.stage.done{background:#dcefe1;color:var(--ok)}.stage.failed{background:#f6dcd8;color:var(--bad)}
+pre{background:#f3f1ea;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap;word-break:break-all;font-size:13px;margin:6px 0}
+.save{font-size:12px;font-weight:600;color:var(--accent);margin-top:8px}
+.log{font-size:12px;color:var(--muted);max-height:140px;overflow:auto}
+.row{display:flex;gap:10px}.row>div{flex:1}
+</style>
+</head>
+<body>
+<main>
+<h1>Core Builder</h1>
+<div class="sub">Agent 1 of 3. Idea in, playable game core out, handoff written for the scores agent.</div>
+
+<div class="card">
+<label for="idea">Game idea</label>
+<textarea id="idea" placeholder="Describe the game"></textarea>
+<div class="row">
+<div><label for="repo">Existing repo (optional, interrogate and complete it)</label><input id="repo" placeholder="repo name"></div>
+<div><label for="host">Host</label><select id="host"><option value="">Auto</option><option value="pages">Pages</option><option value="vercel">Triangle</option></select></div>
+</div>
+<label for="pin">PIN</label>
+<input id="pin" type="password" autocomplete="off">
+<button id="go">Build core</button>
+<div id="msg" class="sub"></div>
+</div>
+
+<div id="jobs"></div>
+</main>
+<script>
+var pinEl=document.getElementById('pin');
+try{pinEl.value=localStorage.getItem('cb:pin')||''}catch(e){}
+function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+document.getElementById('go').onclick=async function(){
+  try{localStorage.setItem('cb:pin',pinEl.value)}catch(e){}
+  var body={idea:document.getElementById('idea').value,repo:document.getElementById('repo').value,host:document.getElementById('host').value,pin:pinEl.value};
+  var r=await fetch('/build',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  var j=await r.json();
+  document.getElementById('msg').textContent=r.ok?'Queued '+j.id:'Error: '+j.error;
+  if(r.ok){document.getElementById('idea').value='';document.getElementById('repo').value='';load()}
+};
+async function retry(id){
+  await fetch('/retry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,pin:pinEl.value})});load();
+}
+async function load(){
+  var r=await fetch('/jobs');var list=await r.json();
+  document.getElementById('jobs').innerHTML=list.map(function(j){
+    var h='<div class="card"><div><span class="stage '+esc(j.stage)+'">'+esc(j.stage)+'</span> '+esc(j.name||'naming')+'</div>';
+    h+='<div class="sub" style="margin:6px 0">'+esc(j.idea).slice(0,220)+'</div>';
+    if(j.stage==='waiting_repo'&&j.cmd){
+      h+='<div class="sub">Run on the '+esc(j.cmd.phone)+' phone, '+esc(j.cmd.env)+':</div><pre>'+esc(j.cmd.command)+'</pre>';
+      if(j.cmd.after)h+='<div class="sub">Then:</div><pre>'+esc(j.cmd.after)+'</pre>';
+    }
+    if(j.url)h+='<div class="save">SAVE THIS</div><pre>'+esc(j.url)+'</pre>';
+    if(j.audit)h+='<div class="sub">Core spec audit '+esc(j.audit.score)+(j.audit.missing.length?' missing: '+esc(j.audit.missing.join(', ')):'')+'</div>';
+    if(j.error)h+='<pre>'+esc(j.error)+'</pre><button class="small" onclick="retry(\''+esc(j.id)+'\')">Retry</button>';
+    h+='<div class="log">'+(j.log||[]).map(esc).join('<br>')+'</div></div>';
+    return h;
+  }).join('');
+}
+load();setInterval(load,5000);
+</script>
+</body>
+</html>

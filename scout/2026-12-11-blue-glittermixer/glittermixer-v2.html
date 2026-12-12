@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Glitter Mixer</title>
+<style>
+:root{--blue:#1e6bff;--ink:#111;--paper:#fffdf7;--soft:#eaf2ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+#app{position:fixed;inset:0;display:grid;grid-template-rows:54px 104px 1fr 42px}
+header{display:grid;grid-template-columns:48px 1fr 76px 92px;align-items:center;gap:6px;padding:0 6px;border-bottom:3px solid var(--ink);background:#fff}
+.btn{height:40px;border:3px solid var(--ink);border-radius:8px;background:#fff;font-weight:800;font-size:14px;color:var(--ink);box-shadow:2px 2px 0 var(--ink);padding:0 8px}
+.btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.red{background:#ff5252;color:#fff}
+.btn.wide{width:100%;margin:4px 0;text-align:left;height:auto;min-height:40px;padding:6px 8px}
+#title{font-weight:900;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title span{color:var(--blue)}
+#coins{font-weight:900;text-align:right;font-size:15px;border:3px solid var(--ink);border-radius:8px;padding:8px 6px;background:var(--soft);white-space:nowrap;overflow:hidden}
+#cats{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(2,45px);gap:4px;padding:4px 6px;border-bottom:3px solid var(--ink);background:var(--soft)}
+.cat{border:2px solid var(--ink);border-radius:6px;background:#fff;padding:2px;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.cat b{font-size:12px;white-space:nowrap}
+.cat small{font-size:9.5px;font-weight:700;height:12px;white-space:nowrap;overflow:hidden;max-width:100%}
+.cat.on{background:var(--blue);color:#fff}
+#stage{position:relative;overflow:hidden;background:#f3f6fb}
+#board{width:100%;height:100%;display:block;touch-action:none}
+#zoom{position:absolute;right:8px;bottom:8px;display:grid;grid-template-columns:44px;gap:6px}
+#zoom .btn{width:44px;padding:0;font-size:18px}
+#status{border-top:3px solid var(--ink);display:flex;align-items:center;padding:0 10px;font-size:13px;font-weight:700;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;z-index:10}
+.overlay.show{display:block}
+#dropWrap{background:rgba(0,0,0,.08)}
+#drop{position:absolute;top:160px;left:6px;width:min(80vw,300px);max-height:calc(100% - 210px);overflow-y:auto;background:#fff;border:3px solid var(--ink);border-radius:10px;padding:6px;box-shadow:4px 4px 0 var(--ink)}
+#drop h4{margin:2px 4px 6px;font-size:15px}
+#menu{position:absolute;left:0;top:0;bottom:0;width:min(86vw,380px);background:#fff;border-right:3px solid var(--ink);overflow-y:auto;padding:10px}
+.sheet{position:absolute;left:6px;right:6px;bottom:48px;max-height:66%;background:#fff;border:3px solid var(--ink);border-radius:10px;overflow-y:auto;padding:10px;box-shadow:4px 4px 0 var(--ink)}
+.full{position:absolute;inset:8px;background:#fff;border:3px solid var(--ink);border-radius:10px;overflow:auto;padding:10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.top h3{margin:0;font-size:17px}
+details{border:2px solid var(--ink);border-radius:8px;margin:8px 0;padding:6px 8px;background:#fff}
+details[open]{background:#f6f9ff}
+summary{font-weight:900;cursor:pointer;color:var(--ink)}
+summary::marker{color:var(--blue)}
+label{display:block;font-size:12px;font-weight:800;margin-top:6px}
+select{width:100%;height:36px;border:2px solid var(--ink);border-radius:6px;font-size:14px;background:#fff}
+.kv{font-size:13px;line-height:1.5}
+.kv b{color:var(--blue)}
+.order{border:2px solid var(--ink);border-radius:8px;padding:6px;margin:6px 0;font-size:13px;background:#fff}
+.order .pay{font-weight:900;color:var(--blue)}
+.note{font-size:12px;color:#333;line-height:1.45}
+table{border-collapse:collapse;font-size:12px;width:100%;margin-top:8px}
+td,th{border:1.5px solid var(--ink);padding:3px 5px;text-align:left}
+th{background:var(--soft)}
+svg.dia{width:100%;height:auto;border:2px solid var(--ink);border-radius:6px;background:#fff}
+.sw{display:inline-block;width:12px;height:12px;border:1.5px solid #111;border-radius:3px;vertical-align:middle;margin-right:4px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="btn" id="hamb" aria-label="Menu">&#9776;</button>
+    <div id="title">Glitter <span>Mixer</span></div>
+    <button class="btn blue" id="run">Run</button>
+    <div id="coins">$0</div>
+  </header>
+  <div id="cats"></div>
+  <div id="stage">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+    <div id="zoom"><button class="btn" id="zin">+</button><button class="btn" id="zout">-</button><button class="btn" id="zfit" style="font-size:12px">Fit</button></div>
+  </div>
+  <div id="status">Pick a part from a menu above, tap or drag on the floor to place it.</div>
+</div>
+
+<div class="overlay" id="dropWrap"><div id="drop"></div></div>
+<div class="overlay" id="menuWrap"><div id="menu"></div></div>
+<div class="overlay" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
+<div class="overlay" id="fullWrap"><div class="full" id="full"></div></div>
+
+<script>
+const SAVE_KEY='glittermixer-v2',OLD_KEY='glittermixer-v1';
+const COLS=36,ROWS=54,CELL=40,WW=COLS*CELL,WH=ROWS*CELL;
+const DX=[0,1,0,-1],DY=[-1,0,1,0],ARROW=['↑','→','↓','←'];
+const PUMP={S:{flow:2,psi:20},M:{flow:5,psi:45},L:{flow:10,psi:90}};
+const LINE={S:{cap:3,psi:30},M:{cap:6,psi:60},L:{cap:12,psi:120}};
+const HOSE={cap:4,psi:25};
+const CAPS={barrel:{M:200},degas:{M:80},pod:{M:100},filler:{M:200},bucket:{S:20,M:40,L:80},jar:{S:4,M:8,L:15}};
+const COST={barrel:40,degas:120,pod:150,level:25,press:20,power:80,wire:2,hose:0,scrubber:90,filler:70,belt:4,dock:100,
+  pump:{S:30,M:60,L:120},line:{S:3,M:5,L:9},bucket:{S:8,M:15,L:25},jar:{S:4,M:6,L:9}};
+const NAME={barrel:'Barrel',pump:'Pump',line:'Line',hose:'Hose',bucket:'Bucket',jar:'Jar',degas:'Degas Unit',pod:'Mixing Pod',level:'Level Sensor',press:'Pressure Sensor',power:'Power Supply',wire:'Wire',scrubber:'Floor Scrubber',filler:'Drum Filler',belt:'Conveyor',dock:'Loading Dock'};
+const SIZED=new Set(['pump','line','bucket','jar']);
+const DIRECTIONAL=new Set(['pump','belt','filler','dock']);
+const CONTAINERS=new Set(['barrel','bucket','jar','degas','pod','filler']);
+const SINKS=new Set(['bucket','jar','filler']);
+const CONDUIT=new Set(['line','hose']);
+const SZNAME={S:'Small',M:'Medium',L:'Large'};
+const COLORS={Blue:'#1e6bff',Navy:'#1b2a7a',Sky:'#6cc4ff',Teal:'#12a8a0',Green:'#22b35e',Lime:'#8bd400',Yellow:'#f5c400',Gold:'#e0b100',Orange:'#ff8a00',Copper:'#c46a2c',Red:'#e53935',Pink:'#ff5fae',Purple:'#8a4dff',Silver:'#b9c1cc',White:'#eeeeee',Black:'#222222'};
+const GSIZE=['Fine','Chunky','Jumbo'],GSHAPE=['Hex','Star','Heart','Square','Moon','Diamond'];
+const ING=['g','gl','i','p','w'];
+const COMP={'w':'water','g':'glue','gl':'glitter','p':'paintconc','i':'inkbase','gl,w':'glitterwater','g,gl':'glitterglue','p,w':'paint','gl,p,w':'glitterpaint','i,w':'ink','gl,i,w':'glitterink'};
+const PNAME={empty:'Empty',water:'Water',glue:'Glue',glitter:'Dry glitter',paintconc:'Paint concentrate',inkbase:'Ink base',glitterwater:'Glitter water',glitterglue:'Glitter glue',paint:'Paint',glitterpaint:'Glitter paint',ink:'Ink',glitterink:'Glitter ink',unmixed:'Unmixed slurry',sludge:'Sludge'};
+const MARKET={empty:0,water:.05,glue:.3,glitter:.5,paintconc:.4,inkbase:.5,glitterwater:1.2,glitterglue:1.6,paint:1.3,glitterpaint:2,ink:1.5,glitterink:2.4,unmixed:.1,sludge:0};
+const OT=['glitterwater','glitterglue','paint','glitterpaint','ink','glitterink'];
+const DOCK_CAP=8,TRUCK_EVERY=70,TRUCK_STAY=10;
+
+const CATS=[
+ {k:'tools',label:'Tools',items:[['select','Select and inspect'],['rotate','Rotate a part'],['erase','Erase']]},
+ {k:'pumps',label:'Pumps',items:[['pump:S','Small pump'],['pump:M','Medium pump'],['pump:L','Large pump']]},
+ {k:'tubes',label:'Tubes',items:[['line:S','Small line'],['line:M','Medium line'],['line:L','Large line'],['hose:M','Hose']]},
+ {k:'tanks',label:'Tanks',items:[['barrel:M','Barrel'],['bucket:S','Small bucket'],['bucket:M','Medium bucket'],['bucket:L','Large bucket'],['jar:S','Small jar'],['jar:M','Medium jar'],['jar:L','Large jar']]},
+ {k:'process',label:'Process',items:[['pod:M','Mixing pod'],['degas:M','Degas unit']]},
+ {k:'sensors',label:'Sensors',items:[['level:M','Level sensor'],['press:M','Pressure sensor']]},
+ {k:'power',label:'Power',items:[['power:M','Power supply'],['wire:M','Wire']]},
+ {k:'cleanup',label:'Cleanup',items:[['mop','Mop'],['absorb','Absorbent pad'],['scrubber:M','Floor scrubber'],['inkspill','Make an ink spill']]},
+ {k:'ship',label:'Shipping',items:[['filler:M','Drum filler'],['belt:M','Conveyor'],['dock:M','Loading dock']]}
+];
+
+const CHALLENGES=[
+ {name:'Water to a bucket',tip:'A powered pump pulls from a barrel and pushes through medium line into a medium bucket.',
+  tiles:[['barrel',1,2],['pump',2,2,'M',1],['line',3,2,'M'],['line',4,2,'M'],['bucket',5,2,'M'],['power',2,1]]},
+ {name:'Glitter water jar line',tip:'Two barrels feed a mixing pod. A second pump fills a jar guarded by a level sensor.',
+  tiles:[['barrel',1,1],['line',1,2,'S'],['barrel',1,3],['pump',2,2,'S',1],['line',3,2,'S'],['pod',4,2],['pump',5,2,'S',1],['line',6,2,'S'],['line',6,3,'S'],['jar',6,4,'M'],['level',5,4],['power',2,1],['wire',3,1],['wire',4,1],['wire',5,1]]},
+ {name:'Glitter glue with degas',tip:'Mix, then hose into a degas unit, then pump into a small jar. A pressure sensor watches the hose.',
+  tiles:[['barrel',0,5],['line',0,6,'M'],['barrel',0,7],['pump',1,6,'S',1],['line',2,6,'M'],['pod',3,6],['pump',4,6,'S',1],['hose',5,6],['hose',5,7],['degas',5,8],['pump',6,8,'S',1],['line',7,8,'S'],['jar',7,9,'S'],['press',4,7],['power',1,5],['wire',2,5],['wire',3,5],['wire',4,5],['wire',5,5],['wire',6,5],['wire',6,6],['wire',6,7]]},
+ {name:'Big paint line',tip:'Large pumps and large line drop paint downhill into a large bucket with level and pressure sensors.',
+  tiles:[['barrel',1,1],['line',2,1,'L'],['barrel',3,1],['pump',2,2,'L',2],['line',2,3,'L'],['pod',2,4],['pump',2,5,'L',2],['line',2,6,'L'],['line',2,7,'L'],['bucket',2,8,'L'],['level',3,8],['press',1,7],['power',1,2],['wire',1,3],['wire',1,4],['wire',1,5]]},
+ {name:'Ink export line',tip:'Ink base and water mix in a pod guarded by a level sensor, fill a drum filler, and the drum rides a conveyor to a loading dock for the truck.',
+  tiles:[['barrel',1,1],['line',2,1,'M'],['barrel',3,1],['pump',2,2,'M',2],['line',2,3,'M'],['pod',2,4],['level',3,4],['pump',2,5,'M',2],['line',2,6,'M'],['filler',2,7,'M',1],['level',1,7],['belt',3,7,'M',1],['belt',4,7,'M',1],['belt',5,7,'M',1],['dock',6,7,'M',1],['power',1,2],['wire',1,3],['wire',1,4],['wire',1,5]]}
+];
+
+let state;
+function newC(){return {w:0,g:0,gl:0,p:0,i:0,gspec:null,pc:null,ic:null,mixed:true,degassed:true,prog:0,dprog:0}}
+function fresh(){
+  return {grid:Array(COLS*ROWS).fill(null),coins:800,inv:{glue:0,hose:6,pads:3,glitter:{},paint:{},ink:{}},orders:[genOrder(),genOrder(),genOrder()],
+    mess:0,shipped:0,tick:0,challenge:null,done:{},spills:{},truck:{cd:TRUCK_EVERY,here:0},hauled:0,haulCash:0,view:{x:0,y:0,w:360},dir:1,speed:1,spillColor:'Black'};
+}
+function fixC(c){if(!c)return c;const n=newC();return Object.assign(n,c)}
+function load(){
+  let s=null;
+  try{s=JSON.parse(localStorage.getItem(SAVE_KEY))}catch(e){}
+  if(s&&s.grid&&s.grid.length===COLS*ROWS){state=Object.assign(fresh(),s);state.inv=Object.assign(fresh().inv,s.inv||{});state.grid.forEach(t=>{if(t&&t.c)t.c=fixC(t.c)});return}
+  let o=null;try{o=JSON.parse(localStorage.getItem(OLD_KEY))}catch(e){}
+  state=fresh();
+  if(o&&o.grid&&o.grid.length===88){
+    o.grid.forEach((t,k)=>{if(!t)return;const x=k%8,y=(k/8)|0;if(t.c)t.c=fixC(t.c);state.grid[idx(x,y)]=t});
+    state.coins=o.coins||state.coins;state.inv=Object.assign(state.inv,o.inv||{});state.inv.ink=state.inv.ink||{};state.inv.pads=state.inv.pads||3;
+    state.orders=o.orders||state.orders;state.done=o.done||{};state.shipped=o.shipped||0;state.mess=o.mess||0;state.challenge=o.challenge===undefined?null:o.challenge;
+  }
+}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(state))}catch(e){}}
+
+let tool='select',running=false,sel=-1,last={gmap:{},groups:[],ps:new Set()},timer=null;
+const $=id=>document.getElementById(id);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const idx=(x,y)=>y*COLS+x;
+const inb=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS;
+const total=c=>c.w+c.g+c.gl+c.p+c.i;
+const capOf=t=>CAPS[t.t][t.size]||CAPS[t.t].M;
+const space=t=>capOf(t)-total(t.c);
+const costOf=(t,s)=>typeof COST[t]==='object'?COST[t][s]:COST[t];
+const fmt=n=>Math.round(n*10)/10;
+const money=n=>'$'+Math.round(n);
+function msg(m){$('status').textContent=m}
+function parseTool(tl){const [t,s]=tl.split(':');return {t,s:s||'M'}}
+
+function compKey(c){const tot=total(c);if(tot<0.01)return 'empty';return ING.filter(k=>c[k]>0.03*tot).join(',')}
+function prodKey(c){const k=compKey(c);if(k==='empty')return k;if(k.includes(',')&&!c.mixed)return 'unmixed';return COMP[k]||'sludge'}
+function gName(g){return g==='mixed'?'mixed glitter':g.split('|').join(' ')+' glitter'}
+function valueOf(c){const p=prodKey(c);return total(c)*(MARKET[p]||0)*(p==='glitterglue'&&c.degassed?1.5:1)}
+
+function transfer(a,b,amt,capB){
+  const ta=total(a);if(ta<0.01)return 0;
+  amt=Math.min(amt,ta,capB-total(b));if(amt<=0.0001)return 0;
+  const pa=compKey(a),pb=compKey(b),empty=total(b)<0.01,r=amt/ta;
+  const mv={};
+  for(const k of ING){const m=a[k]*r;mv[k]=m;a[k]-=m;b[k]+=m}
+  [['gl','gspec'],['p','pc'],['i','ic']].forEach(([k,f])=>{if(mv[k]>0.001){if(!b[f])b[f]=a[f];else if(a[f]&&b[f]!==a[f])b[f]='mixed'}});
+  if(empty){b.mixed=a.mixed;b.degassed=a.degassed}
+  else{b.mixed=b.mixed&&a.mixed&&pa===pb;b.degassed=b.degassed&&a.degassed}
+  if(!b.mixed)b.prog=0;
+  if(!b.degassed)b.dprog=0;
+  if(total(a)<0.01)Object.assign(a,newC());
+  return amt;
+}
+
+function genOrder(){
+  const prod=pick(OT);
+  const cont=prod==='paint'?pick(['bucket','bucket','jar']):(prod.includes('ink')?pick(['jar','jar','bucket']):pick(['jar','bucket']));
+  const sz=pick(['S','M','L']);
+  const o={id:Math.random().toString(36).slice(2),prod,cont,size:sz};
+  if(prod.includes('glitter'))o.gspec=pick(Object.keys(COLORS))+'|'+pick(GSIZE)+'|'+pick(GSHAPE);
+  if(prod.includes('paint'))o.pc=pick(Object.keys(COLORS));
+  if(prod.includes('ink'))o.ic=pick(Object.keys(COLORS));
+  o.deg=prod==='glitterglue';
+  o.pay=Math.round(CAPS[cont][sz]*5+25+(o.deg?40:0)+(o.gspec&&(o.pc||o.ic)?20:0));
+  return o;
+}
+function orderText(o){
+  let s=SZNAME[o.size]+' '+o.cont+' of '+PNAME[o.prod];
+  const bits=[];
+  if(o.gspec)bits.push(gName(o.gspec));
+  if(o.pc)bits.push(o.pc+' paint');
+  if(o.ic)bits.push(o.ic+' ink');
+  if(o.deg)bits.push('degassed');
+  if(bits.length)s+=' ('+bits.join(', ')+')';
+  return s;
+}
+function matches(o,t){
+  if(!t||!t.c)return false;
+  return t.t===o.cont&&t.size===o.size&&total(t.c)>=0.9*capOf(t)&&prodKey(t.c)===o.prod&&(!o.gspec||t.c.gspec===o.gspec)&&(!o.pc||t.c.pc===o.pc)&&(!o.ic||t.c.ic===o.ic)&&(!o.deg||t.c.degassed);
+}
+
+/* ---------- networks ---------- */
+function rating(t){return t.t==='hose'?HOSE:LINE[t.size]}
+function powerSet(G){
+  const s=new Set(),q=[];
+  G.forEach((t,i)=>{if(t&&t.t==='power'){s.add(i);q.push(i)}});
+  while(q.length){const i=q.shift(),x=i%COLS,y=(i/COLS)|0;
+    for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))continue;const j=idx(nx,ny),t=G[j];
+      if(t&&t.t==='wire'&&!s.has(j)){s.add(j);q.push(j)}}}
+  return s;
+}
+function pumpPowered(G,i,ps){const x=i%COLS,y=(i/COLS)|0;for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(inb(nx,ny)&&ps.has(idx(nx,ny)))return true}return false}
+function buildGroups(G){
+  const gmap={},groups=[];
+  G.forEach((t,i)=>{
+    if(!t||!CONDUIT.has(t.t)||t.burst||gmap[i])return;
+    const g={tiles:[],containers:new Set(),cap:Infinity,minPsi:Infinity,psi:0,color:null};
+    const q=[i];gmap[i]=g;
+    while(q.length){const k=q.shift(),tk=G[k];g.tiles.push(k);const r=rating(tk);g.cap=Math.min(g.cap,r.cap);g.minPsi=Math.min(g.minPsi,r.psi);
+      const x=k%COLS,y=(k/COLS)|0;
+      for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))continue;const j=idx(nx,ny),n=G[j];if(!n)continue;
+        if(CONDUIT.has(n.t)&&!n.burst&&!gmap[j]){gmap[j]=g;q.push(j)}
+        else if(CONTAINERS.has(n.t))g.containers.add(j);}}
+    groups.push(g);
+  });
+  return {gmap,groups};
+}
+function ahead(i,dir){const x=i%COLS,y=(i/COLS)|0,nx=x+DX[dir],ny=y+DY[dir];return inb(nx,ny)?idx(nx,ny):-1}
+function ports(G,i){const t=G[i];return {inp:ahead(i,(t.dir+2)%4),out:ahead(i,t.dir)}}
+function side(G,gmap,j){
+  if(j<0)return null;const t=G[j];if(!t)return null;
+  if(CONTAINERS.has(t.t))return {containers:[j],cap:Infinity,group:null};
+  if(CONDUIT.has(t.t)&&!t.burst){const g=gmap[j];return {containers:[...g.containers],cap:g.cap,group:g}}
+  return null;
+}
+function neighbors(i){const x=i%COLS,y=(i/COLS)|0,a=[];for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(inb(nx,ny))a.push(idx(nx,ny))}return a}
+function hasSensor(G,j,type){return neighbors(j).some(k=>G[k]&&G[k].t===type)}
+
+/* ---------- spills ---------- */
+function blend(h1,a1,h2,a2){const A=hex(h1),B=hex(h2),t=a1+a2||1;return '#'+[0,1,2].map(k=>Math.round((A[k]*a1+B[k]*a2)/t).toString(16).padStart(2,'0')).join('')}
+function addSpill(i,amt,col){
+  if(i<0||amt<=0)return;const s=state.spills[i];
+  if(s){s.col=blend(s.col,s.a,col,amt);s.a=Math.min(140,s.a+amt)}else state.spills[i]={a:Math.min(140,amt),col};
+}
+function cleanSpill(i,amt){const s=state.spills[i];if(!s)return 0;const m=Math.min(s.a,amt);s.a-=m;if(s.a<0.5)delete state.spills[i];return m}
+
+/* ---------- simulation ---------- */
+function tick(){
+  const G=state.grid;state.tick++;
+  const ps=powerSet(G);let {gmap,groups}=buildGroups(G);
+  let notes=[];
+  G.forEach((t,i)=>{
+    if(!t)return;
+    if(t.t==='scrubber')t.pw=pumpPowered(G,i,ps);
+    if(t.t!=='pump')return;
+    t.run=false;t.hold=false;t.pw=pumpPowered(G,i,ps);
+    if(t.off||!t.pw)return;
+    const {inp,out}=ports(G,i);
+    const A=side(G,gmap,inp),B=side(G,gmap,out);if(!A||!B)return;
+    const P=PUMP[t.size];
+    const srcs=A.containers.filter(j=>{const n=G[j];return !SINKS.has(n.t)&&total(n.c)>0.01&&!B.containers.includes(j)&&!(n.t==='pod'&&!n.c.mixed)&&!(n.t==='degas'&&!n.c.degassed)});
+    if(B.group){
+      B.group.psi=Math.max(B.group.psi,P.psi);
+      if(B.group.minPsi<P.psi){
+        const bi=B.group.tiles.find(j=>rating(G[j]).psi<P.psi);
+        G[bi].burst=true;state.mess++;state.coins=Math.max(0,state.coins-10);
+        let lost=0,col='#555555';srcs.forEach(s=>{const c=G[s].c;col=colorOf(c);const tt=total(c),m=Math.min(tt,15/srcs.length),r=m/tt;ING.forEach(k=>c[k]-=c[k]*r);lost+=m;if(total(c)<0.01)Object.assign(c,newC())});
+        addSpill(bi,Math.max(lost,8),col);
+        notes.push(NAME[G[bi].t]+' burst and spilled. '+SZNAME[t.size]+' pump pushes '+P.psi+' psi, that '+G[bi].t+' holds '+rating(G[bi]).psi+'.');
+        ({gmap,groups}=buildGroups(G));return;
+      }
+    }
+    const dsts=B.containers.filter(j=>!A.containers.includes(j));
+    if(!srcs.length||!dsts.length)return;
+    const flow=Math.min(P.flow,A.cap,B.cap);
+    const open=dsts.filter(j=>{const g=hasSensor(G,j,'level');return space(G[j])>0.01&&(!g||total(G[j].c)<0.95*capOf(G[j]))});
+    if(!open.length){
+      if(dsts.every(j=>hasSensor(G,j,'level'))){t.hold=true;return}
+      let lost=0,col='#555555';srcs.forEach(s=>{const c=G[s].c;col=colorOf(c);const tt=total(c),m=Math.min(tt,flow/srcs.length),r=m/tt;ING.forEach(k=>c[k]-=c[k]*r);lost+=m;if(total(c)<0.01)Object.assign(c,newC())});
+      addSpill(dsts[0],lost,col);state.mess++;state.coins=Math.max(0,state.coins-1);
+      notes.push('Overflow! Spilled '+fmt(lost)+' units on the floor. A level sensor next to the container stops the pump.');
+      return;
+    }
+    const d=open[0];let moved=0;const per=flow/srcs.length;let col=null;
+    srcs.forEach(s=>{col=col||colorOf(G[s].c);moved+=transfer(G[s].c,G[d].c,per,capOf(G[d]))});
+    if(moved>0){t.run=true;if(A.group)A.group.color=col;if(B.group)B.group.color=col}
+  });
+  G.forEach((t,i)=>{
+    if(!t||!t.c)return;const c=t.c,tot=total(c);if(tot<0.01)return;
+    if(!compKey(c).includes(','))c.mixed=true;
+    if(t.t==='pod'&&!c.mixed){c.prog++;if(c.prog>=4){c.mixed=true;c.prog=0;if(c.g>0.03*tot){c.degassed=false;c.dprog=0}}}
+    if(t.t==='degas'&&!c.degassed){c.dprog++;if(c.dprog>=5){c.degassed=true;c.dprog=0}}
+    if(t.t==='filler'&&tot>=0.9*capOf(t)){
+      const o=ahead(i,t.dir),n=o>=0?G[o]:null;
+      if(n&&n.t==='belt'&&!n.item){n.item={p:prodKey(c),v:tot,col:colorOf(c),val:valueOf(c),gl:c.gl>0.01};n.moved=true;Object.assign(c,newC());notes.push('Drum of '+PNAME[n.item.p]+' sealed and sent down the conveyor.')}
+      else t.hold=true;
+    }
+  });
+  // conveyors
+  G.forEach(t=>{if(t&&t.t==='belt'&&!t.item)t.moved=false});
+  for(let pass=0;pass<2;pass++){
+    G.forEach((t,i)=>{
+      if(!t||t.t!=='belt'||!t.item||t.moved)return;
+      const o=ahead(i,t.dir),n=o>=0?G[o]:null;if(!n)return;
+      if(n.t==='belt'&&!n.item){n.item=t.item;n.moved=true;t.item=null}
+      else if(n.t==='dock'){n.drums=n.drums||[];if(n.drums.length<DOCK_CAP){n.drums.push(t.item);t.item=null}}
+    });
+  }
+  G.forEach(t=>{if(t&&t.t==='belt')t.moved=false});
+  // scrubbers
+  G.forEach((t,i)=>{
+    if(!t||t.t!=='scrubber'||!t.pw)return;const x=i%COLS,y=(i/COLS)|0;
+    for(let yy=y-2;yy<=y+2;yy++)for(let xx=x-2;xx<=x+2;xx++)if(inb(xx,yy))cleanSpill(idx(xx,yy),4);
+  });
+  // spills spread and fines
+  const keys=Object.keys(state.spills);
+  keys.forEach(k=>{const s=state.spills[k];if(!s||s.a<=14||Math.random()>0.35)return;const nb=neighbors(+k);const j=pick(nb);const m=s.a*0.15;s.a-=m;addSpill(j,m,s.col)});
+  if(state.tick%20===0){const n=Object.values(state.spills).filter(s=>s.a>1).length;if(n){const fine=n*2;state.coins=Math.max(0,state.coins-fine);notes.push('Safety inspector fined '+money(fine)+' for '+n+' dirty tiles. Mop it up.')}}
+  // truck
+  const T=state.truck,docks=[];G.forEach((t,i)=>{if(t&&t.t==='dock')docks.push(t)});
+  if(T.here>0){T.here--;if(T.here===Math.floor(TRUCK_STAY/2)){let n=0,cash=0;docks.forEach(dk=>{(dk.drums||[]).forEach(dr=>{n++;cash+=dr.val});dk.drums=[]});
+      if(n){cash=Math.round(cash);state.coins+=cash;state.hauled+=n;state.haulCash+=cash;notes.push('Truck hauled '+n+' drums out for '+money(cash)+'.')}else notes.push('Truck showed up to an empty dock and left.')}}
+  else if(docks.length){T.cd--;if(T.cd<=0){T.here=TRUCK_STAY;T.cd=TRUCK_EVERY;notes.push('Truck backing into the loading dock.')}}
+  last={gmap,groups,ps};
+  if(notes.length)msg(notes[notes.length-1]);
+  draw();if(state.tick%5===0)save();
+}
+function refreshNet(){const G=state.grid;const ps=powerSet(G);const r=buildGroups(G);G.forEach((t,i)=>{if(t&&(t.t==='pump'||t.t==='scrubber'))t.pw=pumpPowered(G,i,ps)});last={gmap:r.gmap,groups:r.groups,ps}}
+
+/* ---------- color ---------- */
+function hex(h){h=h.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
+function specCol(v,fall){return v&&v!=='mixed'?COLORS[v.split('|')[0]]||fall:fall}
+function colorOf(c){
+  const tot=total(c);if(tot<0.01)return '#ffffff';
+  const parts=[['#bfe3ff',c.w,1],['#fff1c2',c.g,1],[specCol(c.gspec,'#8a8a8a'),c.gl,3],[specCol(c.pc,'#6b5f55'),c.p,4],[specCol(c.ic,'#333333'),c.i,6]];
+  let r=0,g=0,b=0,wt=0;parts.forEach(([h,v,k])=>{if(v<=0)return;const [R,G2,B]=hex(h);r+=R*v*k;g+=G2*v*k;b+=B*v*k;wt+=v*k});
+  if(!wt)return '#ffffff';
+  const to=n=>Math.round(n/wt).toString(16).padStart(2,'0');return '#'+to(r)+to(g)+to(b);
+}
+
+/* ---------- render ---------- */
+function linkConduit(G,i,d){
+  const j=ahead(i,d);if(j<0)return false;const n=G[j];if(!n)return false;
+  if(CONDUIT.has(n.t)||CONTAINERS.has(n.t))return true;
+  if(n.t==='pump'){const p=ports(G,j);return p.inp===i||p.out===i}
+  return false;
+}
+function linkWire(G,i,d){const j=ahead(i,d);if(j<0)return false;const n=G[j];return !!n&&(n.t==='wire'||n.t==='power'||n.t==='pump'||n.t==='scrubber')}
+function sparkle(cx,cy,r){let s='';for(let k=0;k<5;k++){const a=k*2.4+state.tick*0.3,rr=r*((k*37)%10)/10;s+=`<circle cx="${(cx+Math.cos(a)*rr).toFixed(1)}" cy="${(cy+Math.sin(a)*rr).toFixed(1)}" r="1.3" fill="#fff" stroke="#111" stroke-width=".4"/>`}return s}
+function fillCircle(cx,cy,R,t,D){
+  if(D||!t.c)return '';const f=Math.min(1,total(t.c)/capOf(t));if(f<0.01)return '';
+  let s=`<circle cx="${cx}" cy="${cy}" r="${(R*Math.sqrt(f)).toFixed(1)}" fill="${colorOf(t.c)}"/>`;
+  if(t.c.gl>0.01)s+=sparkle(cx,cy,R*Math.sqrt(f)*0.7);
+  return s;
+}
+function dirTri(cx,cy,dir,r,col){const a=[-Math.PI/2,0,Math.PI/2,Math.PI][dir];const p=k=>`${(cx+Math.cos(a+k)*r).toFixed(1)} ${(cy+Math.sin(a+k)*r).toFixed(1)}`;return `<path d="M${p(0)}L${p(2.4)}L${p(-2.4)}Z" fill="${col}"/>`}
+function drum(cx,cy,it){return `<circle cx="${cx}" cy="${cy}" r="11" fill="${it.col}" stroke="#111" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="7" fill="none" stroke="#111" stroke-width="1"/>`+(it.gl?sparkle(cx,cy,6):'')}
+function bbox(G){let x0=99,y0=99,x1=-1,y1=-1;G.forEach((t,i)=>{if(!t)return;const x=i%COLS,y=(i/COLS)|0;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)});if(x1<0)return {x0:0,y0:0,x1:7,y1:7};return {x0,y0,x1,y1}}
+function renderSVG(G,o){
+  const D=!!o.diagram;let s='';let VB;
+  const L=o.last||{gmap:{},ps:new Set()};
+  if(!D){
+    s+=`<defs><pattern id="gp" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><path d="M${CELL} 0H0V${CELL}" fill="none" stroke="#dbe6fb" stroke-width="1"/></pattern></defs>`;
+    s+=`<rect x="0" y="0" width="${WW}" height="${WH}" fill="#fff"/><rect x="0" y="0" width="${WW}" height="${WH}" fill="url(#gp)"/><rect x="0" y="0" width="${WW}" height="${WH}" fill="none" stroke="#1e6bff" stroke-width="4"/>`;
+    Object.entries(state.spills).forEach(([k,sp])=>{const i=+k,x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20,r=Math.min(22,5+Math.sqrt(sp.a)*2.2);
+      s+=`<g opacity=".8"><circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${sp.col}"/><circle cx="${(cx+r*.55).toFixed(1)}" cy="${(cy-r*.4).toFixed(1)}" r="${(r*.5).toFixed(1)}" fill="${sp.col}"/><circle cx="${(cx-r*.5).toFixed(1)}" cy="${(cy+r*.45).toFixed(1)}" r="${(r*.45).toFixed(1)}" fill="${sp.col}"/></g>`;});
+  }else{
+    const b=bbox(G);const x0=b.x0*CELL-10,y0=b.y0*CELL-10,w=Math.max((b.x1-b.x0+1)*CELL+20,340),h=(b.y1-b.y0+1)*CELL+20;
+    VB={x:x0,y:y0,w,h:h+100,ty:y0+h+4};
+    s+=`<rect x="${x0+1}" y="${y0+1}" width="${w-2}" height="${h+98}" fill="#fff" stroke="#111" stroke-width="2"/>`;
+  }
+  const tags={};const tagOf=p=>{tags[p]=(tags[p]||0)+1;return p+'-'+tags[p]};
+  const tagText=(cx,cy,txt,dy)=>D?`<text x="${cx}" y="${cy+(dy||19)}" font-size="6.5" text-anchor="middle" font-weight="700" fill="#111">${txt}</text>`:'';
+  // conveyors under everything
+  G.forEach((t,i)=>{if(!t||t.t!=='belt')return;const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20;
+    s+=`<rect x="${x*CELL+3}" y="${y*CELL+3}" width="34" height="34" rx="4" fill="${D?'#fff':'#d9dde3'}" stroke="#111" stroke-width="${D?1:2}"/>`;
+    const off=D?0:((state.tick*6)%12)-6;for(let k=-1;k<=1;k++){const ox=cx+DX[t.dir]*(k*10+off),oy=cy+DY[t.dir]*(k*10+off);s+=dirTri(ox,oy,t.dir,5,'#1e6bff')}
+    if(t.item&&!D)s+=drum(cx,cy,t.item);
+    s+=tagText(cx,cy,tagOf('CV'),24);});
+  // wires
+  G.forEach((t,i)=>{if(!t||t.t!=='wire')return;const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20;const on=!D&&L.ps.has(i);
+    for(let d=0;d<4;d++)if(linkWire(G,i,d))s+=`<line x1="${cx}" y1="${cy}" x2="${cx+DX[d]*20}" y2="${cy+DY[d]*20}" stroke="${on?'#1e6bff':'#7fa6f0'}" stroke-width="${D?1.4:3}" stroke-dasharray="${D?'2 2':'5 3'}"/>`;
+    s+=`<circle cx="${cx}" cy="${cy}" r="${D?2:3.5}" fill="#1e6bff"/>`;});
+  // conduits
+  G.forEach((t,i)=>{if(!t||!CONDUIT.has(t.t))return;const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20;
+    const hose=t.t==='hose';const w=D?(hose?2:{S:1.6,M:2.6,L:3.8}[t.size]):(hose?7:{S:5,M:8,L:12}[t.size]);
+    const g=L.gmap[i];const col=!D&&g&&g.color?g.color:null;
+    for(let d=0;d<4;d++)if(linkConduit(G,i,d)){
+      const x2=cx+DX[d]*20,y2=cy+DY[d]*20;
+      s+=`<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${hose&&!D?'#3d4a5c':'#111'}" stroke-width="${w}" stroke-linecap="round" ${hose?`stroke-dasharray="${D?'4 2':'6 3'}"`:''}/>`;
+      if(col)s+=`<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${Math.max(2,w-4)}" stroke-linecap="round"/>`;
+    }
+    s+=`<circle cx="${cx}" cy="${cy}" r="${w/2+(D?0.5:1)}" fill="${hose&&!D?'#3d4a5c':'#111'}"/>`;
+    if(col)s+=`<circle cx="${cx}" cy="${cy}" r="${Math.max(1,w/2-2)}" fill="${col}"/>`;
+    if(!D)s+=`<text x="${cx+11}" y="${cy-9}" font-size="7" font-weight="800" fill="#1e6bff">${hose?'H':t.size}</text>`;
+    if(t.burst&&!D)s+=`<path d="M${cx-9} ${cy-9}L${cx+9} ${cy+9}M${cx+9} ${cy-9}L${cx-9} ${cy+9}" stroke="#e53935" stroke-width="4"/>`;
+  });
+  // everything else
+  G.forEach((t,i)=>{
+    if(!t||t.t==='wire'||t.t==='belt'||CONDUIT.has(t.t))return;
+    const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20,sw=D?1.4:3;
+    switch(t.t){
+      case 'barrel':
+        s+=`<circle cx="${cx}" cy="${cy}" r="16" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy,13,t,D)+`<circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="#111" stroke-width="${D?0.6:1}" stroke-dasharray="2 2"/>`+tagText(cx,cy,tagOf('TK'));break;
+      case 'bucket':{const R={S:10,M:13,L:16}[t.size];
+        s+=`<path d="M${cx-R} ${cy-R+2} A${R} ${R} 0 0 1 ${cx+R} ${cy-R+2}" fill="none" stroke="#1e6bff" stroke-width="${D?1:2}"/>`;
+        s+=`<circle cx="${cx}" cy="${cy+2}" r="${R}" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy+2,R-2,t,D)+tagText(cx,cy+2,tagOf('B'));break;}
+      case 'jar':{const R={S:7,M:9,L:12}[t.size];
+        s+=`<rect x="${cx-R}" y="${cy-R}" width="${2*R}" height="${2*R}" rx="3" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        if(!D&&t.c){const f=Math.min(1,total(t.c)/capOf(t));if(f>0.01)s+=`<rect x="${cx-R+2}" y="${cy+R-2-(2*R-4)*f}" width="${2*R-4}" height="${(2*R-4)*f}" fill="${colorOf(t.c)}"/>`+(t.c.gl>0.01?sparkle(cx,cy+R*0.4,R*0.5):'')}
+        s+=`<rect x="${cx-R-1}" y="${cy-R-4}" width="${2*R+2}" height="4" fill="#1e6bff" stroke="#111" stroke-width="${D?0.6:1}"/>`+tagText(cx,cy,tagOf('J'));break;}
+      case 'degas':
+        s+=`<rect x="${cx-16}" y="${cy-16}" width="32" height="32" rx="5" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        if(!D&&t.c){const f=Math.min(1,total(t.c)/capOf(t));if(f>0.01)s+=`<rect x="${cx-13}" y="${cy+13-26*f}" width="26" height="${26*f}" fill="${colorOf(t.c)}"/>`;
+          if(f>0.01&&!t.c.degassed)for(let k=0;k<4;k++){const by=cy+10-((state.tick*4+k*7)%24);s+=`<circle cx="${cx-8+k*5}" cy="${by}" r="2" fill="#fff" stroke="#111" stroke-width=".7"/>`}}
+        s+=`<text x="${cx}" y="${cy+4}" font-size="${D?9:11}" text-anchor="middle" font-weight="900" fill="#1e6bff">DG</text>`+tagText(cx,cy,tagOf('DG'),25);break;
+      case 'pod':{let hx='';for(let k=0;k<6;k++){const a=Math.PI/3*k;hx+=(k?'L':'M')+(cx+17*Math.cos(a)).toFixed(1)+' '+(cy+17*Math.sin(a)).toFixed(1)}
+        s+=`<path d="${hx}Z" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy,13,t,D);
+        const spin=!D&&t.c&&total(t.c)>0.01&&!t.c.mixed;const a0=spin?state.tick*0.9:0.4;
+        for(let k=0;k<3;k++){const a=a0+k*2.094;s+=`<line x1="${cx}" y1="${cy}" x2="${(cx+11*Math.cos(a)).toFixed(1)}" y2="${(cy+11*Math.sin(a)).toFixed(1)}" stroke="#1e6bff" stroke-width="${D?1.2:2.5}"/>`}
+        s+=`<circle cx="${cx}" cy="${cy}" r="2.5" fill="#111"/>`+tagText(cx,cy,tagOf('MX'),26);break;}
+      case 'filler':
+        s+=`<rect x="${cx-17}" y="${cy-17}" width="34" height="34" rx="3" fill="#fff" stroke="#111" stroke-width="${sw}"/><circle cx="${cx}" cy="${cy}" r="13" fill="#fff" stroke="#111" stroke-width="${D?1:2}"/>`+fillCircle(cx,cy,11,t,D);
+        s+=dirTri(cx+DX[t.dir]*13,cy+DY[t.dir]*13,t.dir,5,D?'#111':'#1e6bff');
+        if(!D&&t.hold)s+=`<text x="${cx}" y="${cy-19}" font-size="6.5" text-anchor="middle" font-weight="900" fill="#e53935">BELT FULL</text>`;
+        s+=tagText(cx,cy,tagOf('DF'),25);break;
+      case 'dock':{
+        s+=`<rect x="${cx-18}" y="${cy-18}" width="36" height="36" fill="#fff8d6" stroke="#111" stroke-width="${sw}"/>`;
+        for(let k=-2;k<=2;k++)s+=`<line x1="${cx-18+ (k+2)*9}" y1="${cy+18}" x2="${cx-18+(k+2)*9+6}" y2="${cy+12}" stroke="#111" stroke-width="1"/>`;
+        s+=dirTri(cx+DX[t.dir]*12,cy+DY[t.dir]*12,t.dir,5,D?'#111':'#1e6bff');
+        if(!D){const n=(t.drums||[]).length;for(let k=0;k<Math.min(n,4);k++)s+=`<circle cx="${cx-10+(k%2)*12}" cy="${cy-8+Math.floor(k/2)*12}" r="5" fill="${t.drums[k].col}" stroke="#111" stroke-width="1"/>`;
+          s+=`<text x="${cx}" y="${cy-20}" font-size="7" text-anchor="middle" font-weight="900" fill="#111">${n}/${DOCK_CAP}</text>`;}
+        else s+=`<text x="${cx}" y="${cy+3}" font-size="7" text-anchor="middle" font-weight="900">DOCK</text>`;
+        s+=tagText(cx,cy,tagOf('LD'),27);break;}
+      case 'scrubber':
+        s+=`<circle cx="${cx}" cy="${cy}" r="14" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        {const a0=!D&&t.pw?state.tick*1.1:0;for(let k=0;k<4;k++){const a=a0+k*Math.PI/2;s+=`<line x1="${cx}" y1="${cy}" x2="${(cx+11*Math.cos(a)).toFixed(1)}" y2="${(cy+11*Math.sin(a)).toFixed(1)}" stroke="#1e6bff" stroke-width="3"/>`}}
+        if(!D){s+=`<circle cx="${cx}" cy="${cy}" r="${2*CELL+20}" fill="none" stroke="#1e6bff" stroke-width="1" stroke-dasharray="3 5" opacity=".5"/><circle cx="${cx+12}" cy="${cy-12}" r="4" fill="${t.pw?'#22b35e':'#e53935'}" stroke="#111" stroke-width="1"/>`}
+        s+=tagText(cx,cy,tagOf('SC'));break;
+      case 'pump':{const run=!D&&t.run;
+        s+=`<circle cx="${cx}" cy="${cy}" r="13" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+dirTri(cx,cy,t.dir,9,D?'#111':(run?'#1e6bff':'#9aa3ad'));
+        if(!D){s+=`<circle cx="${cx+12}" cy="${cy-12}" r="4" fill="${t.off?'#9aa3ad':(t.pw?'#22b35e':'#e53935')}" stroke="#111" stroke-width="1"/>`;
+          s+=`<text x="${cx-14}" y="${cy-10}" font-size="8" font-weight="900" fill="#111">${t.size}</text>`;
+          if(t.hold)s+=`<text x="${cx}" y="${cy+20}" font-size="6.5" text-anchor="middle" font-weight="900" fill="#1e6bff">FULL</text>`;}
+        else s+=tagText(cx,cy,tagOf('P')+' '+t.size);break;}
+      case 'level':case 'press':{
+        s+=`<path d="M${cx} ${cy-11}L${cx+11} ${cy}L${cx} ${cy+11}L${cx-11} ${cy}Z" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        s+=`<text x="${cx}" y="${cy+4}" font-size="9" text-anchor="middle" font-weight="900" fill="#1e6bff">${t.t==='level'?'L':'P'}</text>`;
+        if(!D)s+=`<text x="${cx}" y="${cy-13}" font-size="7.5" text-anchor="middle" font-weight="800" fill="#111">${sensorRead(G,i,L)}</text>`;
+        else s+=tagText(cx,cy,tagOf(t.t==='level'?'LS':'PI'));break;}
+      case 'power':
+        s+=`<rect x="${cx-13}" y="${cy-13}" width="26" height="26" rx="3" fill="${D?'#fff':'#ffd400'}" stroke="#111" stroke-width="${sw}"/><path d="M${cx+2} ${cy-9}L${cx-5} ${cy+1}L${cx} ${cy+1}L${cx-2} ${cy+9}L${cx+5} ${cy-1}L${cx} ${cy-1}Z" fill="#111"/>`+tagText(cx,cy,tagOf('PWR'));break;
+    }
+  });
+  if(!D&&state.truck.here>0){
+    const T=state.truck,slide=Math.abs(T.here-TRUCK_STAY/2)*6;
+    G.forEach((t,i)=>{if(!t||t.t!=='dock')return;const x=i%COLS,y=(i/COLS)|0;const cx=x*CELL+20+DX[t.dir]*(40+slide),cy=y*CELL+20+DY[t.dir]*(40+slide);
+      const horiz=t.dir===1||t.dir===3;const w=horiz?52:34,h=horiz?34:52;
+      s+=`<g><rect x="${cx-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="3" fill="#fff" stroke="#111" stroke-width="3"/>`;
+      const cabx=cx+DX[t.dir]*(horiz?w/2-6:0),caby=cy+DY[t.dir]*(horiz?0:h/2-6);
+      s+=`<rect x="${cabx-(horiz?8:14)}" y="${caby-(horiz?14:8)}" width="${horiz?16:28}" height="${horiz?28:16}" rx="3" fill="#1e6bff" stroke="#111" stroke-width="2"/>`;
+      s+=`<text x="${cx}" y="${cy+3}" font-size="8" text-anchor="middle" font-weight="900">TRUCK</text></g>`;});
+  }
+  if(!D&&sel>=0){const x=sel%COLS,y=(sel/COLS)|0;s+=`<rect x="${x*CELL+1.5}" y="${y*CELL+1.5}" width="${CELL-3}" height="${CELL-3}" fill="none" stroke="#1e6bff" stroke-width="3" rx="4"/>`}
+  if(D){const W=VB.w,ty=VB.ty,lx0=VB.x;
+    s+=`<rect x="${lx0+6}" y="${ty}" width="${W-12}" height="90" fill="#fff" stroke="#111" stroke-width="1.5"/>`;
+    s+=`<line x1="${lx0+6}" y1="${ty+24}" x2="${lx0+W-6}" y2="${ty+24}" stroke="#111" stroke-width="1"/>`;
+    s+=`<text x="${lx0+12}" y="${ty+16}" font-size="11" font-weight="900">${o.title||'GLITTER MIXER PROCESS DIAGRAM'}</text>`;
+    s+=`<text x="${lx0+W-12}" y="${ty+16}" font-size="8" text-anchor="end" font-weight="800" fill="#1e6bff">REV B</text>`;
+    const leg=[['solid line','process line, weight = size'],['dashed dark','hose'],['dotted blue','electric pathway'],['P','pump, triangle = flow'],['TK B J','barrel, bucket, jar'],['MX DG','mixing pod, degas unit'],['LS PI','level, pressure sensor'],['DF CV LD','drum filler, conveyor, dock'],['SC','floor scrubber']];
+    leg.forEach((l,k)=>{const lx=lx0+12+(k%2)*(W/2-6),ly=ty+36+Math.floor(k/2)*11;s+=`<text x="${lx}" y="${ly}" font-size="7.5"><tspan font-weight="900">${l[0]}</tspan> ${l[1]}</text>`});
+  }
+  return {inner:s,VB};
+}
+function sensorRead(G,i,L){
+  const t=G[i],nb=neighbors(i);
+  if(t.t==='level'){const j=nb.find(k=>G[k]&&CONTAINERS.has(G[k].t));if(j===undefined)return '--';return Math.round(100*total(G[j].c)/capOf(G[j]))+'%'}
+  let p=null;nb.forEach(k=>{const g=L.gmap&&L.gmap[k];if(g)p=Math.max(p||0,g.psi)});return p===null?'--':p+'psi';
+}
+function draw(){
+  $('board').innerHTML=renderSVG(state.grid,{last}).inner;
+  $('coins').textContent=money(state.coins);
+  applyView();
+}
+
+/* ---------- camera ---------- */
+const MINW=160,MAXW=Math.max(WW,WH)*1.3;
+function asp(){const r=$('board').getBoundingClientRect();return r.width?r.height/r.width:1.4}
+function applyView(){
+  const v=state.view,a=asp();v.w=Math.min(MAXW,Math.max(MINW,v.w));const h=v.w*a;
+  v.x=Math.min(WW-v.w*0.3,Math.max(-v.w*0.7,v.x));v.y=Math.min(WH-h*0.3,Math.max(-h*0.7,v.y));
+  $('board').setAttribute('viewBox',`${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${h.toFixed(1)}`);
+}
+function zoomAt(f,rx,ry){const v=state.view,a=asp();const wx=v.x+rx*v.w,wy=v.y+ry*v.w*a;v.w=Math.min(MAXW,Math.max(MINW,v.w*f));v.x=wx-rx*v.w;v.y=wy-ry*v.w*a;applyView();save()}
+$('zin').onclick=()=>zoomAt(0.75,0.5,0.5);
+$('zout').onclick=()=>zoomAt(1.33,0.5,0.5);
+$('zfit').onclick=()=>{const a=asp(),v=state.view;v.w=Math.max(WW,WH/a)*1.04;v.x=(WW-v.w)/2;v.y=(WH-v.w*a)/2;applyView();save()};
+window.addEventListener('resize',applyView);
+function clientTile(cx,cy){const r=$('board').getBoundingClientRect(),v=state.view,a=asp();
+  const wx=v.x+(cx-r.left)/r.width*v.w,wy=v.y+(cy-r.top)/r.height*v.w*a;return [Math.floor(wx/CELL),Math.floor(wy/CELL)]}
+const ptrs=new Map();let gest=null;
+const B=$('board');
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+function paintable(){return tool!=='select'&&tool!=='rotate'}
+B.addEventListener('pointerdown',e=>{
+  try{B.setPointerCapture(e.pointerId)}catch(_){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===1)gest={mode:'pending',sx:e.clientX,sy:e.clientY,v0:{...state.view},lastTile:-1};
+  else if(ptrs.size===2){const [a,b]=[...ptrs.values()];gest={mode:'pinch',d0:dist(a,b)||1,m0:mid(a,b),v0:{...state.view}}}
+});
+B.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!gest)return;
+  const r=B.getBoundingClientRect(),a=asp();
+  if(gest.mode==='pinch'&&ptrs.size>=2){
+    const [p,q]=[...ptrs.values()],m=mid(p,q),d=dist(p,q)||1,v0=gest.v0,v=state.view;
+    const nw=Math.min(MAXW,Math.max(MINW,v0.w*gest.d0/d));
+    const rx0=(gest.m0.x-r.left)/r.width,ry0=(gest.m0.y-r.top)/r.height;const wx=v0.x+rx0*v0.w,wy=v0.y+ry0*v0.w*a;
+    const rx=(m.x-r.left)/r.width,ry=(m.y-r.top)/r.height;v.w=nw;v.x=wx-rx*nw;v.y=wy-ry*nw*a;applyView();return;
+  }
+  if(ptrs.size!==1)return;
+  const dx=e.clientX-gest.sx,dy=e.clientY-gest.sy;
+  if(gest.mode==='pending'&&Math.hypot(dx,dy)>8){gest.mode=paintable()?'paint':'pan';if(gest.mode==='paint')paintAt(gest.sx,gest.sy)}
+  if(gest.mode==='pan'){const v=state.view,k=gest.v0.w/r.width;v.x=gest.v0.x-dx*k;v.y=gest.v0.y-dy*k;applyView()}
+  if(gest.mode==='paint')paintAt(e.clientX,e.clientY);
+});
+function paintAt(cx,cy){const [x,y]=clientTile(cx,cy);if(!inb(x,y))return;const i=idx(x,y);if(i===gest.lastTile)return;gest.lastTile=i;applyTool(x,y,true)}
+function endPtr(e){
+  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(gest&&gest.mode==='pending'&&ptrs.size===0){const [x,y]=clientTile(e.clientX,e.clientY);if(inb(x,y))applyTool(x,y,false)}
+  if(gest&&(gest.mode==='paint'||gest.mode==='pan'))save();
+  if(ptrs.size===0)gest=null;else if(gest&&gest.mode==='pinch')gest={mode:'done'};
+}
+B.addEventListener('pointerup',endPtr);B.addEventListener('pointercancel',endPtr);
+B.addEventListener('wheel',e=>{e.preventDefault();const r=B.getBoundingClientRect();zoomAt(e.deltaY>0?1.12:0.89,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)},{passive:false});
+
+/* ---------- category menus ---------- */
+function itemLabel(code,label){if(!code.includes(':'))return label;const {t,s}=parseTool(code);return label+' &nbsp;<b style="color:#1e6bff">'+(t==='hose'?'1 hose piece':money(costOf(t,s)))+'</b>'}
+function buildCats(){
+  $('cats').innerHTML=CATS.map(c=>`<button class="cat" data-c="${c.k}"><b>${c.label} &#9662;</b><small id="cs-${c.k}"></small></button>`).join('')+`<button class="cat" id="facing"><b>Facing</b><small id="facingTxt"></small></button>`;
+  $('cats').onclick=e=>{
+    const f=e.target.closest('#facing');if(f){state.dir=(state.dir+1)%4;markCats();save();msg('New pumps, conveyors, fillers and docks face '+['up','right','down','left'][state.dir]+'.');return}
+    const b=e.target.closest('.cat');if(!b)return;const c=CATS.find(x=>x.k===b.dataset.c);
+    $('drop').innerHTML=`<h4>${c.label}</h4>`+c.items.map(([code,l])=>`<button class="btn wide ${code===tool?'blue':''}" data-tool="${code}">${itemLabel(code,l)}</button>`).join('');
+    show('dropWrap');
+  };
+  markCats();
+}
+function markCats(){
+  CATS.forEach(c=>{const it=c.items.find(x=>x[0]===tool);const b=document.querySelector(`.cat[data-c="${c.k}"]`);b.classList.toggle('on',!!it);$('cs-'+c.k).textContent=it?it[1]:''});
+  $('facingTxt').textContent=ARROW[state.dir]+' '+['up','right','down','left'][state.dir];
+}
+$('drop').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b)return;tool=b.dataset.tool;closeAll();markCats();
+  const {t,s}=parseTool(tool);
+  const tips={select:'Tap a part to inspect it. Drag to pan, pinch to zoom.',rotate:'Tap a pump, conveyor, filler or dock to turn it.',erase:'Tap or drag over parts to remove them for half their cost back.',
+    mop:'Tap or drag over spills to mop them up a little at a time.',absorb:'Each tap uses one absorbent pad and soaks up a whole spill. Pads: '+state.inv.pads+'.',
+    inkspill:'Tap the floor to dump '+state.spillColor+' ink. Change the color in the menu under Cleanup.'};
+  msg(tips[tool]||(NAME[t]+(SIZED.has(t)?' ('+SZNAME[s]+')':'')+'. Tap or drag to place.'+(DIRECTIONAL.has(t)?' Facing '+['up','right','down','left'][state.dir]+'.':'')));
+});
+
+/* ---------- applying tools ---------- */
+function applyTool(x,y,quiet){
+  const i=idx(x,y),G=state.grid,t=G[i];
+  if(tool==='select'){if(t){sel=i;openPanel()}else if(state.spills[i]){msg('Spill on the floor: '+fmt(state.spills[i].a)+' units. Mop or absorb it.')}else{sel=-1;msg('Empty floor.')}draw();return}
+  if(tool==='rotate'){if(t&&DIRECTIONAL.has(t.t)){t.dir=(t.dir+1)%4;refreshNet();msg(NAME[t.t]+' turned.');save();draw()}else if(!quiet)msg('That part does not turn.');return}
+  if(tool==='erase'){if(!t){if(!quiet)msg('Nothing there.');return}
+    if(t.t==='hose')state.inv.hose++;else state.coins+=Math.floor(costOf(t.t,t.size)/2);
+    if(t.c&&total(t.c)>0.01)addSpill(i,Math.min(60,total(t.c)),colorOf(t.c));
+    G[i]=null;if(sel===i)sel=-1;refreshNet();msg(NAME[t.t]+' removed.');if(!quiet)save();draw();return}
+  if(tool==='mop'){if(!state.spills[i]){if(!quiet)msg('Floor is clean there.');return}cleanSpill(i,10);msg(state.spills[i]?'Mopping. '+fmt(state.spills[i].a)+' units left here.':'Clean.');draw();return}
+  if(tool==='absorb'){if(!state.spills[i]){if(!quiet)msg('Floor is clean there.');return}if(state.inv.pads<1){msg('Out of absorbent pads. Buy more in the Workshop.');return}
+    state.inv.pads--;cleanSpill(i,60);msg('Pad soaked it up. Pads left: '+state.inv.pads+'.');draw();return}
+  if(tool==='inkspill'){addSpill(i,30,COLORS[state.spillColor]);msg(state.spillColor+' ink spilled. Clean it before the inspector comes around.');draw();return}
+  const {t:pt,s:ps}=parseTool(tool);
+  if(t){if(!quiet)msg('Tile taken. Erase it first.');return}
+  const cost=costOf(pt,ps);
+  if(pt==='hose'){if(state.inv.hose<1){msg('No hose pieces. Make hose from a roll in the Workshop.');return}state.inv.hose--}
+  else{if(state.coins<cost){msg('Not enough money for that part.');return}state.coins-=cost}
+  const nt={t:pt,size:ps,dir:state.dir};if(CONTAINERS.has(pt))nt.c=newC();if(pt==='dock')nt.drums=[];
+  G[i]=nt;refreshNet();if(!quiet)save();draw();
+  msg(NAME[pt]+' placed.'+(pt==='pump'?' Triangle shows flow. Pumps need a power supply or powered wire touching them.':'')+(pt==='filler'?' When full it seals a drum onto the conveyor it faces.':'')+(pt==='dock'?' Trucks park on the side it faces.':''));
+  if(pt==='barrel'&&!quiet){sel=i;openPanel()}
+}
+
+/* ---------- tile panel ---------- */
+function contentsHTML(t){
+  const c=t.c,tot=total(c),pk=prodKey(c);
+  let h=`<div class="kv"><span class="sw" style="background:${colorOf(c)}"></span><b>${PNAME[pk]}</b> &nbsp; ${fmt(tot)} of ${capOf(t)} units</div>`;
+  if(tot>0.01){
+    const ing=[['Water',c.w],['Glue',c.g],['Glitter',c.gl],['Paint concentrate',c.p],['Ink base',c.i]].filter(a=>a[1]>0.01).map(a=>a[0]+' '+fmt(a[1])).join(', ');
+    h+=`<div class="kv">${ing}</div>`;
+    if(c.gspec)h+=`<div class="kv">Glitter: ${gName(c.gspec)}</div>`;
+    if(c.pc)h+=`<div class="kv">Paint color: ${c.pc}</div>`;
+    if(c.ic)h+=`<div class="kv">Ink color: ${c.ic}</div>`;
+    h+=`<div class="kv">Mixed: <b>${c.mixed?'yes':'no'}</b> &nbsp; Degassed: <b>${c.degassed?'yes':'no'}</b> &nbsp; Market value: <b>${money(valueOf(c))}</b></div>`;
+  }
+  return h;
+}
+function openPanel(){
+  const t=state.grid[sel];if(!t)return closeAll();
+  let h=`<div class="top"><h3>${NAME[t.t]}${SIZED.has(t.t)?' ('+SZNAME[t.size]+')':''}${DIRECTIONAL.has(t.t)?' '+ARROW[t.dir]:''}</h3><button class="btn" data-act="close">Close</button></div>`;
+  if(t.c)h+=contentsHTML(t);
+  if(t.t==='barrel'){
+    h+=`<div class="note" style="margin-top:6px">Each tap adds up to 40 units.</div>`;
+    h+=`<button class="btn wide blue" data-act="fill" data-k="water">Add water (free)</button>`;
+    if(state.inv.glue>0)h+=`<button class="btn wide" data-act="fill" data-k="glue">Add glue (have ${fmt(state.inv.glue)})</button>`;
+    Object.entries(state.inv.glitter).forEach(([k,v])=>{if(v>0.01)h+=`<button class="btn wide" data-act="fill" data-k="gl:${k}"><span class="sw" style="background:${specCol(k,'#888')}"></span>Add ${gName(k)} (have ${fmt(v)})</button>`});
+    Object.entries(state.inv.paint).forEach(([k,v])=>{if(v>0.01)h+=`<button class="btn wide" data-act="fill" data-k="p:${k}"><span class="sw" style="background:${COLORS[k]}"></span>Add ${k} paint concentrate (have ${fmt(v)})</button>`});
+    Object.entries(state.inv.ink).forEach(([k,v])=>{if(v>0.01)h+=`<button class="btn wide" data-act="fill" data-k="i:${k}"><span class="sw" style="background:${COLORS[k]}"></span>Add ${k} ink base (have ${fmt(v)})</button>`});
+    if(space(t)<0.01)h+=`<div class="note">Barrel is full.</div>`;
+  }
+  if(t.t==='bucket'||t.t==='jar'){
+    const ok=state.orders.filter(o=>matches(o,t));
+    if(ok.length)ok.forEach(o=>{h+=`<button class="btn wide blue" data-act="ship" data-id="${o.id}">Ship: ${orderText(o)} for ${money(o.pay)}</button>`});
+    else{const fit=state.orders.filter(o=>o.cont===t.t&&o.size===t.size);
+      h+=`<div class="note" style="margin-top:6px">${fit.length?'Orders that use this container: '+fit.map(orderText).join('; ')+'. Fill it at least nine tenths full with the exact product.':'No open order uses a '+SZNAME[t.size].toLowerCase()+' '+t.t+'.'}</div>`}
+  }
+  if(t.t==='filler')h+=`<div class="note">When the drum is nine tenths full it seals and rolls onto the conveyor it faces. Trucks pay market value at the dock.</div>`;
+  if(t.c)h+=`<button class="btn wide" data-act="drain">Drain to waste for $2</button><button class="btn wide red" data-act="dump">Dump it on the floor</button>`;
+  if(t.t==='pump'){const P=PUMP[t.size];
+    h+=`<div class="kv">Flow <b>${P.flow}</b> units per tick &nbsp; Pressure <b>${P.psi}</b> psi</div>`;
+    h+=`<div class="kv">Power: <b>${t.pw?'on':'none'}</b> &nbsp; Switch: <b>${t.off?'off':'on'}</b>${t.hold?' &nbsp; Holding, destination full':''}</div>`;
+    h+=`<button class="btn wide ${t.off?'blue':''}" data-act="toggle">${t.off?'Switch pump on':'Switch pump off'}</button>`;}
+  if(DIRECTIONAL.has(t.t))h+=`<button class="btn wide" data-act="rot">Turn it</button>`;
+  if(CONDUIT.has(t.t)){const r=rating(t),g=last.gmap[sel];
+    h+=`<div class="kv">Carries <b>${r.cap}</b> units per tick &nbsp; Rated <b>${r.psi}</b> psi</div>`;
+    h+=`<div class="kv">Now: ${t.burst?'<b style="color:#e53935">BURST</b>':(g?g.psi+' psi':'idle')}</div>`;
+    if(t.burst)h+=`<button class="btn wide blue" data-act="repair">Repair for $5</button>`;}
+  if(t.t==='belt')h+=`<div class="kv">${t.item?'Carrying a drum of <b>'+PNAME[t.item.p]+'</b> worth '+money(t.item.val):'Empty belt'}</div>`;
+  if(t.t==='dock'){const d=t.drums||[];h+=`<div class="kv">Drums waiting: <b>${d.length}</b> of ${DOCK_CAP} &nbsp; Worth ${money(d.reduce((a,b)=>a+b.val,0))}</div><div class="kv">${state.truck.here>0?'Truck is loading now.':'Next truck in '+state.truck.cd+' ticks.'}</div>`;
+    d.forEach(dr=>h+=`<div class="kv"><span class="sw" style="background:${dr.col}"></span>${PNAME[dr.p]} ${fmt(dr.v)} units, ${money(dr.val)}</div>`);}
+  if(t.t==='scrubber')h+=`<div class="kv">Power: <b>${t.pw?'on':'none'}</b></div><div class="note">Scrubs spills within two tiles every tick while powered.</div>`;
+  if(t.t==='level'||t.t==='press')h+=`<div class="kv">Reading: <b>${sensorRead(state.grid,sel,last)}</b></div><div class="note">${t.t==='level'?'Place next to a container. Pumps filling that container stop at ninety five percent instead of spilling.':'Place next to a line or hose to read its pressure.'}</div>`;
+  if(t.t==='power')h+=`<div class="note">Powers pumps and scrubbers touching it, and any wire chain touching it.</div>`;
+  if(t.t==='wire')h+=`<div class="kv">Powered: <b>${last.ps.has(sel)?'yes':'no'}</b></div>`;
+  $('sheet').innerHTML=h;show('sheetWrap');
+}
+$('sheet').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,t=state.grid[sel];
+  if(a==='close'){closeAll();return}
+  if(!t)return;
+  if(a==='fill'){const k=b.dataset.k,amt=Math.min(40,space(t));if(amt<0.01){msg('Barrel is full.');return}
+    const raw=newC();const inv=state.inv;
+    if(k==='water')raw.w=amt;
+    else if(k==='glue'){raw.g=Math.min(amt,inv.glue);raw.degassed=false}
+    else{const [kind,s]=[k.slice(0,k.indexOf(':')),k.slice(k.indexOf(':')+1)];
+      if(kind==='gl'){raw.gl=Math.min(amt,inv.glitter[s]);raw.gspec=s}
+      if(kind==='p'){raw.p=Math.min(amt,inv.paint[s]);raw.pc=s}
+      if(kind==='i'){raw.i=Math.min(amt,inv.ink[s]);raw.ic=s}}
+    const moved=transfer(raw,t.c,amt,capOf(t));
+    if(k==='glue')inv.glue-=moved;else if(k.startsWith('gl:'))inv.glitter[k.slice(3)]-=moved;else if(k.startsWith('p:'))inv.paint[k.slice(2)]-=moved;else if(k.startsWith('i:'))inv.ink[k.slice(2)]-=moved;
+    msg('Added '+fmt(moved)+' units.');}
+  if(a==='drain'){if(state.coins<2)return msg('Not enough money.');state.coins-=2;Object.assign(t.c,newC());msg('Drained to waste.')}
+  if(a==='dump'){addSpill(sel,Math.min(80,total(t.c)),colorOf(t.c));Object.assign(t.c,newC());msg('Dumped on the floor. Grab a mop.')}
+  if(a==='ship'){const o=state.orders.find(x=>x.id===b.dataset.id);if(o&&matches(o,t)){state.coins+=o.pay;state.shipped++;Object.assign(t.c,newC());state.orders=state.orders.filter(x=>x!==o);state.orders.push(genOrder());msg('Shipped! +'+money(o.pay))}}
+  if(a==='toggle'){t.off=!t.off}
+  if(a==='rot'){t.dir=(t.dir+1)%4;refreshNet()}
+  if(a==='repair'){if(state.coins>=5){state.coins-=5;t.burst=false;refreshNet();msg('Repaired.')}else msg('Not enough money.')}
+  save();draw();openPanel();
+});
+
+/* ---------- main menu ---------- */
+function sel3(id,arr,v){return `<select id="${id}">${arr.map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('')}</select>`}
+function openMenu(){
+  const inv=state.inv;
+  const list=(obj,fn)=>Object.entries(obj).filter(a=>a[1]>0.01).map(([k,v])=>`<span class="sw" style="background:${fn(k)}"></span>${k.split('|').join(' ')} ${fmt(v)}`).join('<br>')||'none';
+  const docks=state.grid.filter(t=>t&&t.t==='dock');
+  $('menu').innerHTML=`
+  <div class="top"><h3>Glitter <span style="color:#1e6bff">Mixer</span></h3><button class="btn" data-m="close">Close</button></div>
+  <details open><summary>Workshop</summary>
+    <details><summary>Make glitter</summary>
+      <label>Color</label>${sel3('gc',Object.keys(COLORS))}<label>Size</label>${sel3('gs',GSIZE)}<label>Shape</label>${sel3('gsh',GSHAPE)}
+      <button class="btn wide blue" data-m="glitter">Make glitter batch: 40 units, $30</button></details>
+    <details><summary>Make glue</summary><div class="note">Fresh glue is full of air. Mixing whips more in. Run glue products through a degas unit before shipping.</div>
+      <button class="btn wide blue" data-m="glue">Make glue: 100 units, $20</button></details>
+    <details><summary>Make paint</summary><label>Color</label>${sel3('pcol',Object.keys(COLORS))}
+      <div class="note">Paint concentrate becomes paint once mixed with water in a mixing pod.</div>
+      <button class="btn wide blue" data-m="paint">Make paint concentrate: 40 units, $25</button></details>
+    <details><summary>Make ink</summary><label>Color</label>${sel3('icol',Object.keys(COLORS))}
+      <div class="note">Ink base becomes ink once mixed with water. Add glitter for glitter ink. Ink stains bad when it spills.</div>
+      <button class="btn wide blue" data-m="ink">Make ink base: 40 units, $35</button></details>
+    <details><summary>Make hose from rolls</summary><div class="note">One roll cuts into eight hose pieces. Hose bends anywhere but only holds 25 psi.</div>
+      <button class="btn wide blue" data-m="hose">Cut a hose roll: $30</button></details>
+    <details><summary>Make electric pathways</summary><div class="note">Place a power supply from the Power menu, then drag wire from it to every pump and scrubber. Green dot means powered, red means no power.</div></details>
+  </details>
+  <details><summary>Cleanup</summary>
+    <div class="kv">Dirty tiles: <b>${Object.keys(state.spills).length}</b> &nbsp; Absorbent pads: <b>${inv.pads}</b></div>
+    <button class="btn wide blue" data-m="pads">Buy ten absorbent pads: $20</button>
+    <label>Ink spill color</label>${sel3('spcol',Object.keys(COLORS),state.spillColor)}
+    <div class="note">Spills come from overflows, bursts, dumping containers and the ink spill tool. They spread when big. The safety inspector fines every dirty tile. Mop is free and slow, a pad clears one spill, a powered floor scrubber cleans everything near it.</div></details>
+  <details><summary>Orders</summary>
+    ${state.orders.map(o=>`<div class="order">${orderText(o)} <span class="pay">${money(o.pay)}</span></div>`).join('')}
+    <button class="btn wide" data-m="reroll">New order list: $15</button>
+    <div class="note">Fill the matching bucket or jar at least nine tenths full, select it, then ship.</div></details>
+  <details><summary>Shipping and trucks</summary>
+    <div class="kv">Loading docks: <b>${docks.length}</b> &nbsp; ${docks.length?(state.truck.here>0?'Truck is at the dock.':'Next truck in '+state.truck.cd+' ticks.'):'Build a loading dock to get trucks.'}</div>
+    <div class="kv">Drums hauled: <b>${state.hauled}</b> for <b>${money(state.haulCash)}</b></div>
+    <div class="note">Drum filler fills like any tank. When full it seals a drum onto the conveyor it faces. Conveyors carry drums to a loading dock, which holds eight. A truck comes by on a schedule and pays market value for everything on the dock.</div>
+    <table><tr><th>Product</th><th>Per unit</th></tr>${Object.entries(MARKET).filter(([k])=>k!=='empty').map(([k,v])=>`<tr><td>${PNAME[k]}</td><td>$${v}</td></tr>`).join('')}</table>
+    <div class="note">Degassed glitter glue sells for half again as much.</div></details>
+  <details><summary>Inventory</summary><div class="kv">Glue: ${fmt(inv.glue)}<br>Hose pieces: ${inv.hose}<br>Absorbent pads: ${inv.pads}<br><b>Glitter</b><br>${list(inv.glitter,k=>specCol(k,'#888'))}<br><b>Paint concentrate</b><br>${list(inv.paint,k=>COLORS[k])}<br><b>Ink base</b><br>${list(inv.ink,k=>COLORS[k])}</div>
+    <div class="kv" style="margin-top:6px">Shipped orders: ${state.shipped} &nbsp; Spills and bursts: ${state.mess}</div></details>
+  <details><summary>Diagram generator</summary><div class="note">Turns your floor into a clean process diagram with tags and a parts list. It crops to the area you built.</div>
+    <button class="btn wide blue" data-m="diagram">Make diagram of my floor</button></details>
+  <details><summary>Read diagram challenge</summary><div class="note">Study a print, then build the system from it anywhere on the floor. The checker compares every pump run and sensor, not tile positions.</div>
+    ${CHALLENGES.map((c,k)=>`<button class="btn wide ${state.done[k]?'':'blue'}" data-m="ch" data-k="${k}">${state.done[k]?'Done: ':''}${c.name}</button>`).join('')}
+    ${state.challenge!==null?`<button class="btn wide" data-m="chshow">View current print</button><button class="btn wide blue" data-m="check">Check my build</button>`:''}</details>
+  <details><summary>How it plays</summary><div class="note">Top down plant floor. Pick parts from the labeled menus above the floor. Tap to place one, drag to lay a run of line, wire or conveyor. Drag with Select to pan, pinch or use the corner buttons to zoom out and build big.<br><br>Barrels hold raw stock. A pump pulls from whatever sits behind its triangle and pushes to whatever sits in front, through lines or hose. Mixing pods blend and only release once mixed. Degas units pull air and only release once degassed. Buckets and jars fill orders. Drum fillers, conveyors and docks export in bulk by truck.<br><br>Glitter water is water plus glitter. Glitter glue is glue plus glitter, degassed. Paint is water plus paint concentrate. Ink is water plus ink base. Add glitter to paint or ink for the glitter versions.<br><br>Pump pressure must stay under the rating of every line it pushes into or it bursts and spills: small line 30 psi, medium 60, large 120, hose 25. Small pump 20 psi, medium 45, large 90.</div></details>
+  <details><summary>Game</summary>
+    <button class="btn wide" data-m="speed">Sim speed: ${state.speed}x (tap to change)</button>
+    <button class="btn wide" data-m="clearfloor">Clear the floor (refund half)</button><button class="btn wide red" data-m="reset">Start a new game</button></details>`;
+  show('menuWrap');
+}
+$('menu').addEventListener('change',e=>{if(e.target.id==='spcol'){state.spillColor=e.target.value;save()}});
+$('menu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m,inv=state.inv;
+  const buy=n=>{if(state.coins<n){msg('Not enough money.');return false}state.coins-=n;return true};
+  if(m==='close'){closeAll();return}
+  if(m==='glitter'&&buy(30)){const k=$('gc').value+'|'+$('gs').value+'|'+$('gsh').value;inv.glitter[k]=(inv.glitter[k]||0)+40;msg('Made '+gName(k)+'.')}
+  if(m==='glue'&&buy(20)){inv.glue+=100;msg('Made glue.')}
+  if(m==='paint'&&buy(25)){const k=$('pcol').value;inv.paint[k]=(inv.paint[k]||0)+40;msg('Made '+k+' paint concentrate.')}
+  if(m==='ink'&&buy(35)){const k=$('icol').value;inv.ink[k]=(inv.ink[k]||0)+40;msg('Made '+k+' ink base.')}
+  if(m==='hose'&&buy(30)){inv.hose+=8;msg('Cut eight hose pieces.')}
+  if(m==='pads'&&buy(20)){inv.pads+=10;msg('Ten absorbent pads on the shelf.')}
+  if(m==='reroll'&&buy(15)){state.orders=[genOrder(),genOrder(),genOrder()];msg('Fresh orders posted.')}
+  if(m==='speed'){state.speed=state.speed>=4?1:state.speed*2;restartTimer()}
+  if(m==='diagram'){closeAll();showDiagram();return}
+  if(m==='ch'){state.challenge=+b.dataset.k;closeAll();showChallenge();save();return}
+  if(m==='chshow'){closeAll();showChallenge();return}
+  if(m==='check'){closeAll();checkChallenge();return}
+  if(m==='clearfloor'){state.grid.forEach((t,i)=>{if(!t)return;if(t.t==='hose')inv.hose++;else state.coins+=Math.floor(costOf(t.t,t.size)/2);state.grid[i]=null});sel=-1;refreshNet();msg('Floor cleared.')}
+  if(m==='reset'){if(b.dataset.sure){state=fresh();sel=-1;refreshNet();markCats();msg('New game.')}else{b.dataset.sure='1';b.textContent='Tap again to wipe everything';return}}
+  save();draw();
+  const openKeys=[...document.querySelectorAll('#menu details')].map(d=>d.open);
+  openMenu();[...document.querySelectorAll('#menu details')].forEach((d,k)=>d.open=openKeys[k]);
+});
+
+/* ---------- diagrams & challenges ---------- */
+function bom(G){const m={};G.forEach(t=>{if(!t)return;const k=NAME[t.t]+(SIZED.has(t.t)?' '+SZNAME[t.size]:'');m[k]=(m[k]||0)+1});
+  return `<table><tr><th>Part</th><th>Qty</th></tr>${Object.entries(m).sort().map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')||'<tr><td colspan="2">Floor is empty</td></tr>'}</table>`}
+function diagramSVG(G,title){const r=renderSVG(G,{diagram:true,title,last:{gmap:{},ps:new Set()}});const v=r.VB;return `<svg class="dia" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" xmlns="http://www.w3.org/2000/svg">${r.inner}</svg>`}
+function showDiagram(){
+  $('full').innerHTML=`<div class="top"><h3>Diagram of your floor</h3><button class="btn" data-f="close">Close</button></div>${diagramSVG(state.grid,'GLITTER MIXER FLOOR PLAN')}${bom(state.grid)}`;
+  show('fullWrap');
+}
+function gridFrom(list){const G=Array(COLS*ROWS).fill(null);list.forEach(([t,x,y,s,d])=>{const nt={t,size:s||'M',dir:d===undefined?1:d};if(CONTAINERS.has(t))nt.c=newC();G[idx(x,y)]=nt});return G}
+function showChallenge(){
+  const k=state.challenge,c=CHALLENGES[k],G=gridFrom(c.tiles);
+  $('full').innerHTML=`<div class="top"><h3>Print: ${c.name}</h3><button class="btn" data-f="close">Close</button></div>
+  <div class="note">${c.tip} Build it anywhere on your floor. Placement can differ, connections must match.</div>
+  ${diagramSVG(G,'CHALLENGE PRINT: '+c.name.toUpperCase())}${bom(G)}
+  <button class="btn wide blue" data-f="build">Go build it</button><button class="btn wide" data-f="check">Check my build</button>`;
+  show('fullWrap');
+}
+function signature(G){
+  const ps=powerSet(G),{gmap}=buildGroups(G),out=[];
+  const ty=j=>G[j].t+(SIZED.has(G[j].t)?G[j].size:'');
+  G.forEach((t,i)=>{
+    if(!t)return;
+    if(t.t==='pump'){const p=ports(G,i),A=side(G,gmap,p.inp),Bs=side(G,gmap,p.out);
+      const cond=S=>S&&S.group?[...new Set(S.group.tiles.map(ty))].sort().join('+'):'direct';
+      out.push(['pump'+t.size,pumpPowered(G,i,ps)?'powered':'dead',A?A.containers.map(ty).sort().join('+'):'none',cond(A),Bs?Bs.containers.map(ty).sort().join('+'):'none',cond(Bs)].join('|'));}
+    if(t.t==='level')out.push('level|'+neighbors(i).filter(j=>G[j]&&CONTAINERS.has(G[j].t)).map(ty).sort().join('+'));
+    if(t.t==='press')out.push('press|'+[...new Set(neighbors(i).filter(j=>G[j]&&CONDUIT.has(G[j].t)).map(ty))].sort().join('+'));
+    if(t.t==='filler'){let j=ahead(i,t.dir),n=0;const seen=new Set();while(j>=0&&G[j]&&G[j].t==='belt'&&!seen.has(j)){seen.add(j);n++;j=ahead(j,G[j].dir)}out.push('export|'+(j>=0&&G[j]&&G[j].t==='dock'?'dock':'none'))}
+  });
+  return out.sort();
+}
+function checkChallenge(){
+  if(state.challenge===null)return;
+  const want=signature(gridFrom(CHALLENGES[state.challenge].tiles)),have=signature(state.grid);
+  const pool=[...have];let hit=0;want.forEach(w=>{const k=pool.indexOf(w);if(k>=0){hit++;pool.splice(k,1)}});
+  if(hit===want.length&&pool.length===0){
+    if(!state.done[state.challenge]){state.coins+=150;state.done[state.challenge]=true;msg('Print matched! +$150')}else msg('Print matched again.');
+  }else msg('Matched '+hit+' of '+want.length+' runs and sensors'+(pool.length?', plus '+pool.length+' extra':'')+'. Keep building.');
+  save();draw();
+}
+$('full').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
+  if(f==='close'||f==='build'){closeAll();if(f==='build'){tool='select';markCats();msg('Build: '+CHALLENGES[state.challenge].name+'. Check it from the menu.')}}
+  if(f==='check'){closeAll();checkChallenge()}});
+
+/* ---------- overlays & run ---------- */
+function show(id){$(id).classList.add('show')}
+function closeAll(){['dropWrap','menuWrap','sheetWrap','fullWrap'].forEach(id=>$(id).classList.remove('show'));sel=-1;draw()}
+['dropWrap','menuWrap','sheetWrap','fullWrap'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id===id)closeAll()}));
+$('hamb').onclick=openMenu;
+function restartTimer(){clearInterval(timer);if(running)timer=setInterval(()=>{tick();if($('sheetWrap').classList.contains('show')&&sel>=0)openPanel()},450/state.speed)}
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Pause':'Run';$('run').classList.toggle('blue',!running);restartTimer();if(running)msg('Plant running.');else{save();msg('Paused.')}};
+
+load();buildCats();refreshNet();draw();
+</script>
+</body>
+</html>

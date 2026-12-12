@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Glitter Mixer</title>
+<style>
+:root{--blue:#1e6bff;--ink:#111;--paper:#fffdf7;--soft:#eaf2ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:grid;grid-template-rows:54px 142px 1fr 44px}
+header{display:grid;grid-template-columns:48px 1fr 76px 84px;align-items:center;gap:6px;padding:0 6px;border-bottom:3px solid var(--ink);background:#fff}
+.btn{height:40px;border:3px solid var(--ink);border-radius:8px;background:#fff;font-weight:800;font-size:14px;color:var(--ink);box-shadow:2px 2px 0 var(--ink);padding:0 8px}
+.btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.red{background:#ff5252;color:#fff}
+.btn.wide{width:100%;margin:4px 0;text-align:left}
+#title{font-weight:900;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title span{color:var(--blue)}
+#coins{font-weight:900;text-align:right;font-size:15px;border:3px solid var(--ink);border-radius:8px;padding:8px 6px;background:var(--soft)}
+#palette{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(3,42px);gap:4px;padding:5px 6px;border-bottom:3px solid var(--ink);background:var(--soft)}
+.pal{border:2px solid var(--ink);border-radius:6px;background:#fff;font-size:11px;font-weight:800;padding:0;line-height:1.05;color:var(--ink)}
+.pal.on{background:var(--blue);color:#fff}
+.pal.sz.on{background:#111;color:#fff}
+#stage{position:relative;overflow:hidden;background:#fff}
+#board{width:100%;height:100%;display:block;touch-action:manipulation}
+#status{border-top:3px solid var(--ink);display:flex;align-items:center;padding:0 10px;font-size:13px;font-weight:700;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;z-index:10}
+.overlay.show{display:block}
+#menu{position:absolute;left:0;top:0;bottom:0;width:min(86vw,380px);background:#fff;border-right:3px solid var(--ink);overflow-y:auto;padding:10px}
+.sheet{position:absolute;left:6px;right:6px;bottom:50px;max-height:68%;background:#fff;border:3px solid var(--ink);border-radius:10px;overflow-y:auto;padding:10px;box-shadow:4px 4px 0 var(--ink)}
+.full{position:absolute;inset:8px;background:#fff;border:3px solid var(--ink);border-radius:10px;overflow:auto;padding:10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.top h3{margin:0;font-size:17px}
+details{border:2px solid var(--ink);border-radius:8px;margin:8px 0;padding:6px 8px;background:#fff}
+details[open]{background:#f6f9ff}
+summary{font-weight:900;cursor:pointer;color:var(--ink)}
+summary::marker{color:var(--blue)}
+label{display:block;font-size:12px;font-weight:800;margin-top:6px}
+select{width:100%;height:36px;border:2px solid var(--ink);border-radius:6px;font-size:14px;background:#fff}
+.kv{font-size:13px;line-height:1.5}
+.kv b{color:var(--blue)}
+.order{border:2px solid var(--ink);border-radius:8px;padding:6px;margin:6px 0;font-size:13px;background:#fff}
+.order .pay{font-weight:900;color:var(--blue)}
+.note{font-size:12px;color:#333;line-height:1.45}
+table{border-collapse:collapse;font-size:12px;width:100%;margin-top:8px}
+td,th{border:1.5px solid var(--ink);padding:3px 5px;text-align:left}
+th{background:var(--soft)}
+svg.dia{width:100%;height:auto;border:2px solid var(--ink);border-radius:6px;background:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="btn" id="hamb" aria-label="Menu">&#9776;</button>
+    <div id="title">Glitter <span>Mixer</span></div>
+    <button class="btn blue" id="run">Run</button>
+    <div id="coins">$0</div>
+  </header>
+  <div id="palette"></div>
+  <div id="stage"><svg id="board" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="status">Pick a part, tap the floor to place it.</div>
+</div>
+
+<div class="overlay" id="menuWrap"><div id="menu"></div></div>
+<div class="overlay" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
+<div class="overlay" id="fullWrap"><div class="full" id="full"></div></div>
+
+<script>
+const SAVE_KEY='glittermixer-v1';
+const COLS=8,ROWS=11,CELL=40;
+const DX=[0,1,0,-1],DY=[-1,0,1,0];
+const PUMP={S:{flow:2,psi:20},M:{flow:5,psi:45},L:{flow:10,psi:90}};
+const LINE={S:{cap:3,psi:30},M:{cap:6,psi:60},L:{cap:12,psi:120}};
+const HOSE={cap:4,psi:25};
+const CAPS={barrel:{M:200},degas:{M:80},pod:{M:100},bucket:{S:20,M:40,L:80},jar:{S:4,M:8,L:15}};
+const COST={barrel:40,degas:120,pod:150,level:25,press:20,power:80,wire:2,hose:0,
+  pump:{S:30,M:60,L:120},line:{S:3,M:5,L:9},bucket:{S:8,M:15,L:25},jar:{S:4,M:6,L:9}};
+const NAME={barrel:'Barrel',pump:'Pump',line:'Line',hose:'Hose',bucket:'Bucket',jar:'Jar',degas:'Degas Unit',pod:'Mixing Pod',level:'Level Sensor',press:'Pressure Sensor',power:'Power Supply',wire:'Wire'};
+const SIZED=new Set(['pump','line','bucket','jar']);
+const CONTAINERS=new Set(['barrel','bucket','jar','degas','pod']);
+const SINKS=new Set(['bucket','jar']);
+const CONDUIT=new Set(['line','hose']);
+const SZNAME={S:'Small',M:'Medium',L:'Large'};
+const GCOL={Blue:'#1e6bff',Silver:'#b9c1cc',Gold:'#e0b100',Pink:'#ff5fae',Green:'#22b35e',Purple:'#8a4dff'};
+const GSIZE=['Fine','Chunky','Jumbo'],GSHAPE=['Hex','Star','Heart','Square'];
+const PCOL={Blue:'#1e6bff',Red:'#e53935',Yellow:'#f5c400',White:'#eeeeee',Green:'#22b35e',Pink:'#ff5fae'};
+const COMP={'w':'water','g':'glue','gl':'glitter','p':'paintconc','gl,w':'glitterwater','g,gl':'glitterglue','p,w':'paint','gl,p,w':'glitterpaint'};
+const PNAME={empty:'Empty',water:'Water',glue:'Glue',glitter:'Dry glitter',paintconc:'Paint concentrate',glitterwater:'Glitter water',glitterglue:'Glitter glue',paint:'Paint',glitterpaint:'Glitter paint',unmixed:'Unmixed slurry',sludge:'Sludge'};
+const OT=['glitterwater','glitterglue','paint','glitterpaint'];
+
+const PALETTE=[
+ ['select','Select'],['rotate','Rotate'],['erase','Erase'],['S','Small'],['M','Medium'],['L','Large'],
+ ['barrel','Barrel'],['pump','Pump'],['line','Line'],['hose','Hose'],['bucket','Bucket'],['jar','Jar'],
+ ['degas','Degas<br>Unit'],['pod','Mixing<br>Pod'],['level','Level<br>Sensor'],['press','Press<br>Sensor'],['power','Power'],['wire','Wire']
+];
+
+const CHALLENGES=[
+ {name:'Water to a bucket',tip:'A powered pump pulls from a barrel and pushes through medium line into a medium bucket.',
+  tiles:[['barrel',1,2],['pump',2,2,'M',1],['line',3,2,'M'],['line',4,2,'M'],['bucket',5,2,'M'],['power',2,1]]},
+ {name:'Glitter water jar line',tip:'Two barrels feed a mixing pod. A second pump fills a jar guarded by a level sensor.',
+  tiles:[['barrel',1,1],['line',1,2,'S'],['barrel',1,3],['pump',2,2,'S',1],['line',3,2,'S'],['pod',4,2],['pump',5,2,'S',1],['line',6,2,'S'],['line',6,3,'S'],['jar',6,4,'M'],['level',5,4],['power',2,1],['wire',3,1],['wire',4,1],['wire',5,1]]},
+ {name:'Glitter glue with degas',tip:'Mix, then hose into a degas unit, then pump into a small jar. A pressure sensor watches the hose.',
+  tiles:[['barrel',0,5],['line',0,6,'M'],['barrel',0,7],['pump',1,6,'S',1],['line',2,6,'M'],['pod',3,6],['pump',4,6,'S',1],['hose',5,6],['hose',5,7],['degas',5,8],['pump',6,8,'S',1],['line',7,8,'S'],['jar',7,9,'S'],['press',4,7],['power',1,5],['wire',2,5],['wire',3,5],['wire',4,5],['wire',5,5],['wire',6,5],['wire',6,6],['wire',6,7]]},
+ {name:'Big paint line',tip:'Large pumps and large line drop paint downhill into a large bucket with level and pressure sensors.',
+  tiles:[['barrel',1,1],['line',2,1,'L'],['barrel',3,1],['pump',2,2,'L',2],['line',2,3,'L'],['pod',2,4],['pump',2,5,'L',2],['line',2,6,'L'],['line',2,7,'L'],['bucket',2,8,'L'],['level',3,8],['press',1,7],['power',1,2],['wire',1,3],['wire',1,4],['wire',1,5]]}
+];
+
+let state;
+function newC(){return {w:0,g:0,gl:0,p:0,gspec:null,pc:null,mixed:true,degassed:true,prog:0,dprog:0}}
+function fresh(){
+  return {grid:Array(COLS*ROWS).fill(null),coins:600,inv:{glue:0,hose:6,glitter:{},paint:{}},orders:[genOrder(),genOrder(),genOrder()],mess:0,shipped:0,tick:0,challenge:null,done:{}};
+}
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(s&&s.grid&&s.grid.length===COLS*ROWS){state=s;return}}catch(e){}
+  state=fresh();
+}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(state))}catch(e){}}
+
+let tool='select',size='M',running=false,sel=-1,last={gmap:{},groups:[],ps:new Set()},timer=null;
+const $=id=>document.getElementById(id);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const idx=(x,y)=>y*COLS+x;
+const inb=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS;
+const total=c=>c.w+c.g+c.gl+c.p;
+const capOf=t=>CAPS[t.t][t.size]||CAPS[t.t].M;
+const space=t=>capOf(t)-total(t.c);
+const costOf=(t,s)=>typeof COST[t]==='object'?COST[t][s]:COST[t];
+const fmt=n=>Math.round(n*10)/10;
+function msg(m){$('status').textContent=m}
+
+function compKey(c){const tot=total(c);if(tot<0.01)return 'empty';return ['g','gl','p','w'].filter(k=>c[k]>0.03*tot).join(',')}
+function prodKey(c){const k=compKey(c);if(k==='empty')return k;if(k.includes(',')&&!c.mixed)return 'unmixed';return COMP[k]||'sludge'}
+function gName(g){return g==='mixed'?'mixed glitter':g.split('|').join(' ')+' glitter'}
+
+function transfer(a,b,amt,capB){
+  const ta=total(a);if(ta<0.01)return 0;
+  amt=Math.min(amt,ta,capB-total(b));if(amt<=0.0001)return 0;
+  const pa=compKey(a),pb=compKey(b),empty=total(b)<0.01,r=amt/ta;
+  const mGl=a.gl*r,mP=a.p*r;
+  for(const k of ['w','g','gl','p']){const m=a[k]*r;a[k]-=m;b[k]+=m}
+  if(mGl>0.001){if(!b.gspec)b.gspec=a.gspec;else if(a.gspec&&b.gspec!==a.gspec)b.gspec='mixed'}
+  if(mP>0.001){if(!b.pc)b.pc=a.pc;else if(a.pc&&b.pc!==a.pc)b.pc='mixed'}
+  if(empty){b.mixed=a.mixed;b.degassed=a.degassed}
+  else{b.mixed=b.mixed&&a.mixed&&pa===pb;b.degassed=b.degassed&&a.degassed}
+  if(!b.mixed)b.prog=0;
+  if(!b.degassed)b.dprog=0;
+  if(total(a)<0.01)Object.assign(a,newC());
+  return amt;
+}
+
+function genOrder(){
+  const prod=pick(OT);
+  const cont=prod==='paint'?pick(['bucket','bucket','jar']):pick(['jar','bucket']);
+  const sz=pick(['S','M','L']);
+  const o={id:Math.random().toString(36).slice(2),prod,cont,size:sz};
+  if(prod.includes('glitter'))o.gspec=pick(Object.keys(GCOL))+'|'+pick(GSIZE)+'|'+pick(GSHAPE);
+  if(prod.includes('paint'))o.pc=pick(Object.keys(PCOL));
+  o.deg=prod==='glitterglue';
+  o.pay=Math.round(CAPS[cont][sz]*5+25+(o.deg?40:0)+(o.gspec&&o.pc?20:0));
+  return o;
+}
+function orderText(o){
+  let s=SZNAME[o.size]+' '+o.cont+' of '+PNAME[o.prod];
+  const bits=[];
+  if(o.gspec)bits.push(gName(o.gspec));
+  if(o.pc)bits.push(o.pc+' paint');
+  if(o.deg)bits.push('degassed');
+  if(bits.length)s+=' ('+bits.join(', ')+')';
+  return s;
+}
+function matches(o,t){
+  if(!t||!t.c)return false;
+  return t.t===o.cont&&t.size===o.size&&total(t.c)>=0.9*capOf(t)&&prodKey(t.c)===o.prod&&(!o.gspec||t.c.gspec===o.gspec)&&(!o.pc||t.c.pc===o.pc)&&(!o.deg||t.c.degassed);
+}
+
+/* ---------- networks ---------- */
+function rating(t){return t.t==='hose'?HOSE:LINE[t.size]}
+function powerSet(G){
+  const s=new Set(),q=[];
+  G.forEach((t,i)=>{if(t&&t.t==='power'){s.add(i);q.push(i)}});
+  while(q.length){const i=q.shift(),x=i%COLS,y=(i/COLS)|0;
+    for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))continue;const j=idx(nx,ny),t=G[j];
+      if(t&&t.t==='wire'&&!s.has(j)){s.add(j);q.push(j)}}}
+  return s;
+}
+function pumpPowered(G,i,ps){const x=i%COLS,y=(i/COLS)|0;for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(inb(nx,ny)&&ps.has(idx(nx,ny)))return true}return false}
+function buildGroups(G){
+  const gmap={},groups=[];
+  G.forEach((t,i)=>{
+    if(!t||!CONDUIT.has(t.t)||t.burst||gmap[i])return;
+    const g={tiles:[],containers:new Set(),cap:Infinity,minPsi:Infinity,psi:0,color:null};
+    const q=[i];gmap[i]=g;
+    while(q.length){const k=q.shift(),tk=G[k];g.tiles.push(k);const r=rating(tk);g.cap=Math.min(g.cap,r.cap);g.minPsi=Math.min(g.minPsi,r.psi);
+      const x=k%COLS,y=(k/COLS)|0;
+      for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))continue;const j=idx(nx,ny),n=G[j];if(!n)continue;
+        if(CONDUIT.has(n.t)&&!n.burst&&!gmap[j]){gmap[j]=g;q.push(j)}
+        else if(CONTAINERS.has(n.t))g.containers.add(j);}}
+    groups.push(g);
+  });
+  return {gmap,groups};
+}
+function ports(G,i){const t=G[i],x=i%COLS,y=(i/COLS)|0;const ix=x-DX[t.dir],iy=y-DY[t.dir],ox=x+DX[t.dir],oy=y+DY[t.dir];
+  return {inp:inb(ix,iy)?idx(ix,iy):-1,out:inb(ox,oy)?idx(ox,oy):-1}}
+function side(G,gmap,j){
+  if(j<0)return null;const t=G[j];if(!t)return null;
+  if(CONTAINERS.has(t.t))return {containers:[j],cap:Infinity,group:null};
+  if(CONDUIT.has(t.t)&&!t.burst){const g=gmap[j];return {containers:[...g.containers],cap:g.cap,group:g}}
+  return null;
+}
+function neighbors(i){const x=i%COLS,y=(i/COLS)|0,a=[];for(let d=0;d<4;d++){const nx=x+DX[d],ny=y+DY[d];if(inb(nx,ny))a.push(idx(nx,ny))}return a}
+function hasSensor(G,j,type){return neighbors(j).some(k=>G[k]&&G[k].t===type)}
+
+/* ---------- simulation ---------- */
+function tick(){
+  const G=state.grid;state.tick++;
+  const ps=powerSet(G);let {gmap,groups}=buildGroups(G);
+  let notes=[];
+  G.forEach((t,i)=>{
+    if(!t||t.t!=='pump')return;
+    t.run=false;t.hold=false;t.pw=pumpPowered(G,i,ps);
+    if(t.off||!t.pw)return;
+    const {inp,out}=ports(G,i);
+    const A=side(G,gmap,inp),B=side(G,gmap,out);if(!A||!B)return;
+    const P=PUMP[t.size];
+    if(B.group){
+      B.group.psi=Math.max(B.group.psi,P.psi);
+      if(B.group.minPsi<P.psi){
+        const bi=B.group.tiles.find(j=>rating(G[j]).psi<P.psi);
+        G[bi].burst=true;state.mess++;state.coins=Math.max(0,state.coins-10);
+        notes.push(NAME[G[bi].t]+' burst. '+SZNAME[t.size]+' pump pushes '+P.psi+' psi, that '+G[bi].t.toLowerCase()+' holds '+rating(G[bi]).psi+'.');
+        ({gmap,groups}=buildGroups(G));return;
+      }
+    }
+    const srcs=A.containers.filter(j=>{const n=G[j];return !SINKS.has(n.t)&&total(n.c)>0.01&&!B.containers.includes(j)&&!(n.t==='pod'&&!n.c.mixed)&&!(n.t==='degas'&&!n.c.degassed)});
+    const dsts=B.containers.filter(j=>!A.containers.includes(j));
+    if(!srcs.length||!dsts.length)return;
+    const flow=Math.min(P.flow,A.cap,B.cap);
+    const open=dsts.filter(j=>{const g=hasSensor(G,j,'level');return space(G[j])>0.01&&(!g||total(G[j].c)<0.95*capOf(G[j]))});
+    if(!open.length){
+      if(dsts.every(j=>hasSensor(G,j,'level'))){t.hold=true;return}
+      let lost=0;srcs.forEach(s=>{const c=G[s].c,tt=total(c),m=Math.min(tt,flow/srcs.length),r=m/tt;['w','g','gl','p'].forEach(k=>c[k]-=c[k]*r);lost+=m;if(total(c)<0.01)Object.assign(c,newC())});
+      state.mess++;state.coins=Math.max(0,state.coins-1);
+      notes.push('Overflow! Spilled '+fmt(lost)+' units. A level sensor next to the container stops the pump.');
+      return;
+    }
+    const d=open[0];let moved=0;const per=flow/srcs.length;let col=null;
+    srcs.forEach(s=>{col=col||colorOf(G[s].c);moved+=transfer(G[s].c,G[d].c,per,capOf(G[d]))});
+    if(moved>0){t.run=true;if(A.group)A.group.color=col;if(B.group)B.group.color=col}
+  });
+  G.forEach(t=>{
+    if(!t||!t.c)return;const c=t.c,tot=total(c);if(tot<0.01)return;
+    if(!compKey(c).includes(','))c.mixed=true;
+    if(t.t==='pod'&&!c.mixed){c.prog++;if(c.prog>=4){c.mixed=true;c.prog=0;if(c.g>0.03*tot){c.degassed=false;c.dprog=0}}}
+    if(t.t==='degas'&&!c.degassed){c.dprog++;if(c.dprog>=5){c.degassed=true;c.dprog=0}}
+  });
+  last={gmap,groups,ps};
+  if(notes.length)msg(notes[notes.length-1]);
+  draw();if(state.tick%5===0)save();
+}
+function refreshNet(){const G=state.grid;const ps=powerSet(G);const r=buildGroups(G);G.forEach((t,i)=>{if(t&&t.t==='pump')t.pw=pumpPowered(G,i,ps)});last={gmap:r.gmap,groups:r.groups,ps}}
+
+/* ---------- color ---------- */
+function hex(h){h=h.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
+function colorOf(c){
+  const tot=total(c);if(tot<0.01)return '#ffffff';
+  const parts=[['#bfe3ff',c.w,1],['#fff1c2',c.g,1],[c.gspec&&c.gspec!=='mixed'?GCOL[c.gspec.split('|')[0]]:'#8a8a8a',c.gl,3],[c.pc&&c.pc!=='mixed'?PCOL[c.pc]:'#6b5f55',c.p,4]];
+  let r=0,g=0,b=0,wt=0;parts.forEach(([h,v,k])=>{if(v<=0)return;const [R,G2,B]=hex(h);r+=R*v*k;g+=G2*v*k;b+=B*v*k;wt+=v*k});
+  if(!wt)return '#ffffff';
+  const to=n=>Math.round(n/wt).toString(16).padStart(2,'0');return '#'+to(r)+to(g)+to(b);
+}
+
+/* ---------- render ---------- */
+function linkConduit(G,i,d){
+  const x=i%COLS,y=(i/COLS)|0,nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))return false;
+  const j=idx(nx,ny),n=G[j];if(!n)return false;
+  if(CONDUIT.has(n.t)||CONTAINERS.has(n.t))return true;
+  if(n.t==='pump'){const p=ports(G,j);return p.inp===i||p.out===i}
+  return false;
+}
+function linkWire(G,i,d){
+  const x=i%COLS,y=(i/COLS)|0,nx=x+DX[d],ny=y+DY[d];if(!inb(nx,ny))return false;
+  const n=G[idx(nx,ny)];return !!n&&(n.t==='wire'||n.t==='power'||n.t==='pump');
+}
+function fillCircle(cx,cy,R,t,D){
+  if(D||!t.c)return '';const f=Math.min(1,total(t.c)/capOf(t));if(f<0.01)return '';
+  let s=`<circle cx="${cx}" cy="${cy}" r="${(R*Math.sqrt(f)).toFixed(1)}" fill="${colorOf(t.c)}"/>`;
+  if(t.c.gl>0.01)s+=sparkle(cx,cy,R*Math.sqrt(f)*0.7);
+  return s;
+}
+function sparkle(cx,cy,r){let s='';const n=5;for(let k=0;k<n;k++){const a=k*2.4+state.tick*0.3,rr=r*((k*37)%10)/10;s+=`<circle cx="${(cx+Math.cos(a)*rr).toFixed(1)}" cy="${(cy+Math.sin(a)*rr).toFixed(1)}" r="1.3" fill="#fff" stroke="#111" stroke-width=".4"/>`}return s}
+function renderSVG(G,o){
+  const D=!!o.diagram,W=COLS*CELL,H=ROWS*CELL+(D?96:0);
+  let s='';
+  if(!D){for(let x=0;x<=COLS;x++)s+=`<line x1="${x*CELL}" y1="0" x2="${x*CELL}" y2="${ROWS*CELL}" stroke="#dbe6fb" stroke-width="1"/>`;
+    for(let y=0;y<=ROWS;y++)s+=`<line x1="0" y1="${y*CELL}" x2="${W}" y2="${y*CELL}" stroke="#dbe6fb" stroke-width="1"/>`;}
+  else s+=`<rect x="1" y="1" width="${W-2}" height="${H-2}" fill="#fff" stroke="#111" stroke-width="2"/>`;
+  const L=o.last||{gmap:{},ps:new Set()};
+  const tags={};const tagOf=(t,p)=>{tags[p]=(tags[p]||0)+1;return p+'-'+tags[p]};
+  const tagText=(cx,cy,txt)=>D?`<text x="${cx}" y="${cy+19}" font-size="6.5" text-anchor="middle" font-weight="700" fill="#111">${txt}</text>`:'';
+  // wires
+  G.forEach((t,i)=>{if(!t||t.t!=='wire')return;const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20;const on=!D&&L.ps.has(i);
+    for(let d=0;d<4;d++)if(linkWire(G,i,d))s+=`<line x1="${cx}" y1="${cy}" x2="${cx+DX[d]*20}" y2="${cy+DY[d]*20}" stroke="${on?'#1e6bff':'#7fa6f0'}" stroke-width="${D?1.4:3}" stroke-dasharray="${D?'2 2':'5 3'}"/>`;
+    s+=`<circle cx="${cx}" cy="${cy}" r="${D?2:3.5}" fill="#1e6bff"/>`;});
+  // conduits
+  G.forEach((t,i)=>{if(!t||!CONDUIT.has(t.t))return;const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20;
+    const hose=t.t==='hose';const w=D?(hose?2:{S:1.6,M:2.6,L:3.8}[t.size]):(hose?7:{S:5,M:8,L:12}[t.size]);
+    const g=L.gmap[i];const col=!D&&g&&g.color?g.color:null;
+    for(let d=0;d<4;d++)if(linkConduit(G,i,d)){
+      const x2=cx+DX[d]*20,y2=cy+DY[d]*20;
+      s+=`<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${hose&&!D?'#3d4a5c':'#111'}" stroke-width="${w}" stroke-linecap="round" ${hose?`stroke-dasharray="${D?'4 2':'6 3'}"`:''}/>`;
+      if(col)s+=`<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${Math.max(2,w-4)}" stroke-linecap="round"/>`;
+    }
+    s+=`<circle cx="${cx}" cy="${cy}" r="${w/2+(D?0.5:1)}" fill="${hose&&!D?'#3d4a5c':'#111'}"/>`;
+    if(col)s+=`<circle cx="${cx}" cy="${cy}" r="${Math.max(1,w/2-2)}" fill="${col}"/>`;
+    if(!D)s+=`<text x="${cx+11}" y="${cy-9}" font-size="7" font-weight="800" fill="#1e6bff">${hose?'H':t.size}</text>`;
+    if(t.burst&&!D)s+=`<path d="M${cx-9} ${cy-9}L${cx+9} ${cy+9}M${cx+9} ${cy-9}L${cx-9} ${cy+9}" stroke="#e53935" stroke-width="4"/>`;
+  });
+  // everything else
+  G.forEach((t,i)=>{
+    if(!t||t.t==='wire'||CONDUIT.has(t.t))return;
+    const x=i%COLS,y=(i/COLS)|0,cx=x*CELL+20,cy=y*CELL+20,sw=D?1.4:3;
+    switch(t.t){
+      case 'barrel':
+        s+=`<circle cx="${cx}" cy="${cy}" r="16" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy,13,t,D)+`<circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="#111" stroke-width="${D?0.6:1}" stroke-dasharray="2 2"/>`+tagText(cx,cy,tagOf(t,'TK'));break;
+      case 'bucket':{const R={S:10,M:13,L:16}[t.size];
+        s+=`<path d="M${cx-R} ${cy-R+2} A${R} ${R} 0 0 1 ${cx+R} ${cy-R+2}" fill="none" stroke="#1e6bff" stroke-width="${D?1:2}"/>`;
+        s+=`<circle cx="${cx}" cy="${cy+2}" r="${R}" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy+2,R-2,t,D)+tagText(cx,cy+2,tagOf(t,'B'));break;}
+      case 'jar':{const R={S:7,M:9,L:12}[t.size];
+        s+=`<rect x="${cx-R}" y="${cy-R}" width="${2*R}" height="${2*R}" rx="3" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        if(!D&&t.c){const f=Math.min(1,total(t.c)/capOf(t));if(f>0.01)s+=`<rect x="${cx-R+2}" y="${cy+R-2-(2*R-4)*f}" width="${2*R-4}" height="${(2*R-4)*f}" fill="${colorOf(t.c)}"/>`+(t.c.gl>0.01?sparkle(cx,cy+R*0.4,R*0.5):'')}
+        s+=`<rect x="${cx-R-1}" y="${cy-R-4}" width="${2*R+2}" height="4" fill="#1e6bff" stroke="#111" stroke-width="${D?0.6:1}"/>`+tagText(cx,cy,tagOf(t,'J'));break;}
+      case 'degas':
+        s+=`<rect x="${cx-16}" y="${cy-16}" width="32" height="32" rx="5" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        if(!D&&t.c){const f=Math.min(1,total(t.c)/capOf(t));if(f>0.01)s+=`<rect x="${cx-13}" y="${cy+13-26*f}" width="26" height="${26*f}" fill="${colorOf(t.c)}"/>`;
+          if(f>0.01&&!t.c.degassed)for(let k=0;k<4;k++){const by=cy+10-((state.tick*4+k*7)%24);s+=`<circle cx="${cx-8+k*5}" cy="${by}" r="2" fill="#fff" stroke="#111" stroke-width=".7"/>`}}
+        s+=`<text x="${cx}" y="${cy+4}" font-size="${D?9:11}" text-anchor="middle" font-weight="900" fill="#1e6bff">DG</text>`+(D?`<text x="${cx}" y="${cy+25}" font-size="6.5" text-anchor="middle" font-weight="700">${tagOf(t,'DG')}</text>`:'');break;
+      case 'pod':{let hx='';for(let k=0;k<6;k++){const a=Math.PI/3*k;hx+=(k?'L':'M')+(cx+17*Math.cos(a)).toFixed(1)+' '+(cy+17*Math.sin(a)).toFixed(1)}
+        s+=`<path d="${hx}Z" fill="#fff" stroke="#111" stroke-width="${sw}"/>`+fillCircle(cx,cy,13,t,D);
+        const spin=!D&&t.c&&total(t.c)>0.01&&!t.c.mixed;const a0=spin?state.tick*0.9:0.4;
+        for(let k=0;k<3;k++){const a=a0+k*2.094;s+=`<line x1="${cx}" y1="${cy}" x2="${(cx+11*Math.cos(a)).toFixed(1)}" y2="${(cy+11*Math.sin(a)).toFixed(1)}" stroke="#1e6bff" stroke-width="${D?1.2:2.5}"/>`}
+        s+=`<circle cx="${cx}" cy="${cy}" r="2.5" fill="#111"/>`+(D?`<text x="${cx}" y="${cy+26}" font-size="6.5" text-anchor="middle" font-weight="700">${tagOf(t,'MX')}</text>`:'');break;}
+      case 'pump':{const run=!D&&t.run;
+        s+=`<circle cx="${cx}" cy="${cy}" r="13" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        const a=[-Math.PI/2,0,Math.PI/2,Math.PI][t.dir];const p=k=>`${(cx+Math.cos(a+k)*9).toFixed(1)} ${(cy+Math.sin(a+k)*9).toFixed(1)}`;
+        s+=`<path d="M${p(0)}L${p(2.4)}L${p(-2.4)}Z" fill="${D?'#111':(run?'#1e6bff':'#9aa3ad')}"/>`;
+        if(!D){s+=`<circle cx="${cx+12}" cy="${cy-12}" r="4" fill="${t.off?'#9aa3ad':(t.pw?'#22b35e':'#e53935')}" stroke="#111" stroke-width="1"/>`;
+          s+=`<text x="${cx-14}" y="${cy-10}" font-size="8" font-weight="900" fill="#111">${t.size}</text>`;
+          if(t.hold)s+=`<text x="${cx}" y="${cy+20}" font-size="6.5" text-anchor="middle" font-weight="900" fill="#1e6bff">FULL</text>`;}
+        else s+=tagText(cx,cy,tagOf(t,'P')+' '+t.size);break;}
+      case 'level':case 'press':{
+        s+=`<path d="M${cx} ${cy-11}L${cx+11} ${cy}L${cx} ${cy+11}L${cx-11} ${cy}Z" fill="#fff" stroke="#111" stroke-width="${sw}"/>`;
+        s+=`<text x="${cx}" y="${cy+4}" font-size="9" text-anchor="middle" font-weight="900" fill="#1e6bff">${t.t==='level'?'L':'P'}</text>`;
+        if(!D)s+=`<text x="${cx}" y="${cy-13}" font-size="7.5" text-anchor="middle" font-weight="800" fill="#111">${sensorRead(G,i,L)}</text>`;
+        else s+=tagText(cx,cy,tagOf(t,t.t==='level'?'LS':'PI'));break;}
+      case 'power':
+        s+=`<rect x="${cx-13}" y="${cy-13}" width="26" height="26" rx="3" fill="${D?'#fff':'#ffd400'}" stroke="#111" stroke-width="${sw}"/><path d="M${cx+2} ${cy-9}L${cx-5} ${cy+1}L${cx} ${cy+1}L${cx-2} ${cy+9}L${cx+5} ${cy-1}L${cx} ${cy-1}Z" fill="#111"/>`+tagText(cx,cy,tagOf(t,'PWR'));break;
+    }
+  });
+  if(!D&&sel>=0){const x=sel%COLS,y=(sel/COLS)|0;s+=`<rect x="${x*CELL+1.5}" y="${y*CELL+1.5}" width="${CELL-3}" height="${CELL-3}" fill="none" stroke="#1e6bff" stroke-width="3" rx="4"/>`}
+  if(D){const ty=ROWS*CELL+6;
+    s+=`<rect x="6" y="${ty}" width="${W-12}" height="84" fill="#fff" stroke="#111" stroke-width="1.5"/>`;
+    s+=`<line x1="6" y1="${ty+24}" x2="${W-6}" y2="${ty+24}" stroke="#111" stroke-width="1"/>`;
+    s+=`<text x="12" y="${ty+16}" font-size="11" font-weight="900">${o.title||'GLITTER MIXER PROCESS DIAGRAM'}</text>`;
+    s+=`<text x="${W-12}" y="${ty+16}" font-size="8" text-anchor="end" font-weight="800" fill="#1e6bff">REV A</text>`;
+    const leg=[['solid line','process line (weight = size)'],['dashed dark','hose'],['dotted blue','electric pathway'],['P','pump, triangle = flow'],['TK B J','barrel, bucket, jar'],['MX DG','mixing pod, degas unit'],['LS PI','level, pressure sensor']];
+    leg.forEach((l,k)=>{const lx=12+(k%2)*(W/2-6),ly=ty+38+Math.floor(k/2)*12;s+=`<text x="${lx}" y="${ly}" font-size="7.5"><tspan font-weight="900">${l[0]}</tspan> ${l[1]}</text>`});
+  }
+  return {inner:s,W,H};
+}
+function sensorRead(G,i,L){
+  const t=G[i],nb=neighbors(i);
+  if(t.t==='level'){const j=nb.find(k=>G[k]&&CONTAINERS.has(G[k].t));if(j===undefined)return '--';return Math.round(100*total(G[j].c)/capOf(G[j]))+'%'}
+  let p=null;nb.forEach(k=>{const g=L.gmap&&L.gmap[k];if(g)p=Math.max(p||0,g.psi)});return p===null?'--':p+'psi';
+}
+function draw(){
+  const r=renderSVG(state.grid,{last});
+  const b=$('board');b.setAttribute('viewBox',`0 0 ${r.W} ${r.H}`);b.innerHTML=r.inner;
+  $('coins').textContent='$'+Math.floor(state.coins);
+}
+
+/* ---------- palette & input ---------- */
+function buildPalette(){
+  $('palette').innerHTML=PALETTE.map(([k,l])=>`<button class="pal${['S','M','L'].includes(k)?' sz':''}" data-k="${k}">${l}</button>`).join('');
+  $('palette').onclick=e=>{const b=e.target.closest('.pal');if(!b)return;const k=b.dataset.k;
+    if(['S','M','L'].includes(k))size=k;else tool=k;markPalette();
+    if(['S','M','L'].includes(k))msg(SZNAME[k]+' size picked for pumps, lines, buckets and jars.');
+    else if(tool==='select')msg('Tap a part to inspect it.');
+    else if(tool==='rotate')msg('Tap a pump to turn it.');
+    else if(tool==='erase')msg('Tap a part to remove it for half its cost back.');
+    else msg(NAME[tool]+(SIZED.has(tool)?' ('+SZNAME[size]+')':'')+' costs $'+(tool==='hose'?'0 plus one hose piece':costOf(tool,size))+'. Tap the floor.');};
+  markPalette();
+}
+function markPalette(){document.querySelectorAll('.pal').forEach(b=>{const k=b.dataset.k;b.classList.toggle('on',k===tool||k===size)})}
+$('board').addEventListener('click',e=>{
+  const b=$('board'),r=b.getBoundingClientRect(),W=COLS*CELL,H=ROWS*CELL;
+  const s=Math.min(r.width/W,r.height/H),ox=(r.width-W*s)/2,oy=(r.height-H*s)/2;
+  const x=Math.floor((e.clientX-r.left-ox)/s/CELL),y=Math.floor((e.clientY-r.top-oy)/s/CELL);
+  if(inb(x,y))tap(x,y);
+});
+function tap(x,y){
+  const i=idx(x,y),G=state.grid,t=G[i];
+  if(tool==='select'){if(t){sel=i;openPanel()}else{sel=-1;msg('Empty floor.')}draw();return}
+  if(tool==='rotate'){if(t&&t.t==='pump'){t.dir=(t.dir+1)%4;refreshNet();msg('Pump turned.');save();draw()}else msg('Only pumps turn.');return}
+  if(tool==='erase'){if(!t){msg('Nothing there.');return}
+    if(t.t==='hose')state.inv.hose++;else state.coins+=Math.floor(costOf(t.t,t.size)/2);
+    G[i]=null;if(sel===i)sel=-1;refreshNet();msg(NAME[t.t]+' removed.');save();draw();return}
+  if(t){msg('Tile taken. Erase it first.');return}
+  const sz=SIZED.has(tool)?size:'M';const cost=costOf(tool,sz);
+  if(tool==='hose'){if(state.inv.hose<1){msg('No hose pieces. Make hose from a roll in the Workshop.');return}state.inv.hose--}
+  else{if(state.coins<cost){msg('Not enough money for that part.');return}state.coins-=cost}
+  const nt={t:tool,size:sz,dir:1};if(CONTAINERS.has(tool))nt.c=newC();
+  G[i]=nt;refreshNet();save();draw();
+  msg(NAME[tool]+' placed.'+(tool==='pump'?' Triangle shows flow direction. Pumps need power from a supply or wire next to them.':''));
+  if(tool==='barrel'){sel=i;openPanel()}
+}
+
+/* ---------- tile panel ---------- */
+function contentsHTML(t){
+  const c=t.c,tot=total(c),pk=prodKey(c);
+  let h=`<div class="kv"><b>${PNAME[pk]}</b> &nbsp; ${fmt(tot)} of ${capOf(t)} units</div>`;
+  if(tot>0.01){
+    const ing=[['Water',c.w],['Glue',c.g],['Glitter',c.gl],['Paint concentrate',c.p]].filter(a=>a[1]>0.01).map(a=>a[0]+' '+fmt(a[1])).join(', ');
+    h+=`<div class="kv">${ing}</div>`;
+    if(c.gspec)h+=`<div class="kv">Glitter: ${gName(c.gspec)}</div>`;
+    if(c.pc)h+=`<div class="kv">Paint color: ${c.pc}</div>`;
+    h+=`<div class="kv">Mixed: <b>${c.mixed?'yes':'no'}</b> &nbsp; Degassed: <b>${c.degassed?'yes':'no'}</b></div>`;
+  }
+  return h;
+}
+function openPanel(){
+  const t=state.grid[sel];if(!t)return closeAll();
+  let h=`<div class="top"><h3>${NAME[t.t]}${SIZED.has(t.t)?' ('+SZNAME[t.size]+')':''}</h3><button class="btn" data-act="close">Close</button></div>`;
+  if(t.c)h+=contentsHTML(t);
+  if(t.t==='barrel'){
+    const sp=space(t);
+    h+=`<div class="note" style="margin-top:6px">Each tap adds up to 40 units.</div>`;
+    h+=`<button class="btn wide blue" data-act="fill" data-k="water">Add water (free)</button>`;
+    if(state.inv.glue>0)h+=`<button class="btn wide" data-act="fill" data-k="glue">Add glue (have ${fmt(state.inv.glue)})</button>`;
+    Object.entries(state.inv.glitter).forEach(([k,v])=>{if(v>0.01)h+=`<button class="btn wide" data-act="fill" data-k="gl:${k}">Add ${gName(k)} (have ${fmt(v)})</button>`});
+    Object.entries(state.inv.paint).forEach(([k,v])=>{if(v>0.01)h+=`<button class="btn wide" data-act="fill" data-k="p:${k}">Add ${k} paint concentrate (have ${fmt(v)})</button>`});
+    if(sp<0.01)h+=`<div class="note">Barrel is full.</div>`;
+  }
+  if(SINKS.has(t.t)){
+    const ok=state.orders.filter(o=>matches(o,t));
+    if(ok.length)ok.forEach(o=>{h+=`<button class="btn wide blue" data-act="ship" data-id="${o.id}">Ship: ${orderText(o)} for $${o.pay}</button>`});
+    else{const fit=state.orders.filter(o=>o.cont===t.t&&o.size===t.size);
+      h+=`<div class="note" style="margin-top:6px">${fit.length?'Orders that use this container: '+fit.map(orderText).join('; ')+'. Fill it at least nine tenths full with the exact product.':'No open order uses a '+SZNAME[t.size].toLowerCase()+' '+t.t+'.'}</div>`}
+  }
+  if(t.c)h+=`<button class="btn wide red" data-act="drain">Dump contents</button>`;
+  if(t.t==='pump'){const P=PUMP[t.size];
+    h+=`<div class="kv">Flow <b>${P.flow}</b> units per tick &nbsp; Pressure <b>${P.psi}</b> psi</div>`;
+    h+=`<div class="kv">Power: <b>${t.pw?'on':'none'}</b> &nbsp; Switch: <b>${t.off?'off':'on'}</b>${t.hold?' &nbsp; Holding, destination full':''}</div>`;
+    h+=`<button class="btn wide ${t.off?'blue':''}" data-act="toggle">${t.off?'Switch pump on':'Switch pump off'}</button><button class="btn wide" data-act="rot">Turn pump</button>`;}
+  if(CONDUIT.has(t.t)){const r=rating(t),g=last.gmap[sel];
+    h+=`<div class="kv">Carries <b>${r.cap}</b> units per tick &nbsp; Rated <b>${r.psi}</b> psi</div>`;
+    h+=`<div class="kv">Now: ${t.burst?'<b style="color:#e53935">BURST</b>':(g?g.psi+' psi':'idle')}</div>`;
+    if(t.burst)h+=`<button class="btn wide blue" data-act="repair">Repair for $5</button>`;}
+  if(t.t==='level'||t.t==='press')h+=`<div class="kv">Reading: <b>${sensorRead(state.grid,sel,last)}</b></div><div class="note">${t.t==='level'?'Place next to a container. Pumps filling that container stop at ninety five percent instead of spilling.':'Place next to a line or hose to read its pressure.'}</div>`;
+  if(t.t==='power')h+=`<div class="note">Powers pumps touching it, and any wire chain touching it.</div>`;
+  if(t.t==='wire')h+=`<div class="kv">Powered: <b>${last.ps.has(sel)?'yes':'no'}</b></div>`;
+  $('sheet').innerHTML=h;show('sheetWrap');
+}
+$('sheet').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,t=state.grid[sel];
+  if(a==='close'){closeAll();return}
+  if(!t)return;
+  if(a==='fill'){const k=b.dataset.k,amt=Math.min(40,space(t));if(amt<0.01){msg('Barrel is full.');return}
+    const raw=newC();let have=Infinity;
+    if(k==='water')raw.w=amt;
+    else if(k==='glue'){have=state.inv.glue;raw.g=Math.min(amt,have);raw.degassed=false}
+    else if(k.startsWith('gl:')){const s=k.slice(3);have=state.inv.glitter[s];raw.gl=Math.min(amt,have);raw.gspec=s}
+    else if(k.startsWith('p:')){const s=k.slice(2);have=state.inv.paint[s];raw.p=Math.min(amt,have);raw.pc=s}
+    const moved=transfer(raw,t.c,amt,capOf(t));
+    if(k==='glue')state.inv.glue-=moved;else if(k.startsWith('gl:'))state.inv.glitter[k.slice(3)]-=moved;else if(k.startsWith('p:'))state.inv.paint[k.slice(2)]-=moved;
+    msg('Added '+fmt(moved)+' units.');}
+  if(a==='drain'){Object.assign(t.c,newC());msg('Dumped.')}
+  if(a==='ship'){const o=state.orders.find(x=>x.id===b.dataset.id);if(o&&matches(o,t)){state.coins+=o.pay;state.shipped++;Object.assign(t.c,newC());state.orders=state.orders.filter(x=>x!==o);state.orders.push(genOrder());msg('Shipped! +$'+o.pay)}}
+  if(a==='toggle'){t.off=!t.off}
+  if(a==='rot'){t.dir=(t.dir+1)%4;refreshNet()}
+  if(a==='repair'){if(state.coins>=5){state.coins-=5;t.burst=false;refreshNet();msg('Repaired.')}else msg('Not enough money.')}
+  save();draw();openPanel();
+});
+
+/* ---------- menu ---------- */
+function sel3(id,arr){return `<select id="${id}">${arr.map(v=>`<option>${v}</option>`).join('')}</select>`}
+function openMenu(){
+  const inv=state.inv;
+  const gl=Object.entries(inv.glitter).filter(a=>a[1]>0.01).map(([k,v])=>gName(k)+' '+fmt(v)).join('<br>')||'none';
+  const pc=Object.entries(inv.paint).filter(a=>a[1]>0.01).map(([k,v])=>k+' '+fmt(v)).join('<br>')||'none';
+  $('menu').innerHTML=`
+  <div class="top"><h3>Glitter <span style="color:#1e6bff">Mixer</span></h3><button class="btn" data-m="close">Close</button></div>
+  <details open><summary>Workshop</summary>
+    <details><summary>Make glitter</summary>
+      <label>Color</label>${sel3('gc',Object.keys(GCOL))}<label>Size</label>${sel3('gs',GSIZE)}<label>Shape</label>${sel3('gsh',GSHAPE)}
+      <button class="btn wide blue" data-m="glitter">Make glitter batch: 40 units, $30</button></details>
+    <details><summary>Make glue</summary><div class="note">Fresh glue is full of air. Mixing whips more in. Run glue products through a degas unit before shipping.</div>
+      <button class="btn wide blue" data-m="glue">Make glue: 100 units, $20</button></details>
+    <details><summary>Make paint</summary><label>Color</label>${sel3('pcol',Object.keys(PCOL))}
+      <div class="note">Paint concentrate becomes paint once mixed with water in a mixing pod.</div>
+      <button class="btn wide blue" data-m="paint">Make paint concentrate: 40 units, $25</button></details>
+    <details><summary>Make hose from rolls</summary><div class="note">One roll cuts into eight hose pieces. Hose bends anywhere but only holds 25 psi.</div>
+      <button class="btn wide blue" data-m="hose">Cut a hose roll: $30</button></details>
+    <details><summary>Make electric pathways</summary><div class="note">Place a power supply, then lay wire tiles from it to every pump. A pump runs when a power supply or powered wire touches it. Green dot on a pump means powered, red means no power.</div></details>
+  </details>
+  <details><summary>Orders</summary>
+    ${state.orders.map(o=>`<div class="order">${orderText(o)} <span class="pay">$${o.pay}</span></div>`).join('')}
+    <button class="btn wide" data-m="reroll">New order list: $15</button>
+    <div class="note">Fill the matching container at least nine tenths full, select it, then ship.</div></details>
+  <details><summary>Inventory</summary><div class="kv">Glue: ${fmt(inv.glue)}<br>Hose pieces: ${inv.hose}<br><b>Glitter</b><br>${gl}<br><b>Paint concentrate</b><br>${pc}</div>
+    <div class="kv" style="margin-top:6px">Shipped: ${state.shipped} &nbsp; Spills and bursts: ${state.mess}</div></details>
+  <details><summary>Diagram generator</summary><div class="note">Turns your floor into a clean process diagram with tags and a parts list.</div>
+    <button class="btn wide blue" data-m="diagram">Make diagram of my floor</button></details>
+  <details><summary>Read diagram challenge</summary><div class="note">Study a print, then build the system from it. The checker compares every pump run and sensor, not tile positions.</div>
+    ${CHALLENGES.map((c,k)=>`<button class="btn wide ${state.done[k]?'':'blue'}" data-m="ch" data-k="${k}">${state.done[k]?'Done: ':''}${c.name}</button>`).join('')}
+    ${state.challenge!==null?`<button class="btn wide" data-m="chshow">View current print</button><button class="btn wide blue" data-m="check">Check my build</button>`:''}</details>
+  <details><summary>How it plays</summary><div class="note">Top down plant floor. Barrels hold raw stock. A pump pulls from whatever sits behind its triangle and pushes to whatever sits in front, through lines or hose. Lines connect to everything next to them. Mixing pods blend what lands in them and only let product out once it is fully mixed. Degas units pull air out and only release once degassed. Buckets and jars are where product ends up for orders.<br><br>Glitter water is water plus glitter. Glitter glue is glue plus glitter, degassed. Paint is water plus paint concentrate. Glitter paint is all three.<br><br>Pump pressure must stay under the rating of every line or hose it pushes into or it bursts: small line 30 psi, medium 60, large 120, hose 25. Small pump 20 psi, medium 45, large 90. Flow is capped by the smallest line in the run.</div></details>
+  <details><summary>Game</summary><button class="btn wide" data-m="clearfloor">Clear the floor (refund half)</button><button class="btn wide red" data-m="reset">Start a new game</button></details>`;
+  show('menuWrap');
+}
+$('menu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m,inv=state.inv;
+  if(m==='close'){closeAll();return}
+  if(m==='glitter'){if(state.coins<30)return msg('Not enough money.');state.coins-=30;const k=$('gc').value+'|'+$('gs').value+'|'+$('gsh').value;inv.glitter[k]=(inv.glitter[k]||0)+40;msg('Made '+gName(k)+'.')}
+  if(m==='glue'){if(state.coins<20)return msg('Not enough money.');state.coins-=20;inv.glue+=100;msg('Made glue.')}
+  if(m==='paint'){if(state.coins<25)return msg('Not enough money.');state.coins-=25;const k=$('pcol').value;inv.paint[k]=(inv.paint[k]||0)+40;msg('Made '+k+' paint concentrate.')}
+  if(m==='hose'){if(state.coins<30)return msg('Not enough money.');state.coins-=30;inv.hose+=8;msg('Cut eight hose pieces.')}
+  if(m==='reroll'){if(state.coins<15)return msg('Not enough money.');state.coins-=15;state.orders=[genOrder(),genOrder(),genOrder()];msg('Fresh orders posted.')}
+  if(m==='diagram'){closeAll();showDiagram();return}
+  if(m==='ch'){state.challenge=+b.dataset.k;closeAll();showChallenge();save();return}
+  if(m==='chshow'){closeAll();showChallenge();return}
+  if(m==='check'){closeAll();checkChallenge();return}
+  if(m==='clearfloor'){state.grid.forEach((t,i)=>{if(!t)return;if(t.t==='hose')inv.hose++;else state.coins+=Math.floor(costOf(t.t,t.size)/2);state.grid[i]=null});sel=-1;refreshNet();msg('Floor cleared.')}
+  if(m==='reset'){if(b.dataset.sure){state=fresh();sel=-1;refreshNet();msg('New game.')}else{b.dataset.sure='1';b.textContent='Tap again to wipe everything';return}}
+  save();draw();
+  const openKeys=[...document.querySelectorAll('#menu details')].map(d=>d.open);
+  openMenu();[...document.querySelectorAll('#menu details')].forEach((d,k)=>d.open=openKeys[k]);
+});
+
+/* ---------- diagrams & challenges ---------- */
+function bom(G){const m={};G.forEach(t=>{if(!t)return;const k=NAME[t.t]+(SIZED.has(t.t)?' '+SZNAME[t.size]:'');m[k]=(m[k]||0)+1});
+  return `<table><tr><th>Part</th><th>Qty</th></tr>${Object.entries(m).sort().map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')||'<tr><td colspan="2">Floor is empty</td></tr>'}</table>`}
+function diagramSVG(G,title){const r=renderSVG(G,{diagram:true,title,last:{gmap:{},ps:new Set()}});return `<svg class="dia" viewBox="0 0 ${r.W} ${r.H}" xmlns="http://www.w3.org/2000/svg">${r.inner}</svg>`}
+function showDiagram(){
+  $('full').innerHTML=`<div class="top"><h3>Diagram of your floor</h3><button class="btn" data-f="close">Close</button></div>${diagramSVG(state.grid,'GLITTER MIXER FLOOR PLAN')}${bom(state.grid)}`;
+  show('fullWrap');
+}
+function gridFrom(list){const G=Array(COLS*ROWS).fill(null);list.forEach(([t,x,y,s,d])=>{const nt={t,size:s||'M',dir:d===undefined?1:d};if(CONTAINERS.has(t))nt.c=newC();G[idx(x,y)]=nt});return G}
+function showChallenge(){
+  const k=state.challenge,c=CHALLENGES[k],G=gridFrom(c.tiles);
+  $('full').innerHTML=`<div class="top"><h3>Print: ${c.name}</h3><button class="btn" data-f="close">Close</button></div>
+  <div class="note">${c.tip} Build it anywhere on your floor. Placement can differ, connections must match.</div>
+  ${diagramSVG(G,'CHALLENGE PRINT: '+c.name.toUpperCase())}${bom(G)}
+  <button class="btn wide blue" data-f="build">Go build it</button><button class="btn wide" data-f="check">Check my build</button>`;
+  show('fullWrap');
+}
+function signature(G){
+  const ps=powerSet(G),{gmap}=buildGroups(G),out=[];
+  const ty=j=>G[j].t+(SIZED.has(G[j].t)?G[j].size:'');
+  G.forEach((t,i)=>{
+    if(!t)return;
+    if(t.t==='pump'){const p=ports(G,i),A=side(G,gmap,p.inp),B=side(G,gmap,p.out);
+      const cond=S=>S&&S.group?[...new Set(S.group.tiles.map(ty))].sort().join('+'):'direct';
+      out.push(['pump'+t.size,pumpPowered(G,i,ps)?'powered':'dead',A?A.containers.map(ty).sort().join('+'):'none',cond(A),B?B.containers.map(ty).sort().join('+'):'none',cond(B)].join('|'));}
+    if(t.t==='level'){out.push('level|'+neighbors(i).filter(j=>G[j]&&CONTAINERS.has(G[j].t)).map(ty).sort().join('+'))}
+    if(t.t==='press'){out.push('press|'+[...new Set(neighbors(i).filter(j=>G[j]&&CONDUIT.has(G[j].t)).map(ty))].sort().join('+'))}
+  });
+  return out.sort();
+}
+function checkChallenge(){
+  if(state.challenge===null)return;
+  const want=signature(gridFrom(CHALLENGES[state.challenge].tiles)),have=signature(state.grid);
+  const pool=[...have];let hit=0;want.forEach(w=>{const k=pool.indexOf(w);if(k>=0){hit++;pool.splice(k,1)}});
+  if(hit===want.length&&pool.length===0){
+    if(!state.done[state.challenge]){state.coins+=150;state.done[state.challenge]=true;msg('Print matched! +$150')}else msg('Print matched again.');
+  }else msg('Matched '+hit+' of '+want.length+' runs and sensors'+(pool.length?', plus '+pool.length+' extra':'')+'. Keep building.');
+  save();draw();
+}
+$('full').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
+  if(f==='close'||f==='build'){closeAll();if(f==='build'){tool='select';markPalette();msg('Build: '+CHALLENGES[state.challenge].name+'. Check it from the menu.')}}
+  if(f==='check'){closeAll();checkChallenge()}});
+
+/* ---------- overlays & run ---------- */
+function show(id){$(id).classList.add('show')}
+function closeAll(){['menuWrap','sheetWrap','fullWrap'].forEach(id=>$(id).classList.remove('show'));sel=-1;draw()}
+['menuWrap','sheetWrap','fullWrap'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id===id)closeAll()}));
+$('hamb').onclick=openMenu;
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Pause':'Run';$('run').classList.toggle('blue',!running);
+  if(running){timer=setInterval(()=>{tick();if($('sheetWrap').classList.contains('show')&&sel>=0)openPanel()},450);msg('Plant running.')}else{clearInterval(timer);save();msg('Paused.')}};
+
+load();buildPalette();refreshNet();draw();
+</script>
+</body>
+</html>

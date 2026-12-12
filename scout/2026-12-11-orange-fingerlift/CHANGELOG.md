@@ -1,0 +1,3 @@
+Finger Lifting Champion changelog
+
+2026-12-11, v2026.12.11. Created Finger Lifting Champion, a hold and release strength training game with an anatomy codex that lists real names and nicknames, real injury stages, and an Injury Ward. Added a hand redraw, faster stamina regeneration, a Boosts tab, streaks, and a 15 second sprint record. Holding to pump now pays tokens by depth, with a bonus for a full rep. Paid hand levels grow up to a cap and then plateau. Added Static Hold and Green Zone challenges with a gauge and records for each exercise and weight, plus inline weight and string buying and a finger balance rule for combos.

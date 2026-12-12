@@ -1,0 +1,272 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Highway</title>
+<style>
+html,body{margin:0;height:100%;background:#f3ead7;font-family:system-ui,sans-serif;color:#333;overflow:hidden;touch-action:none;user-select:none}
+#hud{position:fixed;top:0;left:0;right:0;height:34px;box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:0 8px;background:#fffaf0;border-bottom:2px solid #d8cdb5;font-size:14px}
+#rage{flex:1;height:10px;background:#e6dcc6;border-radius:5px;overflow:hidden}
+#rageFill{height:100%;width:0;background:#e0533d}
+#tools{position:fixed;bottom:0;left:0;right:0;height:46px;display:flex;background:#fffaf0;border-top:2px solid #d8cdb5}
+#tools button{flex:1;font-size:13px;border:0;background:none;color:#333}
+#tools button.on{background:#ffd56b;font-weight:600}
+canvas{position:fixed;left:0;top:0;display:block}
+#toast{position:fixed;left:50%;top:44px;transform:translateX(-50%);background:#333;color:#fff;padding:6px 12px;border-radius:14px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+#msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(255,250,240,.94);text-align:center;padding:20px}
+#msg button{font-size:16px;padding:10px 20px;border:2px solid #333;background:#ffd56b;border-radius:8px}
+#foot{position:fixed;right:6px;bottom:50px;font-size:10px;color:#8a7f69;pointer-events:none}
+</style></head><body>
+<div id="hud"><span id="money">$200</span><span id="trips">0 trips</span><div id="rage"><div id="rageFill"></div></div><span id="clock">0:00</span></div>
+<canvas id="c"></canvas>
+<div id="toast"></div>
+<div id="foot">Made in Pajamastan</div>
+<div id="tools">
+<button data-t="road" class="on">Road $5</button>
+<button data-t="up">Upgrade</button>
+<button data-t="sig">Signal $30</button>
+<button data-t="del">Bulldoze</button>
+</div>
+<div id="msg"><h2>Gridlock</h2><p id="sum"></p><button id="again">Build again</button></div>
+<script>
+const C=document.getElementById('c'),X=C.getContext('2d');
+const COLS=18,TOP=34,BOT=46;
+const CAP=[0,1,2,4],STEP=[0,.55,.32,.16],UPC=[0,20,60],REACT=.7,GREEN=6;
+const NAMES=['','Street','Avenue','Highway'];
+let ROWS,S,OX,OY,grid,cars,bldgs,money,trips,rage,elapsed,over,nextB,mode='road',down=false,lastCell=-1,deliv=0,rageT=0;
+
+function size(){
+  const dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;
+  C.width=W*dpr;C.height=H*dpr;C.style.width=W+'px';C.style.height=H+'px';X.setTransform(dpr,0,0,dpr,0,0);
+  const h=H-TOP-BOT;
+  if(!ROWS)ROWS=Math.max(14,Math.floor(h/Math.floor(W/COLS)));
+  S=Math.min(Math.floor(W/COLS),Math.floor(h/ROWS));
+  OX=Math.floor((W-S*COLS)/2);OY=TOP+Math.floor((h-S*ROWS)/2);
+}
+addEventListener('resize',size);
+
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=0,1800)}
+const cx=i=>i%COLS,cy=i=>(i/COLS)|0;
+function nb(i){const x=cx(i),y=cy(i),r=[];if(x>0)r.push(i-1);if(x<COLS-1)r.push(i+1);if(y>0)r.push(i-COLS);if(y<ROWS-1)r.push(i+COLS);return r}
+function roadN(i){let n=0;for(const v of nb(i))if(grid[v].road)n++;return n}
+function isInter(i){return grid[i].road&&roadN(i)>=3}
+function drives(b){return nb(b.i).filter(v=>grid[v].road&&grid[v].road<3)}
+function okEdge(a,b){return Math.abs(grid[a].road-grid[b].road)<2}
+
+function reset(){
+  size();
+  grid=[];for(let i=0;i<COLS*ROWS;i++)grid.push({road:0,b:null,occ:0,sig:null});
+  cars=[];bldgs=[];money=200;trips=0;rage=0;elapsed=0;over=false;nextB=12;deliv=0;rageT=0;
+  addB('h');addB('h');addB('w');
+  document.getElementById('msg').style.display='none';
+  toast('Drag roads to connect blue homes to orange work');
+}
+
+function addB(type){
+  const near=[],any=[];
+  for(let i=0;i<grid.length;i++){
+    const g=grid[i],x=cx(i),y=cy(i);
+    if(g.road||g.b||x==0||y==0||x==COLS-1||y==ROWS-1)continue;
+    if(nb(i).some(v=>grid[v].b))continue;
+    any.push(i);
+    if(nb(i).some(v=>grid[v].road&&grid[v].road<3))near.push(i);
+  }
+  const pool=(near.length&&Math.random()<.5)?near:any;
+  if(!pool.length)return;
+  const i=pool[(Math.random()*pool.length)|0];
+  const b={i,type,queue:0,timer:2+Math.random()*4,tryT:0};
+  grid[i].b=b;bldgs.push(b);
+}
+
+function route(s,b){
+  const goals=new Set(drives(b));if(!goals.size)return null;
+  const n=grid.length,d=new Float32Array(n).fill(1e9),pv=new Int32Array(n).fill(-1),done=new Uint8Array(n);
+  d[s]=0;const open=[s];
+  while(open.length){
+    let bi=0;for(let j=1;j<open.length;j++)if(d[open[j]]<d[open[bi]])bi=j;
+    const u=open[bi];open[bi]=open[open.length-1];open.pop();
+    if(done[u])continue;done[u]=1;
+    if(goals.has(u)){const p=[];for(let v=u;v!=-1;v=pv[v])p.push(v);return p.reverse()}
+    for(const v of nb(u)){
+      const g=grid[v];if(!g.road||done[v]||!okEdge(u,v))continue;
+      const w=STEP[g.road]+(isInter(v)&&g.road<3?.4:0)+g.occ*.25;
+      if(d[u]+w<d[v]){d[v]=d[u]+w;pv[v]=u;open.push(v)}
+    }
+  }
+  return null;
+}
+
+function release(b,now){
+  if(b.queue<=0||now<b.tryT)return;
+  b.tryT=now+.3;
+  const others=bldgs.filter(o=>o.type!=b.type);if(!others.length)return;
+  const dest=others[(Math.random()*others.length)|0];
+  const dw=drives(b).filter(v=>grid[v].occ<CAP[grid[v].road]);
+  for(const s of dw){
+    const p=route(s,dest);
+    if(p){grid[s].occ++;b.queue--;
+      cars.push({p,k:0,dest,next:now+STEP[grid[s].road],from:b.i,mt:now,dur:.3,waiting:false,primed:false,stopAt:-1,col:dest.type=='w'?'#c0392b':'#1f5fbf'});
+      return}
+  }
+}
+
+function canEnter(car,cur,nx,now){
+  const g=grid[nx];
+  if(g.occ>=CAP[g.road])return false;
+  if(isInter(nx)&&g.road<3){
+    if(g.sig){const hor=Math.abs(nx-cur)==1;if((g.sig.phase==0)!=hor)return false}
+    else{
+      if(g.occ>0)return false;
+      if(car.stopAt!=nx){car.stopAt=nx;car.next=now+REACT;return 'stop'}
+    }
+  }
+  return true;
+}
+
+function stepCar(car,now){
+  if(now<car.next)return true;
+  const cur=car.p[car.k];
+  if(car.k==car.p.length-1){grid[cur].occ--;trips++;money+=3;deliv++;return false}
+  let nx=car.p[car.k+1];
+  if(!grid[nx].road||!okEdge(cur,nx)||!bldgs.includes(car.dest)){
+    const p=bldgs.includes(car.dest)?route(cur,car.dest):null;
+    if(!p){grid[cur].occ--;rage+=2;return false}
+    car.p=p;car.k=0;if(p.length==1)return true;nx=p[1];
+  }
+  const ok=canEnter(car,cur,nx,now);
+  if(ok=='stop')return true;
+  if(!ok){car.waiting=true;car.primed=false;car.next=now+.08;return true}
+  if(car.waiting&&!car.primed){car.primed=true;car.next=now+REACT*(.6+Math.random()*.8);return true}
+  grid[cur].occ--;grid[nx].occ++;car.k++;
+  car.from=cur;car.mt=now;car.dur=STEP[grid[nx].road];car.next=now+car.dur;
+  car.waiting=false;car.primed=false;
+  return true;
+}
+
+function cellAt(e){
+  const x=Math.floor((e.clientX-OX)/S),y=Math.floor((e.clientY-OY)/S);
+  if(x<0||y<0||x>=COLS||y>=ROWS)return -1;return y*COLS+x;
+}
+function placeRoad(i){
+  const g=grid[i];if(g.road||g.b)return;
+  if(money<5){toast('Out of money');return}
+  money-=5;g.road=1;
+}
+function act(i){
+  const g=grid[i];
+  if(mode=='up'){
+    if(!g.road)return;
+    if(g.road==3){toast('Already a highway');return}
+    const c=UPC[g.road];if(money<c){toast('Need $'+c);return}
+    if(g.road==2&&nb(i).some(v=>grid[v].b)){toast('Highways take no driveways');return}
+    money-=c;g.road++;if(g.road==3)g.sig=null;toast(NAMES[g.road]+' built');
+  }else if(mode=='sig'){
+    if(g.sig){g.sig=null;return}
+    if(!isInter(i)||g.road==3){toast('Signals go on street or avenue intersections');return}
+    if(money<30){toast('Need $30');return}
+    money-=30;g.sig={phase:0,t:0};
+  }else if(mode=='del'){
+    if(!g.road)return;
+    if(g.occ>0){toast('Cars on it');return}
+    g.road=0;g.sig=null;
+  }
+}
+C.addEventListener('pointerdown',e=>{
+  if(over)return;const i=cellAt(e);if(i<0)return;
+  if(mode=='road'){down=true;lastCell=i;placeRoad(i)}else act(i);
+});
+C.addEventListener('pointermove',e=>{
+  if(!down||mode!='road')return;const i=cellAt(e);if(i<0||i==lastCell)return;
+  let x=cx(lastCell),y=cy(lastCell);const tx=cx(i),ty=cy(i);
+  while(x!=tx||y!=ty){if(x!=tx)x+=Math.sign(tx-x);else y+=Math.sign(ty-y);placeRoad(y*COLS+x)}
+  lastCell=i;
+});
+addEventListener('pointerup',()=>down=false);
+addEventListener('pointercancel',()=>down=false);
+document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>{
+  mode=b.dataset.t;document.querySelectorAll('#tools button').forEach(o=>o.classList.toggle('on',o==b));
+});
+document.getElementById('again').onclick=reset;
+
+let lastT=performance.now()/1000;
+function update(now,dt){
+  elapsed+=dt;
+  for(const g of grid)if(g.sig){g.sig.t+=dt;if(g.sig.t>GREEN){g.sig.t=0;g.sig.phase^=1}}
+  nextB-=dt;
+  if(nextB<=0){addB(Math.random()<.58?'h':'w');nextB=Math.max(6,16-elapsed/30)}
+  const period=Math.max(1.6,7-elapsed/50);
+  for(const b of bldgs){
+    b.timer-=dt;if(b.timer<=0){b.timer=period*(.7+Math.random()*.6);b.queue++}
+    release(b,now);
+  }
+  cars=cars.filter(c=>stepCar(c,now));
+  rageT+=dt;
+  if(rageT>=1){
+    rageT=0;let q=0,disc=0;
+    for(const b of bldgs){q+=b.queue;if(!drives(b).length)disc++}
+    rage=Math.max(0,Math.min(100,rage+q*.05+disc*.25-deliv*.35));deliv=0;
+    if(rage>=100)gameOver();
+  }
+}
+function gameOver(){
+  over=true;
+  const m=Math.floor(elapsed/60),s=Math.floor(elapsed%60);
+  document.getElementById('sum').textContent=trips+' trips delivered in '+m+'m '+s+'s. '+bldgs.length+' buildings, '+cars.length+' cars stuck in your masterpiece.';
+  document.getElementById('msg').style.display='flex';
+}
+
+const RC=['','#bdb7aa','#8f8a80','#5b6778'];
+function draw(now){
+  const W=innerWidth,H=innerHeight;
+  X.fillStyle='#f3ead7';X.fillRect(0,0,W,H);
+  X.strokeStyle='#e7dcc4';X.lineWidth=1;
+  for(let x=0;x<=COLS;x++){X.beginPath();X.moveTo(OX+x*S+.5,OY);X.lineTo(OX+x*S+.5,OY+ROWS*S);X.stroke()}
+  for(let y=0;y<=ROWS;y++){X.beginPath();X.moveTo(OX,OY+y*S+.5);X.lineTo(OX+COLS*S,OY+y*S+.5);X.stroke()}
+  for(let i=0;i<grid.length;i++){
+    const g=grid[i];if(!g.road)continue;
+    const x=OX+cx(i)*S,y=OY+cy(i)*S;
+    X.fillStyle=RC[g.road];X.fillRect(x,y,S,S);
+    if(g.road==3){X.fillStyle='#f2c94c';X.fillRect(x+S/2-1,y+S/2-1,2,2)}
+    if(isInter(i)&&g.road<3){
+      if(g.sig){
+        const hg=g.sig.phase==0;
+        X.fillStyle=hg?'#2ecc71':'#e74c3c';X.fillRect(x+2,y+2,S-4,2);
+        X.fillStyle=hg?'#e74c3c':'#2ecc71';X.fillRect(x+2,y+2,2,S-4);
+      }else{X.strokeStyle='#fff';X.lineWidth=1;X.strokeRect(x+S*.3,y+S*.3,S*.4,S*.4)}
+    }
+  }
+  for(const b of bldgs){
+    const x=OX+cx(b.i)*S,y=OY+cy(b.i)*S;
+    X.fillStyle=b.type=='h'?'#4a7fd0':'#e08a2e';
+    X.fillRect(x+2,y+2,S-4,S-4);
+    if(!drives(b).length&&Math.floor(now*2)%2){X.strokeStyle='#e0533d';X.lineWidth=2;X.strokeRect(x+1,y+1,S-2,S-2)}
+    if(b.queue>0){X.fillStyle='#fff';X.font='bold '+Math.floor(S*.5)+'px system-ui';X.textAlign='center';X.textBaseline='middle';X.fillText(b.queue,x+S/2,y+S/2)}
+  }
+  const slot=new Map(),px=Math.max(2,Math.floor(S/6));
+  for(const c of cars){
+    const to=c.p[c.k],k=slot.get(to)||0;slot.set(to,k+1);
+    const f=Math.min(1,(now-c.mt)/c.dur);
+    const ax=OX+cx(c.from)*S+S/2,ay=OY+cy(c.from)*S+S/2,bx=OX+cx(to)*S+S/2,by=OY+cy(to)*S+S/2;
+    const off=(k-1.5)*px*1.2;
+    const hor=Math.abs(to-c.from)==1;
+    let x=ax+(bx-ax)*f,y=ay+(by-ay)*f;
+    if(hor)y+=off;else x+=off;
+    X.fillStyle=c.waiting?'#222':c.col;
+    X.fillRect(Math.round(x-px/2),Math.round(y-px/2),px,px);
+  }
+}
+function hud(){
+  document.getElementById('money').textContent='$'+money;
+  document.getElementById('trips').textContent=trips+' trips';
+  document.getElementById('rageFill').style.width=rage+'%';
+  const m=Math.floor(elapsed/60),s=Math.floor(elapsed%60);
+  document.getElementById('clock').textContent=m+':'+String(s).padStart(2,'0');
+}
+function loop(){
+  const now=performance.now()/1000,dt=Math.min(.1,now-lastT);lastT=now;
+  if(!over)update(now,dt);
+  draw(now);hud();
+  requestAnimationFrame(loop);
+}
+reset();loop();
+</script>
+</body></html>

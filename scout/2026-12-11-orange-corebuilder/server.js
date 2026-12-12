@@ -1,0 +1,108 @@
+// Core Builder agent server. Runs its own loop: picks up queued game ideas and drives each through the pipeline.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { step } = require('./lib/builder');
+const { MODEL } = require('./lib/claude');
+
+const PORT = process.env.PORT || 8080;
+const PIN = process.env.ACCESS_PIN || '';
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const FILE = path.join(DATA, 'jobs.json');
+const TICK_MS = 15000;
+
+fs.mkdirSync(DATA, { recursive: true });
+let jobs = [];
+try { jobs = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { jobs = []; }
+const save = () => fs.writeFileSync(FILE, JSON.stringify(jobs, null, 2));
+
+// ---------- the loop ----------
+let busy = false;
+async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    for (const job of jobs.filter((j) => !['done', 'failed'].includes(j.stage))) {
+      const log = (msg) => { job.log.push(new Date().toISOString().slice(11, 19) + ' ' + msg); save(); };
+      try {
+        await step(job, save, log);
+      } catch (e) {
+        job.stage = 'failed';
+        job.error = String(e.message || e);
+        log('failed: ' + job.error);
+      }
+    }
+  } finally {
+    busy = false;
+  }
+}
+setInterval(tick, TICK_MS);
+
+// ---------- http ----------
+function send(res, code, body, type = 'application/json') {
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let d = '';
+    req.on('data', (c) => { d += c; if (d.length > 1e5) req.destroy(); });
+    req.on('end', () => {
+      try { resolve(JSON.parse(d || '{}')); } catch { resolve({}); }
+    });
+  });
+}
+
+function publicJob(j) {
+  const { html, ...rest } = j;
+  return rest;
+}
+
+const PAGE = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8');
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8');
+  if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, model: MODEL(), jobs: jobs.length });
+  if (req.method === 'GET' && url.pathname === '/jobs') return send(res, 200, jobs.slice().reverse().map(publicJob));
+
+  if (req.method === 'POST' && url.pathname === '/build') {
+    const b = await readBody(req);
+    if (PIN && b.pin !== PIN) return send(res, 401, { error: 'bad pin' });
+    const idea = String(b.idea || '').trim();
+    const repo = String(b.repo || '').trim();
+    if (!idea && !repo) return send(res, 400, { error: 'idea or existing repo required' });
+    const job = {
+      id: crypto.randomUUID().slice(0, 8),
+      idea: idea || '(existing repo, interrogate and complete the core)',
+      existing: !!repo,
+      name: repo || null,
+      hostOverride: b.host || null,
+      stage: 'queued',
+      createdAt: Date.now(),
+      log: []
+    };
+    jobs.push(job);
+    save();
+    tick();
+    return send(res, 200, publicJob(job));
+  }
+
+  if (req.method === 'POST' && url.pathname === '/retry') {
+    const b = await readBody(req);
+    if (PIN && b.pin !== PIN) return send(res, 401, { error: 'bad pin' });
+    const job = jobs.find((j) => j.id === b.id);
+    if (!job) return send(res, 404, { error: 'no job' });
+    job.stage = job.html ? 'pushing' : job.name && job.host ? 'waiting_repo' : 'queued';
+    if (job.stage === 'waiting_repo') job.waitSince = Date.now();
+    delete job.error;
+    job.log.push('retry requested');
+    save();
+    tick();
+    return send(res, 200, publicJob(job));
+  }
+
+  send(res, 404, { error: 'not found' });
+}).listen(PORT, () => console.log('core-builder listening on ' + PORT));
