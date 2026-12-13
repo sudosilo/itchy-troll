@@ -1,7 +1,7 @@
 // Game registry. To plug in a new game, add one line here and push.
 // max: highest believable score. perSecond: highest believable score gained per second of play.
 // maxMs: longest believable run in milliseconds, for games played over days. Defaults to six hours.
-// fmt: how the hub shows a score. flagsTime packs checkpoints and time as flags*100000 + (99999 - tenths of a second). meters is tenths of a meter.
+// fmt: how the hub shows a score. oreTime packs ore and time as ore*100000 + (99999 - tenths of a second). timeOnly is 99999 - tenths of a second. ore is a plain ore count. flagsTime packs checkpoints and time as flags*100000 + (99999 - tenths of a second). meters is tenths of a meter.
 module.exports = {
   edmia: { name: 'EDMIA', max: 200000, perSecond: 2000 },
   'tile-spinner-rush': { name: 'Tile Spinner Rush', max: 500, perSecond: 1 },
@@ -56,5 +56,13 @@ module.exports = {
   'trebuchet-treb': { name: 'Trebuchet (Trebuchet)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
   'trebuchet-bungee': { name: 'Trebuchet (Bungee launcher)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
   'trebuchet-onager': { name: 'Trebuchet (Onager)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
-  'trebuchet-cannon': { name: 'Trebuchet (Air cannon)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' }
+  'trebuchet-cannon': { name: 'Trebuchet (Air cannon)', max: 50000, perSecond: 3000, maxMs: 30 * 24 * 3600 * 1000, fmt: 'meters' },
+  'ore-hauler-career': { name: 'Ore Hauler Career', max: 10000000, perSecond: 5, maxMs: 400 * 24 * 3600 * 1000, fmt: 'ore' },
+  'ore-hauler-rush-easy': { name: 'Ore Hauler Rush Easy', max: 9999999, perSecond: 200000, fmt: 'oreTime' },
+  'ore-hauler-rush-medium': { name: 'Ore Hauler Rush Medium', max: 9999999, perSecond: 200000, fmt: 'oreTime' },
+  'ore-hauler-rush-hard': { name: 'Ore Hauler Rush Hard', max: 9999999, perSecond: 200000, fmt: 'oreTime' },
+  'ore-hauler-dodge': { name: 'Ore Hauler Dodge Run', max: 99999, perSecond: 20000, fmt: 'timeOnly' },
+  'botwarehouse-marathon': { name: 'Bot Warehouse Marathon', max: 5000000, perSecond: 2000 },
+  'botwarehouse-battery': { name: 'Bot Warehouse Battery Marathon', max: 5000000, perSecond: 2000 },
+  'botwarehouse-campaign': { name: 'Bot Warehouse Campaign', max: 5000000, perSecond: 2000 },
 };

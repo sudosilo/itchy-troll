@@ -1,0 +1,89 @@
+Bot Warehouse pipeline notes
+Pass one (Core Builder), pass two (scores pass) and pass three (design pass), Dec 12 2026.
+
+What this is
+A single index.html with inline CSS and JS, no build step. It is a robot dropship warehouse game. The player places parts on a 12 by 16 grid, taps a part to configure it, and robots fill orders: pick an item from a shelf, carry it to the right packing station, and the packed item goes out to a shipping dock on a conveyor or by robot. Pass two added modes, scoring, robot batteries, a campaign, rival warehouses and the Score Hub hook; see the scores pass section below.
+
+Layout of the file
+The script is one IIFE with these sections in order: constants and config, events, state, components, robots, stations conveyors shelves, orders, main loop, save and load, drawing, UI, input, HUD, boot. At the end it publishes window.BotWarehouse for later passes.
+
+Constants
+COLS 12, ROWS 16. DIRS is east, south, west, north as index 0 to 3. SKUS is six products, each with a name and color. PACKS is wrap, bag and label, each with name, short, color and time (seconds per item). TYPES lists the part types shelf, dock, conveyor, wrap, bag, label, ship, with walk (robots can drive over it) and station flags. CFG holds every tuning number: orderEvery, maxOpen, orderDeadline, robotSpeed, conveyorSpeed, restockEvery, shelfMax, stationQueue, stationOut, thinkEvery.
+
+State shape (BotWarehouse.state)
+cols, rows, grid (flat array of part ids or null, index y*COLS+x), comps (id to part), robots (array), items (id to item), orders (array of open orders only, shipped ones are removed), shipped (count), time (game seconds), nextId, orderTimer, paused, speed.
+
+Part shapes
+Every part has id, type, x, y, dir. Shelf adds sku, stock, reserved (stock promised to robots), restock (timer). Stations (wrap, bag, label) add queue (item ids waiting), busy (item id being packed), progress (0 to 1), out (packed item ids), outClaim (robots already heading over to collect). Conveyor adds item (one item id or null) and t (0 to 1 travel across the cell). Dock spawns exactly one robot. Ship has no extra fields.
+
+Robot shape
+id, dockId, x, y (floats in cells), path (array of [x,y] cells or null meaning replan), task, carry (item id or null), stuck, retry, waitT, think, homeFail. Task is one of: pick (stage shelf then station, orderId, shelfId), deliver (stage station then ship, stationId), home. task.target is the part id the robot is heading to.
+
+Item shape
+id, orderId, sku, pack, packed.
+
+Order shape
+id, sku, pack, created, deadline (created plus CFG.orderDeadline, not enforced yet), status, itemId, robotId. Status runs queued, picking, carrying, packing, packed, moving, shipped. orderReason(o) gives the text shown on the order chip, including blockers like needs shelf or needs wrap station.
+
+Flow
+tick(dt) runs every 50 ms of game time or less. It counts down orderTimer and calls genOrder, updates shelves (restock), conveyors, stations, then robots. updateRobot assigns work when idle (assignTask: first collect packed items from stations with no belt or dock on their output side, then pick the oldest queued order that has stock and a matching station, then go home). Paths come from pathToAny, a breadth first search to the nearest access cell of any candidate part. Stations push finished items out their dir side onto an empty conveyor or straight into a ship dock. Conveyors move one item each and hand it to the next conveyor, a ship dock, or a matching station if the item is unpacked. shipItem(itemId) removes the item and order and bumps shipped. Removing a part drops anything inside it and puts its order back to queued (resetItem).
+
+Events (BotWarehouse.on(name, fn))
+orderCreated(order), orderShipped({order, item}), taskAssigned({robot, order}), itemPicked({robot, item, shelf}), itemDropped({robot, item, station}), stationDone({station, item}), itemLost(item), restock(shelf), robotSpawned(robot), componentPlaced(part), componentRemoved(part), componentMoved(part), componentConfigured(part), reset(state), tick(dt).
+
+Public API (window.BotWarehouse)
+state (getter), CFG, SKUS, PACKS, TYPES, DIRS, on, emit, place(type,x,y,{dir,sku}), removeAt(x,y), moveComp(part,x,y), genOrder(), shipItem(itemId), reset(useStarter), toast(text), hudExtra (empty span in the top bar), draw.comp, draw.item, draw.robot.
+
+Save
+Layout only (type, x, y, dir, sku per part) in localStorage key botwarehouse.layout.v1. Stock, orders and shipped count are not saved. Reset in the top bar (tap twice) clears the save and loads the starter layout.
+
+Input
+Tray at the bottom: Select, Shelf, Robot, Belt, Ship, Wrap, Bag, Label, Turn, Erase. Drag a tray part onto the floor or pick it and tap cells. Belt tool paints conveyor as you drag and points each piece along the drag. Turn rotates the facing of new parts. Select tool: tap a part to open its sheet, drag a part to move it. The camera never moves or zooms on its own; the grid is fit to the screen on resize.
+
+For the scores pass
+Hook orderShipped to score each order, using order.created, order.deadline and S.time for late or on time scoring. Put the score display in BotWarehouse.hudExtra. Modes (marathon, campaign levels, NPC rival warehouse) can drive CFG.orderEvery and CFG.maxOpen, and can call reset and place to load level layouts. Robot fuel or battery belongs on the robot object, charged while standing on its dock (robot x,y equals dock x,y and task null); assignTask is the place to send low robots home. Shared score service hook goes on game over or on a timer from the tick event.
+
+For the design pass
+All drawing lives in drawComp, drawItem, drawRobot and draw. Colors for products and packing are in SKUS and PACKS. Sound cues map to events: itemPicked, itemDropped, stationDone, orderShipped, orderCreated, itemLost, componentPlaced. The top bar title, the hint box and the tray labels are the text to theme. Story, canon and protagonist have no hooks yet; the hint div and toast are the current text surfaces.
+
+Scores pass (pass two)
+The file now has two script blocks. The first is the core. The second, after it, is the scores module; it only talks to the core through window.BotWarehouse and publishes BotWarehouse.scores.
+
+Core changes made for this pass: CFG gained skuPool and packMix (limit what orders ask for), battery, batteryMax, drainPerCell, carryDrain, chargeRate, lowBattery, readyBattery, deadSpeed. Each robot has battery. step() drains battery by cells driven (more while carrying) and adds to S.powerUsed; chargeRobot() refills a robot parked on its own dock with no task. assignTask() keeps a docked robot charging until readyBattery and sends an idle robot under lowBattery home. A robot at zero battery crawls at deadSpeed. drawRobot draws a battery bar when battery mode is on. resetGame(useStarter, layoutFn) takes an optional layout function; with one, the state is marked noSave so level layouts never overwrite the player's saved build. BotWarehouse.setResetHandler(fn) lets a mode take over the Reset button (it restarts the current run). New events: batteryEmpty(robot), batteryFull(robot).
+
+Modes: Free build (no clock, layout is saved, nothing posted). Marathon (no open order cap, orders speed up from one per 7 seconds toward one per 2.2 seconds, run ends when the backlog reaches 30). Battery marathon (marathon with batteries on; power used costs 0.5 points per unit). Campaign (five levels in LEVELS: Label day, Bags too, Full mix, Low power, Peak season; each loads its own sparse layout, limits robot docks, limits products and packing types, runs on a game clock, and must ship a target count; levels four and five use batteries; the game pauses at each level intro so the player can build first). Marathon modes start from the player's saved free build layout.
+
+Scoring: each shipped order scores 100 plus up to 100 more for time left before its deadline (deadline is 90 game seconds), or 25 if late. Battery modes subtract the power penalty. finalScore() gives the live score. Campaign total is the sum of cleared level scores.
+
+Rivals: RIVALS holds four made up warehouses (Depot Seven, Cratefield Hub, North Dock Nine, Night Shift Bay). Their shipped counts are a share of the orders generated this run with a small wobble, so they scale with any mode. standings() and myRank() rank the player against them. Shown in the run bar and in the Modes and result panels.
+
+Score Hub: the module loads the shared score SDK from 2026-10-30-orange-scores.vercel.app/sdk.js and posts with Scores.submit({game, tag, score}) using a 3 letter tag the player sets in the panel. Boards: botwarehouse-marathon, botwarehouse-battery, botwarehouse-campaign (campaign posts the total after level five, or when the player taps Post campaign total after a miss). Marathon modes post automatically at run end when a tag is saved. sudosilo.github.io is already on the hub's allowed origins. These three boards are not registered in the hub yet, so until they are the hub answers unknown_game and the game keeps the score locally and says so. Registering means adding three lines to api/_games.js in the scores repo, for example: 'botwarehouse-marathon': { name: 'Bot Warehouse Marathon', max: 5000000, perSecond: 2000 }, and the same shape for botwarehouse-battery (Bot Warehouse Battery Marathon) and botwarehouse-campaign (Bot Warehouse Campaign). perSecond is generous because the game runs at up to 4x speed.
+
+Local saves added: botwarehouse.best.v1 (best per mode), botwarehouse.campaign.v1 (unlocked level and best per level), botwarehouse.tag.
+
+Run UI: a run bar under the top bar shows the mode or level, then timer or backlog, score, power and rank in the hudExtra span, plus a Modes button. A panel div (#panel, separate from the part sheet) shows the Modes list, level intros and results.
+
+New events from the scores module: runStarted(run), runEnded({run, result}), scored({order, points, total}), hubSubmitted(response).
+
+For the design pass (pass three)
+Sound cues to add on top of the earlier list: scored, runEnded (win or miss from result.cleared), batteryEmpty, batteryFull, level intro and Start. Visual polish targets: run bar, #panel (modes, intro, result), the battery bar in drawRobot, and the rivals table. Theme and vocabulary: mode names in MODE_NAMES, level names in LEVELS, rival names in RIVALS, and the panel texts in showModes, showLevelIntro and showResult; the story and protagonist can live in the level intros and result lines. Keep the light theme and do not add any automatic camera movement.
+
+Design pass (pass three)
+A third script block, after the scores module, holds sound, floating effects and the story card. It publishes BotWarehouse.design and BotWarehouse.showStory.
+
+Canon: the game is set in Bay 12, a lights out dropship warehouse that no person ever visits. Sellers on the other side of the planet send orders as numbers. The protagonist is PIP, an orange picker bot that has run Bay 12 alone since a software update; every picker the player adds is a copy of PIP. The player is the remote floor operator. Rival warehouses are other lights out bays (Depot Seven, Cratefield Hub, North Dock Nine, Night Shift Bay). Campaign levels are called shifts, each with a story line in LEVELS[i].story shown on the intro, and each result panel has a closing story line. The story card shows on first load (saved as botwarehouse.story) and from the Story button in the Modes panel.
+
+Vocabulary used on every screen: order, item, shelf, picker (never robot in player facing text), picker dock, belt (never conveyor in player facing text), wrap, bag and label stations, shipping dock, truck, shift, backlog, bay. Code names stay as they were (dock, conveyor, robots).
+
+Sound: all synthesized with Web Audio, nothing downloaded, started on the first tap. Cues in CUES: place, remove, order, pick, drop, wrap, bag, label, ship, late, empty, full, start, win, miss, each throttled to one per 80 ms. Sound on and off button in the run bar, saved as botwarehouse.mute.
+
+Visuals: pickers are orange with wheels, a face plate, eyes that look the way they drive (r.fx, r.fy set in step) and an antenna light (green working, gray idle, red stuck). Parts have a soft drop shadow. Shelves show a stock bar that turns red when low. Order chips carry a colored pack tag. Floating text shows points at the shipping dock, minus one at a shelf on each pick, the pack name at a station when it finishes, and battery out. Docks glow while their picker charges. Disabled buttons fade. The title carries the subtitle Bay 12, lights out. The core now emits afterDraw({ctx, cell, ox, oy, t}) at the end of every frame and exposes view(), roundRect and text for overlays. Light theme kept, no automatic camera movement.
+
+Belts and floor stages (added in the design pass on his ask, Dec 12)
+Pickers walking a belt in its direction move at CFG.beltWith (1.8x); against it at CFG.beltAgainst (0.5x); across it at normal speed. beltFactor(ax,ay,bx,by) uses the belt being stepped onto, or the belt being left. pathToAny is now Dijkstra on travel time (cost 1/beltFactor per step), so pickers ride belts the right way when it is faster and avoid walking against them. step() moves by time so speed changes mid path. r.belt holds the current factor; drawRobot draws blue speed lines when riding a belt and red marks when fighting one.
+The floor size is now per state: newState(cols, rows) sets COLS and ROWS, resetGame(useStarter, layoutFn, size) takes {cols, rows}, saves store cols and rows. Free build and marathons stay 12 by 16.
+View: zoom 1 fits the whole floor. The player zooms with pinch, mouse wheel or the plus and minus buttons, pans with two fingers or by dragging empty floor with Select, and Fit returns to the whole floor. Nothing moves the view on its own.
+Campaign is now four stages, each about twice the floor area of the one before: Learning floor 12x16 (the starter layout, target 18), Second floor 16x24 (target 110), Low power floor 24x32 with batteries (target 160), Peak season 32x48 with batteries (target 270). Stages two to four come from stageLayout(lanes): one lane per band of rows with shelves, one picker dock, wrap bag and label stations and a shipping dock, but no belts; laying belts and adding pickers is the puzzle. Headless runs: stage two ships about 45 untouched, 103 with belts, 125 with belts and all pickers; stage three 16, 102, 186; stage four 14, 155, 308. Campaign progress moved to botwarehouse.campaign.v2.
+
+Known limits left on purpose
+Robots pass through each other. Robots never pick items off conveyors. Items that reach a dead end belt wait there forever. A late order still ships but scores only 25. Score Hub boards need registering before posts are accepted.

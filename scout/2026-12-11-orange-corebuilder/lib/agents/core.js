@@ -1,11 +1,11 @@
 // Core Builder pipeline. One job = one game idea taken from nothing to a deployed core with handoff.
 const fs = require('fs');
 const path = require('path');
-const { ask, extractBetween, extractJson } = require('./claude');
-const gh = require('./github');
-const { interrogate } = require('./checklist');
+const { ask, extractBetween, extractJson } = require('../claude');
+const gh = require('../github');
+const { interrogate } = require('../checklist');
 
-const SPEC = fs.readFileSync(path.join(__dirname, '..', 'spec', 'core-spec.md'), 'utf8');
+const SPEC = fs.readFileSync(path.join(__dirname, '..', '..', 'spec', 'core-spec.md'), 'utf8');
 const PHONE_COLOR = () => process.env.PHONE_COLOR || 'orange';
 const MAX_REPAIRS = 3;
 const REPO_WAIT_MS = 45 * 60 * 1000;
@@ -70,7 +70,7 @@ function urlFor(job) {
 const BUILD_SYSTEM = `You are Core Builder, agent 1 of 3 in a game assembly line.
 You build the core of a browser game to the CORE SPEC below. Agent 2 (scores agent) adds modes and scoring. Agent 3 (design agent) adds sound, art, story and theme coherence. Build clean seams for them, do not do their jobs.
 Never use em dash characters anywhere, including comments. Never use a dark theme. Never put real personal names, real business names or real project names into game text.
-Output the complete file between <html_file> and </html_file>. Nothing is truncated, no placeholders like "rest of code here".
+Output the complete file between <html_file> and </html_file>, with no commentary before or after it. Keep the core tight, around 900 to 1400 lines: a solid playable loop with clean seams, not every feature. Nothing is truncated, no placeholders like "rest of code here".
 
 ${SPEC}`;
 
@@ -137,6 +137,9 @@ async function step(job, save, log) {
     log(`host ${job.host}`);
     if (job.existing) {
       job.stage = 'building';
+    } else if (await gh.createRepo(job.name)) {
+      log('repo created by agent');
+      job.stage = 'building';
     } else {
       job.cmd = commandsFor(job);
       job.stage = 'waiting_repo';
@@ -175,7 +178,8 @@ async function step(job, save, log) {
       html = await generate(job);
     }
     let audit = interrogate(html);
-    for (let i = 0; i < MAX_REPAIRS && audit.missing.length; i++) {
+    // Small gaps go to the next agents; only a weak core gets a full rewrite.
+    for (let i = 0; i < MAX_REPAIRS && audit.missing.length > 3; i++) {
       log(`audit ${audit.score}, repair pass ${i + 1}`);
       html = await repair(job, html, audit.missing);
       audit = interrogate(html);
@@ -202,10 +206,12 @@ async function step(job, save, log) {
       log('github pages enabled');
     }
     delete job.html;
-    job.stage = 'done';
-    job.doneAt = Date.now();
+    job.coreDoneAt = Date.now();
+    log('core done, handing to scores agent');
+    if (job.stopAfter === 'core') { job.agent = 'complete'; job.stage = 'done'; }
+    else { job.agent = 'scores'; job.stage = 'queued'; }
     return save();
   }
 }
 
-module.exports = { step, urlFor };
+module.exports = { step, urlFor, SPEC };

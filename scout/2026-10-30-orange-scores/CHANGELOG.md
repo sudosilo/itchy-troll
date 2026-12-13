@@ -1,5 +1,7 @@
 Score Hub changelog
 
+2026-12-12, v2026.12.12. Registered five Ore Hauler boards: career ore hauled, three Rush speed runs shown as ore and a clock time, and the Dodge Run shown as a clock time.
+
 2026-12-05, v2026.12.05. Added a visitor counter. One small script for every app reports visits, and the hub keeps the totals.
 
 2026-11-28, v2026.11.28d. Registered the trebuchet game boards on the score hub, and the hub now accepts scores from the account's GitHub Pages site.

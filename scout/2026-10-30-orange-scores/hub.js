@@ -27,6 +27,15 @@
       return f + (f === 1 ? ' flag ' : ' flags ') + m + ':' + (sec < 10 ? '0' : '') + sec;
     }
     if (fmt === 'meters') return (score / 10).toFixed(1) + ' m';
+    if (fmt === 'oreTime') {
+      var of = Math.floor(score / 100000), ot = 99999 - (score % 100000), om = Math.floor(ot / 600), os = ((ot % 600) / 10).toFixed(1);
+      return of + ' ore ' + om + ':' + (os < 10 ? '0' : '') + os;
+    }
+    if (fmt === 'timeOnly') {
+      var tt = 99999 - (score % 100000), tm = Math.floor(tt / 600), ts = ((tt % 600) / 10).toFixed(1);
+      return tm + ':' + (ts < 10 ? '0' : '') + ts;
+    }
+    if (fmt === 'ore') return score.toLocaleString() + ' ore';
     return score.toLocaleString();
   }
   function fill(box, nodes, emptyText) {

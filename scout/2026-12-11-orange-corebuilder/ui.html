@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Core Builder</title>
+<title>Game Assembly Line</title>
 <style>
 :root{--bg:#f7f5ef;--card:#ffffff;--fg:#1d1d1b;--muted:#6b6a64;--accent:#e86a17;--line:#e3dfd4;--ok:#2f8a4a;--bad:#c23b2a}
 *{box-sizing:border-box}
@@ -27,8 +27,8 @@ pre{background:#f3f1ea;border:1px solid var(--line);border-radius:8px;padding:10
 </head>
 <body>
 <main>
-<h1>Core Builder</h1>
-<div class="sub">Agent 1 of 3. Idea in, playable game core out, handoff written for the scores agent.</div>
+<h1>Game Assembly Line</h1>
+<div class="sub">Core Builder, then Scores Agent, then Design Agent. Each one reads the last one's handoff in the game repo.</div>
 
 <div class="card">
 <label for="idea">Game idea</label>
@@ -37,9 +37,13 @@ pre{background:#f3f1ea;border:1px solid var(--line);border-radius:8px;padding:10
 <div><label for="repo">Existing repo (optional, interrogate and complete it)</label><input id="repo" placeholder="repo name"></div>
 <div><label for="host">Host</label><select id="host"><option value="">Auto</option><option value="pages">Pages</option><option value="vercel">Triangle</option></select></div>
 </div>
+<div class="row">
+<div><label for="start">Start at</label><select id="start"><option value="core">Core Builder</option><option value="scores">Scores Agent</option><option value="design">Design Agent</option></select></div>
+<div><label for="stop">Stop after</label><select id="stop"><option value="">Full line</option><option value="core">Core Builder</option><option value="scores">Scores Agent</option></select></div>
+</div>
 <label for="pin">PIN</label>
 <input id="pin" type="password" autocomplete="off">
-<button id="go">Build core</button>
+<button id="go">Send down the line</button>
 <div id="msg" class="sub"></div>
 </div>
 
@@ -51,7 +55,7 @@ try{pinEl.value=localStorage.getItem('cb:pin')||''}catch(e){}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
 document.getElementById('go').onclick=async function(){
   try{localStorage.setItem('cb:pin',pinEl.value)}catch(e){}
-  var body={idea:document.getElementById('idea').value,repo:document.getElementById('repo').value,host:document.getElementById('host').value,pin:pinEl.value};
+  var body={idea:document.getElementById('idea').value,repo:document.getElementById('repo').value,host:document.getElementById('host').value,startAt:document.getElementById('start').value,stopAfter:document.getElementById('stop').value,pin:pinEl.value};
   var r=await fetch('/build',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   var j=await r.json();
   document.getElementById('msg').textContent=r.ok?'Queued '+j.id:'Error: '+j.error;
@@ -63,13 +67,17 @@ async function retry(id){
 async function load(){
   var r=await fetch('/jobs');var list=await r.json();
   document.getElementById('jobs').innerHTML=list.map(function(j){
-    var h='<div class="card"><div><span class="stage '+esc(j.stage)+'">'+esc(j.stage)+'</span> '+esc(j.name||'naming')+'</div>';
+    var names={core:'Core Builder',scores:'Scores Agent',design:'Design Agent',complete:'Complete'};
+    var cls=j.stage==='failed'?'failed':(j.agent==='complete'?'done':'');
+    var h='<div class="card"><div><span class="stage '+cls+'">'+esc(names[j.agent]||j.agent)+' '+esc(j.agent==='complete'?'':j.stage)+'</span> '+esc(j.name||'naming')+'</div>';
     h+='<div class="sub" style="margin:6px 0">'+esc(j.idea).slice(0,220)+'</div>';
     if(j.stage==='waiting_repo'&&j.cmd){
       h+='<div class="sub">Run on the '+esc(j.cmd.phone)+' phone, '+esc(j.cmd.env)+':</div><pre>'+esc(j.cmd.command)+'</pre>';
       if(j.cmd.after)h+='<div class="sub">Then:</div><pre>'+esc(j.cmd.after)+'</pre>';
     }
     if(j.url)h+='<div class="save">SAVE THIS</div><pre>'+esc(j.url)+'</pre>';
+    if(j.scoresPlan)h+='<div class="sub">Modes '+esc(j.scoresPlan.modes.map(function(m){return m.id}).join(', '))+'</div>';
+    if(j.designReport&&j.designReport.setting)h+='<div class="sub">Universe '+esc(j.designReport.setting)+'</div>';
     if(j.audit)h+='<div class="sub">Core spec audit '+esc(j.audit.score)+(j.audit.missing.length?' missing: '+esc(j.audit.missing.join(', ')):'')+'</div>';
     if(j.error)h+='<pre>'+esc(j.error)+'</pre><button class="small" onclick="retry(\''+esc(j.id)+'\')">Retry</button>';
     h+='<div class="log">'+(j.log||[]).map(esc).join('<br>')+'</div></div>';

@@ -63,6 +63,16 @@ async function putFile(name, path, text, message) {
   }
 }
 
+// The agent makes the repo itself with the owner's token. Returns false so the phone alert path still works if GitHub refuses.
+async function createRepo(name) {
+  const r = await gh('/user/repos', {
+    method: 'POST',
+    body: JSON.stringify({ name, private: false, auto_init: true })
+  });
+  if (r.ok || r.status === 422) { await sleep(3000); return repoExists(name); }
+  return false;
+}
+
 async function enablePages(name) {
   const repo = await getRepo(name);
   const branch = (repo && repo.default_branch) || 'main';
@@ -74,4 +84,4 @@ async function enablePages(name) {
   throw new Error(`pages enable failed ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
 }
 
-module.exports = { gh, getRepo, repoExists, getFile, listRoot, putFile, enablePages, OWNER, sleep };
+module.exports = { gh, getRepo, repoExists, getFile, listRoot, putFile, enablePages, createRepo, OWNER, sleep };

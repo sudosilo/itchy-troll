@@ -1,0 +1,132 @@
+{
+  "agent": "core-builder",
+  "specVersion": "core-spec v1",
+  "builtAt": "2026-12-12T20:24:29.471Z",
+  "repo": "sudosilo/2026-12-12-orange-roboshipper",
+  "host": "pages",
+  "url": "sudosilo.github.io/2026-12-12-orange-roboshipper",
+  "idea": "A simulation video game about running a robot driven drop shipping warehouse with 20,000 different items and zero humans. Humanoid robots are allowed.",
+  "audit": {
+    "score": "30/30",
+    "missing": []
+  },
+  "notes": {
+    "title": "Packbot Depot",
+    "pitch": "Dispatch a small fleet of battery-powered warehouse robots to fetch parcels from six shelf zones before each order card's timer runs out, because three late orders end the shift.",
+    "genre": "Real-time dispatch and queue management arcade game (single screen, canvas 360x620 logical world, mobile-first, one-tap decisions)",
+    "coreLoop": "Order cards spawn in up to 5 slots, each with a countdown (ttl) and a shelf zone A-F taken from a procedural 20,000-item catalog. The player selects an order, then selects an idle robot, or taps the selected order again to auto-pick the cheapest ready robot. The robot runs out along the lane and corridor to the zone pick point (state out), picks for 0.9s (pick), carries the parcel back (back), packs for 0.35s at the outbound belt (drop), delivers (score, streak, parcel on the belt) and returns to its bay (home), where it recharges while idle. Trips drain battery, so the player must route around charge levels. A card that hits ttl 0 costs a life, resets the streak and aborts its robot. Every 5 deliveries is a level, which speeds spawns, shortens ttl, adds rush orders and unlocks more robots.",
+    "controls": "Pointer or touch on the canvas: tap an order card, then an idle robot (either order of selection works). Tapping a selected order again auto-dispatches the best robot. Tapping empty space clears the selection. Keyboard: 1-5 pick an order, Q W E R T Y pick robots 1-6, P or Escape pause and resume, Enter or Space start and restart from the title and game over screens. The pause button appears in the HUD only while playing. The game auto-pauses when the tab is hidden.",
+    "entities": [
+      "Robot (6 bays, 3 active at start, unlocks at levels 2, 4 and 6; battery 0-100; states idle, out, pick, back, drop, home; limps at 0% speed), Order card (5 slots; item name, SKU, zone 0-5, ttl and max, express flag, assigned robot)",
+      "Shelf zone blocks (6 zones: Home, Gadgets, Garden, Toys, Fitness, Pets, in a 3x2 grid with two corridors and pick points)",
+      "Outbound conveyor belt with parcels that scroll to the right edge",
+      "Robot bays with charging label and locked bays showing an unlock level",
+      "Procedural catalog item (itemFor id gives zone, 5 digit SKU, adjective plus noun name)",
+      "Floaters (score, streak and LATE text)",
+      "Info bar (status messages and selection hints)",
+      "Event bus (GAME.on, once, off, emit) and layer hooks (GAME.layers.back and front)"
+    ],
+    "configKeys": [
+      "repo",
+      "maxDt",
+      "startLives",
+      "world",
+      "world.w",
+      "world.h",
+      "catalogSize",
+      "robots",
+      "robots.start",
+      "robots.max",
+      "robots.speed",
+      "robots.drain",
+      "robots.charge",
+      "robots.pickTime",
+      "robots.dropTime",
+      "robots.limp",
+      "robots.reserve",
+      "robots.hitRadius",
+      "orders",
+      "orders.maxQueue",
+      "orders.ttlBase",
+      "orders.ttlMin",
+      "orders.ttlPerLevel",
+      "orders.spawnBase",
+      "orders.spawnMin",
+      "orders.spawnPerLevel",
+      "orders.firstDelay",
+      "orders.initial",
+      "orders.expressFrom",
+      "orders.expressBase",
+      "orders.expressPerLevel",
+      "orders.expressMax",
+      "orders.expressTtlMul",
+      "scoring",
+      "scoring.base",
+      "scoring.expressMul",
+      "scoring.timeBonusMax",
+      "scoring.streakStep",
+      "scoring.streakCap",
+      "progression",
+      "progression.ordersPerLevel",
+      "progression.robotLevels",
+      "ui",
+      "ui.msgTime",
+      "ui.floaterTime",
+      "layout (cardX0, cardY, cardW, cardH, cardGap, blockW, blockH, blockX, rowY, aisleY, laneY, corridors, beltY, beltH, homeY, homeX0, homeDx, infoY, infoH)"
+    ],
+    "modesPresent": [
+      "classic"
+    ],
+    "scoringEvents": [
+      "deliver(r) is the only caller of GAME.addScore. It runs when a robot finishes the drop state and awards (base 100, times 2 if express, plus up to 60 time bonus scaled by remaining ttl fraction) multiplied by a streak multiplier (1 + 0.1 per consecutive delivery, capped at +1.0). The reason string is 'delivery' or 'express'.",
+      "No other event scores. A late order (lateOrder) does not call addScore; it only costs a life, zeroes the streak, flashes the screen and emits lifelost.",
+      "The score event is emitted from addScore with delta and reason. The shipped event is emitted from deliver with item, express and streak. addScore silently ignores calls unless GAME.state is playing."
+    ],
+    "difficultyCurve": "Level equals 1 plus floor(delivered / 5). Each level shortens order ttl by 2s (34s down to a floor of 18s at level 9) and shortens the spawn interval by 0.55s (6.5s down to a floor of 2.4s around level 9, with plus or minus 20 percent jitter). Rush orders appear from level 3 at 8 percent and gain 2 percent per level up to 30 percent, with ttl multiplied by 0.65 (minimum 10s). Robot count grows from 3 to 6 at levels 2, 4 and 6, which partly offsets the pressure, but battery drain and trip length keep dispatch decisions meaningful. Everything plateaus after about level 14, and the 5 slot queue cap with lives as the only fail state means the run ends through accumulated late orders, not a hard cap.",
+    "seamsForScoresAgent": [
+      "Register a Marathon mode via GAME.registerMode with its own best key (bests are already stored per mode as game:REPO:best:MODE): same rules as classic but with 5 lives and no level difficulty cap change, and the score tracks total parcels shipped.",
+      "Timed mode ('Rush Hour'): a 120s or 180s clock in mode.update, with isOver returning 'time' (add a GAME.reasons.time string), no life loss ending the run, and late orders costing a score penalty or time instead.",
+      "Fuel or Battery mode: global charging is scarce, robots do not recharge in bays unless the player spends a charge token, so the run ends when every robot is dead. Use C.robots.charge as the lever and add reason 'fuel' to GAME.reasons.",
+      "Campaign mode: a list of shifts with goals (ship N parcels, hit a streak of M, ship K rush orders) and per-shift overrides of GAME.config in setup, with isOver returning a win or lose string.",
+      "NPC rivals: a rival depot with its own simulated robots that quietly steal open order cards at a set rate. Spawn the rival logic in mode.update and show their count through a GAME.layers.front draw function. A rival steal could count as a late order or just remove the card.",
+      "Add a second addScore caller for bonus events: perfect delivery with more than 80 percent ttl left, a streak milestone every 5, a no-late level bonus, and a battery-efficiency bonus. Use distinct reason strings so the score event can be filtered.",
+      "Add a local leaderboard or best-streak and best-level stats on top of GAME.loadBest, but keep the per-mode best key format stable.",
+      "Optionally penalise late orders with a negative score by calling addScore(-n, 'late'), which is currently supported only in the sense that addScore rounds any number."
+    ],
+    "seamsForDesignAgent": [
+      "Sound moments already wired to GAME.sfx (all currently no-ops in GAME.sfxTable): start, pause, resume, gameover, select, deny, dispatch, pickup, drop, deliver, express, levelup, unlock, late. Fill these with WebAudio synth sounds. Note that select is also played when a new order spawns, so a distinct 'order' sound name would need adding to the table and to spawnOrder.",
+      "Missing sound moments: low battery warning, order card dropping under 25 percent ttl, streak milestones, robot arrival at a pick point, conveyor hum or ambient warehouse bed.",
+      "Visual gaps: robots and shelves are simple shapes with no item icons on order cards, no per-zone item art, no particles on delivery or on a late order beyond a red flash and shake, no title screen art, no day or night shift change, and the belt parcels all look the same. Use GAME.layers.back and GAME.layers.front to add decoration without editing render().",
+      "Possible setting and protagonist: a night shift at a giant e-commerce fulfilment depot, run by a lone shift supervisor (human voice on a headset, or a cheerful depot AI named something like Dispatch) bossing a team of named robots. Alternatively the player is the newest robot that gets promoted to foreman. The title screen text already says '20,000 items. Zero humans.'",
+      "Vocabulary theme words to keep consistent: shift (not round or game), order, parcel, ship and shipped, dispatch, bay, robot or packbot, depot, outbound belt, rush (express orders), late, charge and charging, battery, zone, pick, pack, aisle. Current UI uses 'Start shift', 'Shift over', 'Restart shift', 'Late order', 'RUSH x2', 'Bot N', and 'New robot online in bay N'. Avoid mixing in terms like level up, enemy, lives or health in the story layer; 'Level' and 'Lives' are HUD labels that could be renamed to 'Wave' or 'Strikes' consistently via the HUD markup.",
+      "Theme tokens live in CSS variables (--bg, --accent, --accent2, --danger, --good, --cardboard and the --z0 to --z5 zone colours) and are read once via GAME.refreshTheme, so a palette swap needs only CSS edits, but call GAME.refreshTheme again if the variables change at runtime. The canvas reads the theme object, not the CSS directly.",
+      "Story hooks: CORE:STORY is an empty placeholder. Good places for flavour text are GAME.reasons (only 'lives' exists), the title sub line, the pause card ('The robots are on a short break.'), say() messages on levelup and unlock, and per-zone names in ZONES. Robots have no names or personalities yet, only bay numbers.",
+      "Font: the theme uses a system font stack through --font, and the canvas reads it from GAME.theme.font. A custom or web font would need to be loaded before the first render."
+    ],
+    "knownIssues": [
+      "GAME.reasons only defines 'lives'. Any other reason string returned from a mode's isOver falls back to 'The shift has ended.' until a mode adds its own text.",
+      "spawnOrder plays the 'select' sound, so a new order and a player selection sound identical. The sfx table has no dedicated 'order' entry.",
+      "layout.aisleY is defined in config but never read.",
+      "Items are drawn with Math.random, so the same item can appear twice in the queue at once, and a run cannot be replayed from a seed.",
+      "Several orders can expire in the same frame, which can push lives below zero. The HUD loop copes with that, but the game over check only runs once per update.",
+      "If an order expires while its robot is out, picking or carrying back, the robot is aborted and drives home empty, and the trip's battery is wasted. This is intended but unannounced to the player.",
+      "A robot with 0 battery limps at 40 percent speed instead of stopping. The ready check (trip cost plus reserve 4) should normally prevent this, but aborted trips and long routes can still reach it.",
+      "Best score is only written on game over, quit to title or pagehide. stats.best updates live in memory, so a crash or forced kill mid-run loses the new best.",
+      "Robots do not collide or queue on the shared lane at laneY, so they can overlap visually.",
+      "The mode chip list is hidden when only one mode is registered, so the single 'classic' mode shows no selector. It appears once another mode is registered with registerMode.",
+      "Keyboard handling ignores Enter and Space on the title and game over screens when a button has focus, to avoid double triggering. Buttons are blurred after click, so this mostly affects keyboard tabbing.",
+      "Screen shake uses Math.random inside render, so it is not deterministic and cannot be paused in sync with the game state. Paused frames still render and animate the clock-driven visuals (belt stripes, robot bob).",
+      "Locked robot bays are tappable and say when they unlock, but are drawn with Lv labels only. There is no visual unlock preview beyond that."
+    ]
+  },
+  "next": {
+    "agent": "scores-agent",
+    "status": "ready",
+    "instructions": "Read index.html section markers. Keep GAME contract intact. Interrogate which modes exist (marathon, timed, fuel, campaign, npc rivals, survival, practice and any that fit the idea), add the missing ones through GAME.registerMode, give each mode its own scoring and best score key, fill // CORE:SCORES with score hooks, wire the shared score service, then write handoff/scores.json for the design agent and set next.status to ready there."
+  },
+  "pipeline": [
+    "core-builder",
+    "scores-agent",
+    "design-agent"
+  ]
+}

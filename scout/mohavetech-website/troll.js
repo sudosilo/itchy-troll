@@ -209,7 +209,7 @@
   document.head.appendChild(st);
   var busy = false;
   function fit() {
-    if (busy) return;
+    if (busy || window.mohaveFitRows) return;
     busy = true;
     ["category-view", "alpha-view"].forEach(function (id) {
       var v = document.getElementById(id);
