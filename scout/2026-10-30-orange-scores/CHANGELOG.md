@@ -1,5 +1,7 @@
 Score Hub changelog
 
+2026-12-12, v2026.12.12b. Registered three Bot Warehouse boards: marathon, battery marathon, and campaign.
+
 2026-12-12, v2026.12.12. Registered five Ore Hauler boards: career ore hauled, three Rush speed runs shown as ore and a clock time, and the Dodge Run shown as a clock time.
 
 2026-12-05, v2026.12.05. Added a visitor counter. One small script for every app reports visits, and the hub keeps the totals.

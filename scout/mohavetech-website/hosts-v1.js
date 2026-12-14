@@ -112,6 +112,7 @@
   /* Sites on other hosts join the normal lists: Unsorted in Category View (or the category named in CATS),
      and their sorted spot in Alphabetical View. A site that already has a row gets an extra host mark instead. */
   var CATS = {
+    "2026-12-13-orange-shirts": "Business and Equipment",
     "2026-11-25-ten-turn-machine": "Games",
     "2026-11-27-blue-familytree": "Simulators",
     "2026-11-27-orange-whatareyou": "Games",

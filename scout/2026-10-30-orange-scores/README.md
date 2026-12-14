@@ -6,6 +6,6 @@ Games post a score with a three letter tag and an optional link through one smal
 
 Live at 2026-10-30-orange-scores.vercel.app
 
-Latest change. 2026-12-12, v2026.12.12. Registered five Ore Hauler boards: career ore hauled, three Rush speed runs and the Dodge Run.
+Latest change. 2026-12-12, v2026.12.12b. Registered three Bot Warehouse boards: marathon, battery marathon, and campaign.
 
 Full history is in CHANGELOG.md.

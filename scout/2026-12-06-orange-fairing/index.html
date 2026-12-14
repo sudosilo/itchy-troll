@@ -874,11 +874,77 @@ function rivalAI(rv, rseg, gapP, dt){
   if(g < -4000) target *= 1.12; else if(g > 7000) target *= 0.72; else if(g > 2500) target *= 0.86;
   target *= (1 - Math.abs(rseg.curve)*0.012);
   if(R.crash && g > 0) target *= 0.95;
-  var racc = maxS/3.5*0.9*(1 - rv.speed/(maxS*1.15));
-  rv.speed += Math.max(-maxS*0.9*dt, Math.min(racc*dt, target - rv.speed));
   if(g < 0 && g > -2000) rv.tx = R.x > 0 ? R.x - B(0.6) : R.x + B(0.6);
   else if(g > 0 && g < 1800) rv.tx = R.x*0.7;
   else rv.tx = -Math.sign(rseg.curve)*0.45;
+  // the rival plays by the same rules: he has to see traffic, pick a gap or slow down
+  if(R.traffic && !(rv.blink > 0)){
+    var cur = rivalThreat(rv, rv.x, 2.2);
+    if(rivalThreat(rv, rv.tx, 2.2) < 99 || cur < 99){
+      var lanes = TH.kind === "highway" ? [-0.75,-0.25,0.25,0.75] : [0.5,-0.5,0.2,-0.2,0.72,-0.72];
+      var best = null, bestD = 99;
+      for(var li=0; li<lanes.length; li++){
+        var lx = lanes[li], need = Math.abs(lx - rv.x)/0.6;
+        if(rivalThreat(rv, lx, 2.2) < 99) continue;
+        if(cur < 99 && need > cur*0.9) continue;
+        var dd = Math.abs(lx - rv.tx); if(dd < bestD){ bestD = dd; best = lx; }
+      }
+      cur = rivalThreat(rv, rv.x, 2.2);
+      if(best !== null) rv.tx = best;
+      else if(cur < 99){
+        var bc = rivalThreatCar;
+        if(bc && bc.dir > 0) target = Math.min(target, bc.speed*0.97);
+        else { rv.tx = TH.kind === "highway" ? rv.x : 0.5; var ahead2 = rivalThreat(rv, rv.tx, 2.2); if(ahead2 < 99 && rivalThreatCar && rivalThreatCar.dir > 0) target = Math.min(target, rivalThreatCar.speed*0.97); }
+      }
+    }
+  }
+  var racc = maxS/3.5*0.9*(1 - rv.speed/(maxS*1.15));
+  rv.speed += Math.max(-maxS*0.9*dt, Math.min(racc*dt, target - rv.speed));
+}
+// seconds until a car reaches the rival at lateral spot x, 99 if clear
+var rivalThreatCar = null;
+function rivalThreat(rv, x, horizon){
+  var R = race, t = 99; rivalThreatCar = null;
+  for(var i=0;i<R.cars.length;i++){
+    var c = R.cars[i], g = c.dist - rv.dist, hw = PROP[c.semi ? "semiR" : "carR"].w/roadW/2;
+    if(Math.abs(c.x - x) > hw + 0.22) continue;
+    var closing = g > 0 ? rv.speed - c.dir*c.speed : c.dir*c.speed - rv.speed;
+    if(closing <= 0) continue;
+    var tt = Math.abs(g)/closing;
+    if(g < 0 && Math.abs(g) > 1500) continue;
+    if(tt < horizon && tt < t){ t = tt; rivalThreatCar = c; }
+  }
+  return t;
+}
+// rival hits a car: same crash as yours, bike slides, rider tumbles, then a short blink
+function rivalTraffic(rv){
+  var R = race; if(!R.traffic || rv.down || rv.blink > 0) { rv.cg = null; return; }
+  if(!rv.cg) rv.cg = [];
+  for(var i=0;i<R.cars.length;i++){
+    var c = R.cars[i], g = c.dist - rv.dist, pg = rv.cg[i], hw = PROP[c.semi ? "semiR" : "carR"].w/roadW/2;
+    rv.cg[i] = g;
+    if(pg === undefined || pg === null || Math.abs(g - pg) > 3000) continue;
+    if(((pg > 0 && g <= 0) || (pg < 0 && g >= 0)) && Math.abs(c.x - rv.x) < hw + 0.1){ rivalCrash(rv, c.dir < 0 ? "HEAD ON" : "REAR ENDED"); return; }
+  }
+}
+function rivalCrash(rv, msg){
+  var side = rv.lean > 0.05 ? 1 : rv.lean < -0.05 ? -1 : (Math.random()<0.5?-1:1);
+  rv.down = {t:0, side:side, rz:0, rv:Math.max(rv.speed, maxSpeedFor()*0.3), rx:rv.x, rvx:side*(0.4+Math.random()*0.5), rot:0};
+  rv.cg = null;
+  var g = rv.dist - (race.pos + playerZ);
+  if(Math.abs(g) < 20000 && !race.crash){ popup(rv.name + " " + msg); if(Math.abs(g) < 6000) sfx("crash"); }
+}
+function rivalDown(rv, dt){
+  var d = rv.down, maxS = maxSpeedFor();
+  d.t += dt;
+  rv.speed = Math.max(0, rv.speed - maxS*0.9*dt);
+  d.rv = Math.max(0, d.rv - maxS*0.42*dt);
+  d.rz += (d.rv - rv.speed)*dt;
+  d.rx += d.rvx*dt*(d.rv/maxS);
+  d.rot += dt*(3 + 12*d.rv/maxS)*d.side;
+  rv.x += d.side*0.35*dt*(rv.speed/maxS);
+  rv.lean = d.side*Math.min(1.7, Math.abs(rv.lean) + dt*6);
+  if((d.rv === 0 && d.t > 1.6) || d.t > 4.5){ rv.down = null; rv.lean = 0; rv.x = Math.max(-0.75, Math.min(0.75, rv.x)); rv.tx = rv.x; rv.blink = 2; }
 }
 function moveRivals(dt){
   var R = race, pz = R.pos + playerZ;
@@ -886,6 +952,8 @@ function moveRivals(dt){
     var rv = R.rivals[j];
     var rseg = findSeg(rv.dist);
     var gapP = pz - rv.dist;
+    if(rv.rival && rv.blink > 0) rv.blink -= dt;
+    if(rv.rival && rv.down){ rivalDown(rv, dt); rv.dist += rv.speed*dt; continue; }
     if(rv.rival){ rivalAI(rv, rseg, gapP, dt); }
     else {
     if(gapP < 0 && gapP > -1200 && Math.abs(R.x - rv.x) < B(0.4)){ rv.tx = R.x > rv.x ? rv.x - B(0.45) : rv.x + B(0.45); }
@@ -897,6 +965,7 @@ function moveRivals(dt){
     rv.lean = Math.max(-0.9, Math.min(0.9, rv.lean));
     var rspd = rv.rival ? rv.speed : rv.speed * (1 - Math.abs(rseg.curve)*0.03);
     rv.dist += rspd*dt;
+    if(rv.rival) rivalTraffic(rv);
     if(R.crash || R.ghostT > 0) continue;
     var gap2 = rv.dist - pz;
     if(gap2 > 0 && gap2 < segLen*0.9 && R.speed > rspd && Math.abs(rv.x - R.x) < B(0.3)){
@@ -1231,7 +1300,8 @@ function render(){
   var x = 0, dx = -(base.curve*basePct);
   var i, seg, len = segments.length, n;
   for(i=0;i<len;i++) segments[i].cars.length = 0;
-  for(i=0;i<R.rivals.length;i++){ var rv = R.rivals[i]; findSeg(rv.dist).cars.push(rv); }
+  for(i=0;i<R.rivals.length;i++){ var rv = R.rivals[i]; findSeg(rv.dist).cars.push(rv);
+    if(rv.down){ var rdr = {rider:true, dist:rv.dist + rv.down.rz, x:rv.down.rx, rot:rv.down.rot, color:rv.color}; findSeg(rdr.dist).cars.push(rdr); } }
   for(i=0;i<R.cars.length;i++){ var cr = R.cars[i]; findSeg(cr.dist).cars.push(cr); }
   if(R.ghost && R.ghost.obj.on) findSeg(R.ghost.obj.dist).cars.push(R.ghost.obj);
   if(R.crash){ var rd = {rider:true, dist:R.pos + playerZ + R.crash.rz, x:R.crash.rx, rot:R.crash.rot}; findSeg(rd.dist).cars.push(rd); }
@@ -1264,13 +1334,15 @@ function render(){
       var cyp = seg.p1.screen.y + (seg.p2.screen.y - seg.p1.screen.y)*cpct;
       if(car.ghost){ ctx.globalAlpha = 0.35; drawBike(ctx, cxp, cyp, csc*BIKE_U, car.lean, "#6b6f75", {style:car.style, tires:1, exh:1}); ctx.globalAlpha = 1;
         if(csc*BIKE_U > 0.25){ ctx.font = "800 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(107,111,117,.8)"; ctx.fillText("GHOST", cxp, cyp - csc*BIKE_U*50); } }
-      else if(car.rider) drawRider(ctx, cxp, cyp, csc*BIKE_U, car.rot, col);
+      else if(car.rider) drawRider(ctx, cxp, cyp, csc*BIKE_U, car.rot, car.color || col);
       else if(car.dir){ drawProp(ctx, car.semi ? "semiR" : car.dir > 0 ? "carR" : "carF", cxp, cyp, csc, car.color);
         var cw = PROP.carR.w*csc, ch = PROP[car.semi ? "semiR" : "carR"].h*csc, ly = car.semi ? cyp - ch*0.2 : cyp - ch*0.42, lr = Math.max(1, cw*0.05);
         if(car.dir > 0){ LIGHTS.push({x:cxp - cw*0.36, y:ly, r:lr, c:"255,40,30"}); LIGHTS.push({x:cxp + cw*0.36, y:ly, r:lr, c:"255,40,30"}); }
         else { LIGHTS.push({x:cxp - cw*0.36, y:ly, r:lr*1.6, c:"255,240,200", beam:true}); LIGHTS.push({x:cxp + cw*0.36, y:ly, r:lr*1.6, c:"255,240,200", beam:true}); } }
       else {
-        drawBike(ctx, cxp, cyp, csc*BIKE_U, car.lean, car.color, {style:car.style, tires:1, exh:1});
+        if(car.blink > 0 && Math.floor(car.blink*8) % 2 === 0) ctx.globalAlpha = 0.25;
+        drawBike(ctx, cxp, cyp, csc*BIKE_U, car.lean, car.color, {style:car.style, tires:1, exh:1, noRider:!!car.down});
+        ctx.globalAlpha = 1;
         LIGHTS.push({x:cxp, y:cyp - csc*BIKE_U*18, r:Math.max(1, csc*BIKE_U*2.2), c:"255,40,30"});
         if(car.rival && csc*BIKE_U > 0.25){ ctx.font = "800 " + Math.max(9, Math.min(13, csc*BIKE_U*4)) + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = car.color; ctx.fillText(car.name, cxp, cyp - csc*BIKE_U*50); }
       }

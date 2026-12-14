@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ec">
+<title>Press Run</title>
+<style>
+:root{--bg:#f6f3ec;--ink:#2b2a27;--muted:#7a756b;--line:#cfc9bc;--edge:#e4dfd3;
+--host:#e8862a;--rip:#8a4fd1;--press:#2f9e55;--mgmt:#2f6fd6;--cmd:#d63a3a;--paper:#b08a55}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#fff;border-bottom:1px solid var(--edge)}
+header h1{font-size:17px;margin:0;letter-spacing:.5px}
+.stats{display:flex;gap:12px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.stats span b{color:var(--ink);font-weight:600}
+#map{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;position:relative}
+#map svg{display:block;width:100%;max-width:560px;margin:0 auto}
+#panel{background:#fff;border-top:1px solid var(--edge);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#prompt{font-size:15px;line-height:1.35;min-height:44px}
+#prompt .pay{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#f1ece1;color:var(--muted);margin-bottom:4px}
+#prompt.fault .pay{background:#fde8e8;color:var(--cmd)}
+.nets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.net{border:2px solid var(--c);background:#fff;color:var(--ink);border-radius:10px;padding:9px 4px;font-size:13px;font-weight:600;font-family:inherit}
+.net i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:5px;vertical-align:-1px}
+.net.on{background:var(--c);color:#fff}
+.net.on i{background:#fff}
+.net.hint{animation:pulse .7s ease-in-out 4}
+.row{display:flex;gap:8px}
+.btn{flex:1;border:1px solid #d8d2c4;background:#faf8f3;border-radius:10px;padding:9px;font-size:14px;font-family:inherit;color:var(--ink)}
+#toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#fff;border:1px solid var(--edge);border-radius:12px;padding:8px 14px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.08);opacity:0;transition:opacity .2s;pointer-events:none;z-index:4;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+#toast.bad{border-color:var(--cmd);color:var(--cmd)}
+#toast.good{border-color:var(--press);color:var(--press)}
+.overlay{position:fixed;inset:0;background:rgba(246,243,236,.97);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+.overlay.hide{display:none}
+.box{background:#fff;border:1px solid var(--edge);border-radius:16px;padding:20px;max-width:420px;width:100%}
+.box h2{margin:0 0 10px;font-size:22px}
+.box p{margin:0 0 10px;line-height:1.45;font-size:15px}
+.box .btn{width:100%;margin-top:6px;background:var(--ink);color:#fff;border-color:var(--ink);font-size:16px;padding:12px}
+svg text{font-size:9.5px;fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#f6f3ec;stroke-width:3px;stroke-linejoin:round}
+svg text.glyph{font-size:12px;fill:#6c665b;dominant-baseline:central;stroke:none}
+svg text.tag{font-size:8.5px;fill:var(--muted)}
+.node .body{fill:#fff;stroke:#8d877b;stroke-width:2;transition:fill .2s,stroke .2s}
+.node .hit{fill:transparent}
+.node.src .body{stroke:var(--ink);stroke-width:3}
+.ring{fill:none;stroke:#e8862a;stroke-width:2;opacity:0}
+.node.src .ring{animation:ring 1.3s ease-out infinite}
+.node.down .body{fill:#fde8e8;stroke:var(--cmd)}
+.node.bad .body{fill:#fbd3d3}
+.node.good .body{fill:#e2f4e8;stroke:var(--press)}
+.node.hintt .body{stroke:#e8b42a;stroke-width:4}
+.node.done .body{fill:#f4f8f3}
+.edge{fill:none;stroke:var(--line);stroke-width:2.2;stroke-dasharray:4 4}
+.edge.lit{stroke-dasharray:none;stroke-width:3;opacity:1!important}
+.edge.cut{stroke:var(--cmd);stroke-dasharray:3 6;animation:blink .8s steps(2) infinite}
+.web{fill:none;stroke:var(--paper);stroke-width:7;stroke-linecap:round;opacity:.35}
+.web.run{opacity:.85;stroke-dasharray:10 6;animation:web .6s linear infinite}
+#modebar{display:flex;align-items:center;gap:10px;padding:5px 12px;background:#faf8f3;border-bottom:1px solid var(--edge);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:28px}
+#modebar b{color:var(--ink);font-weight:600}
+#modebar .gauge{flex:1;height:8px;border-radius:999px;background:#ece6d9;overflow:hidden;min-width:60px}
+#modebar .gauge i{display:block;height:100%;background:var(--c,#2b2a27);transition:width .2s}
+.modes{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:56vh;overflow:auto}
+.mode{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:1px solid var(--edge);background:#faf8f3;border-radius:12px;padding:10px 12px;font-family:inherit;color:var(--ink)}
+.mode b{font-size:15px}
+.mode small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.3}
+.mode em{font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+.mode.lock{opacity:.45}
+.box .btn.alt{background:#faf8f3;color:var(--ink);border-color:#d8d2c4}
+#scoreBox{margin:6px 0 4px;font-size:14px}
+#scoreBox .tagrow{display:flex;gap:6px;align-items:center;margin:6px 0}
+#scoreBox input{width:72px;padding:8px;border-radius:8px;border:1px solid #d8d2c4;font:inherit;font-size:16px;text-align:center;text-transform:uppercase;letter-spacing:3px;background:#fff;color:var(--ink)}
+#scoreBox .tagrow .btn{width:auto;margin:0;padding:8px 12px;font-size:14px}
+#scoreBox .board{margin-top:6px;border-top:1px solid var(--edge);padding-top:6px}
+#scoreBox .board div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+#scoreBox .board div.me{font-weight:600}
+#scoreBox .dim{color:var(--muted)}
+.ghost{fill:none;stroke:#2b2a27;stroke-width:2;stroke-dasharray:3 2;opacity:.75}
+.ghostTag{font-size:8px!important;fill:#2b2a27!important}
+@keyframes web{to{stroke-dashoffset:-16}}
+@keyframes ring{0%{opacity:.9;stroke-width:3}100%{opacity:0;stroke-width:0}}
+@keyframes pulse{50%{transform:scale(1.07)}}
+@keyframes blink{50%{opacity:.2}}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Press Run</h1>
+  <div class="stats"><span>Time <b id="tm">0.0</b></span><span>Strikes <b id="sk">0/5</b></span><span>Hop <b id="hp">1</b></span></div>
+</header>
+<div id="modebar"></div>
+<div id="map"><svg id="svg" viewBox="0 0 360 712" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div id="panel">
+  <div id="prompt"></div>
+  <div class="nets" id="nets"></div>
+  <div class="row"><button class="btn" id="hintBtn">Hint (+10s)</button><button class="btn" id="restartBtn">Restart job</button></div>
+</div>
+<div id="toast"></div>
+<div class="overlay" id="intro"><div class="box">
+  <h2>Press Run</h2>
+  <p>A dog poster job is waiting at the prepress desk. For each hop, pick the network line on the bottom, then tap the host it should land on. A wrong line stalls the job and a wrong host faults it. Things break, and the field laptop rides the command line to fix them.</p>
+  <div class="modes" id="modes"></div>
+</div></div>
+<div class="overlay hide" id="camp"><div class="box">
+  <h2>Campaign</h2>
+  <p id="campP"></p>
+  <div class="modes" id="levels"></div>
+  <button class="btn alt" id="campBack">Back to modes</button>
+</div></div>
+<div class="overlay hide" id="end"><div class="box">
+  <h2 id="endT"></h2>
+  <p id="endP"></p>
+  <div id="scoreBox"></div>
+  <button class="btn" id="againBtn">Run another job</button>
+  <button class="btn alt" id="menuBtn">Change mode</button>
+</div></div>
+<script>
+(function(){
+"use strict";
+var CFG={maxStrikes:5,stallPenalty:8,faultPenalty:15,hintPenalty:10,hopMs:550,loopMs:950};
+var NETS={
+  host:{name:"Host",hex:"#e8862a"},
+  rip:{name:"Ripping",hex:"#8a4fd1"},
+  press:{name:"Press",hex:"#2f9e55"},
+  mgmt:{name:"Management",hex:"#2f6fd6"},
+  cmd:{name:"Command",hex:"#d63a3a"},
+  paper:{name:"Paper web",hex:"#b08a55"}
+};
+var NODES={
+  prepress:[50,40,"Prepress","✎"],
+  custsw:[180,40,"Cust Switch","⇄"],
+  laptop:[310,40,"Field Laptop","⌨"],
+  admit:[50,110,"Admission","✓"],
+  prerip:[180,110,"Pre-RIP DB","▤"],
+  app:[310,110,"App Host","▦"],
+  rip1:[50,180,"RIP 1","◍"],
+  rip2:[180,180,"RIP 2","◍"],
+  rip3:[310,180,"RIP 3","◍"],
+  store:[180,250,"File Store","▥"],
+  srvsw:[310,250,"Server Sw","⇄"],
+  fbA:[50,330,"Frame Buf A","▢"],
+  pressw:[180,330,"Press Sw","⇄"],
+  fbB:[310,330,"Frame Buf B","▢"],
+  ecA:[50,400,"Engine Ctl A","◈"],
+  ink:[180,400,"Ink Rack","◆"],
+  ecB:[310,400,"Engine Ctl B","◈"],
+  unwind:[20,470,"Unwind","◎"],
+  modA:[85,470,"Module A","▣"],
+  modB:[275,470,"Module B","▣"],
+  rewind:[340,470,"Rewind","◎"],
+  mc:[180,525,"Machine Ctl","⚙"],
+  estop:[305,548,"E-Stop","■"],
+  vision:[180,605,"Vision","◉"],
+  ctrl:[300,618,"Control Svc","▦"],
+  vscreen:[60,662,"Vision Screen","▭"],
+  mscreen:[300,678,"Main Screen","▭"]
+};
+var LOOP_D="M310 250 C 358 252, 358 298, 300 302 L 180 330";
+var EDGES=[
+  ["prepress","custsw","host"],["custsw","admit","host"],["custsw","prerip","host"],["prerip","app","host"],
+  ["app","rip1","rip"],["app","rip2","rip"],["app","rip3","rip"],
+  ["rip1","store","rip"],["rip2","store","rip"],["rip3","store","rip"],["store","srvsw","rip"],
+  ["srvsw","pressw","press",LOOP_D],
+  ["pressw","fbA","press"],["pressw","fbB","press"],["fbA","ecA","press"],["fbB","ecB","press"],
+  ["ecA","ink","press"],["ecB","ink","press"],["ink","modA","press"],["ink","modB","press"],
+  ["mc","modA","cmd"],["mc","modB","cmd"],["mc","estop","cmd"],
+  ["modA","vision","mgmt"],["modB","vision","mgmt"],["vision","vscreen","mgmt"],["vision","ctrl","mgmt"],["ctrl","mscreen","mgmt"],
+  ["modB","rewind","paper"]
+];
+function lane(p){return function(s){return p+s.lane;};}
+var STAGES=[
+  {id:"enter",from:"prepress",to:["custsw"],net:"host",pay:"Job bundle",txt:"The dog poster job is ready at the prepress desk. Send the bundle into the plant."},
+  {id:"admit",from:"custsw",to:["admit"],net:"host",pay:"Job details XML",txt:"Check the job in. Route the job details to the admission service."},
+  {id:"pdf",from:"custsw",to:["prerip"],net:"host",pay:"Dog artwork PDF",txt:"Park the artwork where it waits to be ripped."},
+  {id:"proof",from:"prerip",to:["app"],net:"host",pay:"Proof request",txt:"Pull a proof onto the app host so the dogs show up."},
+  {id:"rip",from:"app",to:["rip1","rip2","rip3"],net:"rip",pay:"Pages",txt:"Turn the pages into dots. Pick a RIP server that is up."},
+  {id:"store",from:function(s){return s.rip;},to:["store"],net:"rip",pay:"Ripped dots",txt:"Save the ripped pages to the shared file store."},
+  {id:"hand",from:"store",to:["srvsw"],net:"rip",pay:"Ripped dots",txt:"Hand the pages to the server switch."},
+  {id:"loop",from:"srvsw",to:["pressw"],net:"press",pay:"Print data",txt:"Cross the long loop over to the press side."},
+  {id:"buffer",from:"pressw",to:["fbA","fbB"],net:"press",pay:"Print data",txt:"Line the pages up in a frame buffer. Your pick sets your lane."},
+  {id:"engine",from:lane("fb"),to:function(s){return ["ec"+s.lane];},net:"press",pay:"Print data",txt:"Send the print data to the engine controller in your lane."},
+  {id:"inkrack",from:lane("ec"),to:["ink"],net:"press",pay:"Head data",txt:"Drive the printheads through the ink electronics rack."},
+  {id:"dryers",from:"mc",to:["modA","modB"],net:"cmd",pay:"Start command",txt:"Have the machine controller start the dryers and ink supply."},
+  {id:"fire",from:"ink",to:function(s){return ["mod"+s.lane];},net:"press",pay:"Fire signal",txt:"Fire the printheads on the print module in your lane."},
+  {id:"inspect",from:lane("mod"),to:["vision"],net:"mgmt",pay:"Camera frames",txt:"Send the camera frames to the vision server."},
+  {id:"vscreen",from:"vision",to:["vscreen"],net:"mgmt",pay:"Inspection results",txt:"Put the inspection results on the vision screen."},
+  {id:"ctrl",from:"vision",to:["ctrl"],net:"mgmt",pay:"Press status",txt:"Report press status to the control service."},
+  {id:"main",from:"ctrl",to:["mscreen"],net:"mgmt",pay:"Status page",txt:"Serve the status page to the main press screen."},
+  {id:"rewind",from:"modB",to:["rewind"],net:"paper",pay:"Printed web",txt:"Run the printed web through the dryer and onto the rewind roll."}
+];
+var FAULTS={
+  loop:{chance:.55,at:["loop"],title:"Long loop cut",txt:"The long loop between the server switch and the press switch is down. The press side is dark.",fix:["srvsw","pressw"],halt:false},
+  vision:{chance:.5,at:["inspect"],title:"Vision server down",txt:"The vision server dropped. Both engines stop until it is back.",fix:["vision"],halt:true},
+  estop:{chance:.35,at:["vscreen","ctrl","main","rewind"],title:"Emergency stop tripped",txt:"The hardwired stop was hit. Everything halts.",fix:["estop"],halt:true}
+};
+
+var bus={};
+function on(e,f){(bus[e]=bus[e]||[]).push(f);}
+function emit(e,d){(bus[e]||[]).forEach(function(f){try{f(d,S);}catch(x){console.error(x);}});}
+
+var S=null;
+var $=function(id){return document.getElementById(id);};
+var svg=$("svg"),NS="http://www.w3.org/2000/svg";
+var nodeEls={},edgeEls={},webEl=null,dogsEl=null,packet=null;
+
+function el(tag,attrs,parent){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function key(a,b){return a<b?a+"|"+b:b+"|"+a;}
+function edgeD(a,b){var A=NODES[a],B=NODES[b];return "M"+A[0]+" "+A[1]+" L"+B[0]+" "+B[1];}
+
+function build(){
+  svg.innerHTML="";nodeEls={};edgeEls={};
+  var gE=el("g",{},svg);
+  webEl=el("path",{d:"M20 470 L340 470","class":"web"},gE);
+  EDGES.forEach(function(e){
+    var d=e[3]||edgeD(e[0],e[1]);
+    if(e[2]==="paper")return;
+    edgeEls[key(e[0],e[1])]=el("path",{d:d,"class":"edge","data-net":e[2]},gE);
+  });
+  var t=el("text",{x:344,y:318,"class":"tag"},gE);t.textContent="loop";
+  var gN=el("g",{},svg);
+  Object.keys(NODES).forEach(function(id){
+    var n=NODES[id],g=el("g",{"class":"node","data-id":id},gN);
+    el("circle",{cx:n[0],cy:n[1],r:15,"class":"ring"},g);
+    el("circle",{cx:n[0],cy:n[1],r:14,"class":"body"},g);
+    var gl=el("text",{x:n[0],y:n[1]+0.5,"class":"glyph"},g);gl.textContent=n[3];
+    var lb=el("text",{x:n[0],y:n[1]+26},g);lb.textContent=n[2];
+    el("circle",{cx:n[0],cy:n[1],r:24,"class":"hit"},g);
+    g.addEventListener("click",function(){tap(id);});
+    nodeEls[id]=g;
+  });
+  dogsEl=el("text",{x:310,y:86,"class":"tag",style:"font-size:12px;opacity:0"},svg);
+  dogsEl.textContent="🐶🐶🐶";
+  packet=el("circle",{r:6,cx:-20,cy:-20,stroke:"#fff","stroke-width":2},svg);
+}
+
+function buildNets(){
+  var box=$("nets");box.innerHTML="";
+  Object.keys(NETS).forEach(function(k){
+    var b=document.createElement("button");b.className="net";b.style.setProperty("--c",NETS[k].hex);
+    b.innerHTML="<i></i>"+NETS[k].name;b.dataset.net=k;
+    b.addEventListener("click",function(){pickNet(k);});
+    box.appendChild(b);
+  });
+}
+
+function val(v){return typeof v==="function"?v(S):v;}
+function cur(){
+  if(S.fault){var f=FAULTS[S.fault];return {from:"laptop",to:f.fix,net:"cmd",pay:"Fault: "+f.title,txt:f.txt+" Send the field laptop over the command line to fix it.",fault:true};}
+  var st=STAGES[S.stage];
+  return {from:val(st.from),to:val(st.to),net:st.net,pay:st.pay,txt:st.txt,fault:false};
+}
+
+function start(){
+  S={stage:0,net:null,strikes:0,pen:0,t0:performance.now(),lane:null,rip:null,fault:null,busy:false,over:false,
+     ripDown:"rip"+(1+Math.floor(Math.random()*3)),ripOff:[],faultsCleared:0,hints:0,stalls:0,wrongHosts:0,log:[],
+     plan:{loop:Math.random()<FAULTS.loop.chance,vision:Math.random()<FAULTS.vision.chance,
+           estop:Math.random()<FAULTS.estop.chance?FAULTS.estop.at[Math.floor(Math.random()*FAULTS.estop.at.length)]:null}};
+  S.ripOff=[S.ripDown];
+  build();
+  nodeEls[S.ripDown].classList.add("down");
+  $("end").classList.add("hide");
+  emit("start",{plan:S.plan});
+  enterStage();
+}
+
+function enterStage(){
+  var id=STAGES[S.stage].id;
+  if(id==="loop"&&S.plan.loop)return raise("loop");
+  if(id==="inspect"&&S.plan.vision)return raise("vision");
+  if(S.plan.estop===id)return raise("estop");
+  render();
+}
+
+function raise(k){
+  S.fault=k;
+  if(k==="loop")edgeEls[key("srvsw","pressw")].classList.add("cut");
+  if(k==="vision")nodeEls.vision.classList.add("down");
+  if(k==="estop"){nodeEls.estop.classList.add("down");nodeEls.mc.classList.add("down");}
+  if(FAULTS[k].halt)webEl.classList.remove("run");
+  toast(FAULTS[k].title,"bad");
+  emit("faultRaised",{fault:k,stage:STAGES[S.stage].id});
+  render();
+}
+
+function clearFault(){
+  var k=S.fault;S.fault=null;S.faultsCleared++;
+  if(k==="loop")edgeEls[key("srvsw","pressw")].classList.remove("cut");
+  if(k==="vision")nodeEls.vision.classList.remove("down");
+  if(k==="estop"){nodeEls.estop.classList.remove("down");nodeEls.mc.classList.remove("down");}
+  if(S.printing)webEl.classList.add("run");
+  if(k==="loop")S.plan.loop=false;
+  if(k==="vision")S.plan.vision=false;
+  if(k==="estop")S.plan.estop=null;
+  toast(FAULTS[k].title+" cleared","good");
+  emit("faultCleared",{fault:k});
+  render();
+}
+
+function render(){
+  var c=cur();
+  Object.keys(nodeEls).forEach(function(id){nodeEls[id].classList.remove("src","hintt");});
+  nodeEls[c.from].classList.add("src");
+  var p=$("prompt");p.className=c.fault?"fault":"";
+  p.innerHTML='<span class="pay"></span><div></div>';
+  p.firstChild.textContent=c.pay;p.lastChild.textContent=c.txt;
+  S.net=null;
+  [].forEach.call(document.querySelectorAll(".net"),function(b){b.classList.remove("on","hint");});
+  $("hp").textContent=(S.stage+1)+"/"+STAGES.length;
+  $("sk").textContent=S.strikes+"/"+CFG.maxStrikes;
+}
+
+function pickNet(k){
+  if(!S||S.over)return;
+  S.net=k;
+  [].forEach.call(document.querySelectorAll(".net"),function(b){b.classList.toggle("on",b.dataset.net===k);});
+}
+
+function flash(id,cls){var n=nodeEls[id];n.classList.add(cls);setTimeout(function(){n.classList.remove(cls);},700);}
+
+function strike(kind,id,msg){
+  S.strikes++;
+  S.pen+=kind==="stall"?CFG.stallPenalty:CFG.faultPenalty;
+  if(kind==="stall")S.stalls++;else S.wrongHosts++;
+  flash(id,"bad");toast(msg,"bad");
+  $("sk").textContent=S.strikes+"/"+CFG.maxStrikes;
+  emit(kind,{node:id,stage:STAGES[S.stage].id,msg:msg});
+  if(S.strikes>=CFG.maxStrikes)finish(false);
+}
+
+function tap(id){
+  if(!S||S.over||S.busy)return;
+  var c=cur();
+  if(id===c.from)return;
+  if(!S.net){toast("Pick a network line first");return;}
+  if(c.to.indexOf(id)<0){
+    var why="Fault: "+NODES[id][2]+" was the wrong host";
+    if(c.fault)why="That does not clear the fault";
+    return strike("fault",id,why);
+  }
+  if(!c.fault&&STAGES[S.stage].id==="rip"&&ripIsDown(id))return strike("fault",id,NODES[id][2]+" is offline");
+  if(S.net!==c.net)return strike("stall",id,"Stalled: packets dropped on the "+NETS[S.net].name+" line");
+  hop(c,id);
+}
+
+function ripIsDown(id){return S.ripOff.indexOf(id)>=0;}
+function setRipsDown(list){
+  S.ripOff.forEach(function(r){nodeEls[r].classList.remove("down");});
+  S.ripOff=list.slice();S.ripDown=list[0]||null;
+  S.ripOff.forEach(function(r){nodeEls[r].classList.add("down");});
+}
+
+function hop(c,id){
+  S.busy=true;var run=S;
+  var e=edgeEls[key(c.from,id)],tmp=null,path;
+  if(e)path=e;else{tmp=el("path",{d:edgeD(c.from,id),fill:"none",stroke:"none"},svg);path=tmp;}
+  var len=path.getTotalLength(),fwd=true;
+  var p0=path.getPointAtLength(0),A=NODES[c.from];
+  if(Math.abs(p0.x-A[0])>1||Math.abs(p0.y-A[1])>1)fwd=false;
+  var dur=(e&&key(c.from,id)===key("srvsw","pressw"))?CFG.loopMs:CFG.hopMs;
+  packet.setAttribute("fill",NETS[c.net].hex);
+  svg.appendChild(packet);
+  var t0=performance.now();
+  function step(now){
+    if(S!==run){if(tmp)tmp.remove();return;}
+    var t=Math.min(1,(now-t0)/dur),q=path.getPointAtLength((fwd?t:1-t)*len);
+    packet.setAttribute("cx",q.x);packet.setAttribute("cy",q.y);
+    if(t<1)return requestAnimationFrame(step);
+    packet.setAttribute("cx",-20);packet.setAttribute("cy",-20);
+    if(tmp)tmp.remove();
+    if(S!==run||run.over){run.busy=false;return;}
+    if(e&&!c.fault){e.classList.add("lit");e.style.stroke=NETS[c.net].hex;}
+    flash(id,"good");
+    S.busy=false;
+    S.log.push({stage:c.fault?"fix":STAGES[S.stage].id,from:c.from,to:id,net:c.net,t:elapsed()});
+    if(c.fault)return clearFault();
+    advance(id);
+  }
+  requestAnimationFrame(step);
+}
+
+function advance(id){
+  var st=STAGES[S.stage];
+  if(st.id==="rip")S.rip=id;
+  if(st.id==="buffer")S.lane=id.slice(-1);
+  if(st.id==="proof"){dogsEl.style.opacity=1;toast("Proof is up. The dogs are on the app host.","good");}
+  if(st.id==="dryers"){toast("Dryers and ink supply running","good");}
+  if(st.id==="fire"){S.printing=true;webEl.classList.add("run");}
+  nodeEls[val(st.from)].classList.add("done");
+  emit("hop",{stage:st.id,index:S.stage,to:id,time:elapsed()});
+  S.stage++;
+  if(S.stage>=STAGES.length)return finish(true);
+  enterStage();
+}
+
+function elapsed(){return S?((S.endT||performance.now())-S.t0)/1000+S.pen:0;}
+
+function finish(win,reason){
+  if(S.over)return;
+  var run=S;
+  S.over=true;S.reason=reason||(win?"done":"strikes");S.endT=performance.now();S.win=win;
+  if(!win)webEl.classList.remove("run");
+  var t=elapsed().toFixed(1);
+  $("endT").textContent=win?"Roll rewound":"Job scrapped";
+  $("endP").textContent=win?
+    "The dog posters are printed and wound up in "+t+" seconds with "+S.strikes+" strike"+(S.strikes===1?"":"s")+" and "+S.faultsCleared+" fault"+(S.faultsCleared===1?"":"s")+" cleared.":
+    "Too many stalls and faults. The job made it "+S.stage+" of "+STAGES.length+" hops in "+t+" seconds.";
+  $("againBtn").textContent="Run another job";
+  emit(win?"win":"lose",{time:+t,strikes:S.strikes,faultsCleared:S.faultsCleared,hints:S.hints,stage:S.stage,reason:S.reason,realMs:S.endT-S.t0});
+  setTimeout(function(){if(run.keepGoing)return;$("end").classList.remove("hide");if(win)webEl.classList.remove("run");},win?1400:400);
+}
+
+function hint(){
+  if(!S||S.over||S.busy)return;
+  var c=cur();S.pen+=CFG.hintPenalty;S.hints++;
+  [].forEach.call(document.querySelectorAll(".net"),function(b){b.classList.toggle("hint",b.dataset.net===c.net);});
+  c.to.forEach(function(id){if(!(STAGES[S.stage].id==="rip"&&ripIsDown(id)&&!c.fault))nodeEls[id].classList.add("hintt");});
+  emit("hint",{stage:STAGES[S.stage].id});
+}
+
+var tt=null;
+function toast(msg,cls){var t=$("toast");t.textContent=msg;t.className="show "+(cls||"");clearTimeout(tt);tt=setTimeout(function(){t.className="";},1800);}
+
+setInterval(function(){if(S)$("tm").textContent=elapsed().toFixed(1);},200);
+
+var RUN=start;
+buildNets();build();
+$("againBtn").addEventListener("click",function(){RUN();});
+$("restartBtn").addEventListener("click",function(){if(S)RUN();});
+$("hintBtn").addEventListener("click",hint);
+
+window.PressRun={on:on,emit:emit,start:start,elapsed:elapsed,get state(){return S;},
+  finish:finish,render:render,setRipsDown:setRipsDown,setRunner:function(f){RUN=f||start;},
+  get edgeEls(){return edgeEls;},get nodeEls(){return nodeEls;},
+  CFG:CFG,NETS:NETS,NODES:NODES,EDGES:EDGES,STAGES:STAGES,FAULTS:FAULTS,toast:toast};
+})();
+</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/sdk.js" defer></script>
+<script>
+/* Modes and scores layer. Sits on top of window.PressRun and only talks to the core through its hooks. */
+(function(){
+"use strict";
+var P=window.PressRun,CFG=P.CFG,FAULTS=P.FAULTS,STAGES=P.STAGES,NODES=P.NODES,NETS=P.NETS;
+var $=function(id){return document.getElementById(id);};
+var DEF={cfg:JSON.parse(JSON.stringify(CFG)),chance:{}};
+Object.keys(FAULTS).forEach(function(k){DEF.chance[k]=FAULTS[k].chance;});
+
+/* Saved data: tag, local bests, posted bests, campaign progress. */
+var SAVE_KEY="pressrun-save-v1";
+var save={tag:"",best:{},posted:{},camp:{best:{},playMs:0,posted:0}};
+try{var raw=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");if(raw)for(var k in raw)save[k]=raw[k];}catch(e){}
+save.camp=save.camp||{best:{},playMs:0,posted:0};
+function store(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+
+/* Score packing, matched to the score service formats. */
+function tenths(sec){return Math.min(99999,Math.max(0,Math.round(sec*10)));}
+function packTime(sec){return Math.max(1,99999-tenths(sec));}
+function packJobs(jobs,sec){return Math.max(1,jobs*100000+packTime(sec));}
+function clock(sec){var t=tenths(sec),m=Math.floor(t/600),s=((t%600)/10).toFixed(1);return m+":"+(s<10?"0":"")+s;}
+function showScore(fmt,v){
+  if(fmt==="timeOnly")return clock((99999-(v%100000))/10);
+  if(fmt==="jobsTime"){var j=Math.floor(v/100000);return j+(j===1?" job ":" jobs ")+clock((99999-(v%100000))/10);}
+  return Number(v).toLocaleString()+" pts";
+}
+
+/* Campaign shifts. Each one sets rules before the job starts. */
+var LEVELS=[
+  {name:"First shift",note:"Cabling is color coded and every RIP server is up. No breakdowns.",par:150,maxStrikes:6,colors:true,rips:0,faults:{}},
+  {name:"Loop trouble",note:"The long loop is going to drop. Fix it from the field laptop.",par:150,maxStrikes:5,rips:1,faults:{loop:1}},
+  {name:"Blind cabling",note:"No color coding from here on. One RIP server is offline.",par:130,maxStrikes:5,rips:1,faults:{}},
+  {name:"Camera out",note:"The vision server will go down while you print.",par:140,maxStrikes:5,rips:1,faults:{vision:1,loop:DEF.chance.loop}},
+  {name:"Hard stop",note:"Someone is going to hit the emergency stop.",par:140,maxStrikes:5,rips:1,faults:{estop:1,loop:DEF.chance.loop,vision:DEF.chance.vision}},
+  {name:"Two RIPs down",note:"Only one RIP server is working today.",par:140,maxStrikes:5,rips:2,faults:{loop:DEF.chance.loop,vision:DEF.chance.vision,estop:DEF.chance.estop}},
+  {name:"Short fuse",note:"Every breakdown happens and you only get three strikes.",par:160,maxStrikes:3,rips:1,faults:{loop:1,vision:1,estop:1}},
+  {name:"Rush order",note:"Everything breaks, three strikes, and every penalty is doubled.",par:150,maxStrikes:3,rips:2,double:true,faults:{loop:1,vision:1,estop:1}}
+];
+function levelPoints(L,r){return Math.max(100,1000+Math.round((L.par-r.time)*15)-r.strikes*75-r.hints*40);}
+function campTotal(){var t=0;for(var k in save.camp.best)t+=save.camp.best[k];return t;}
+function campCleared(){var n=0;while(save.camp.best[n])n++;return n;}
+
+/* Mode table. board is the score service game id; fmt is how the score reads. */
+var MODES={
+  shift:{name:"Single job",desc:"One job, best time wins.",board:"pressrun-shift",fmt:"timeOnly"},
+  marathon:{name:"Marathon",desc:"Back to back jobs. Strikes carry over and eight ends the run.",board:"pressrun-marathon",fmt:"jobsTime",maxStrikes:8},
+  ink:{name:"Ink tank",desc:"Ink drains every second and every penalty burns more. Each finished job tops it up.",board:"pressrun-ink",fmt:"jobsTime"},
+  rival:{name:"Rival crew",desc:"Race another crew through the same plant. Beat them and they get faster.",board:"pressrun-rival",fmt:"jobsTime"},
+  campaign:{name:"Campaign",desc:"Eight shifts with harder rules each time. Points for speed and clean work.",board:"pressrun-campaign",fmt:"points"}
+};
+
+var M=null; /* current mode run */
+
+function resetRules(){
+  for(var k in DEF.cfg)CFG[k]=DEF.cfg[k];
+  for(var f in DEF.chance)FAULTS[f].chance=DEF.chance[f];
+}
+function hintLabel(){$("hintBtn").textContent="Hint (+"+CFG.hintPenalty+"s)";}
+
+function begin(key,lvl){
+  M={key:key,mode:MODES[key],jobs:0,total:0,realMs:0,strikesCarry:0,ink:100,inkRate:1,lastEl:0,
+     rival:null,rivalPace:5.5,level:lvl==null?null:lvl,ended:false};
+  resetRules();
+  if(M.mode.maxStrikes)CFG.maxStrikes=M.mode.maxStrikes;
+  if(key==="campaign"){
+    var L=LEVELS[lvl];CFG.maxStrikes=L.maxStrikes;
+    if(L.double){CFG.stallPenalty*=2;CFG.faultPenalty*=2;CFG.hintPenalty*=2;}
+  }
+  hintLabel();
+  ["intro","camp","end"].forEach(function(id){$(id).classList.add("hide");});
+  P.setRunner(function(){begin(key,M&&M.key==="campaign"?M.level:lvl);});
+  P.emit("modeStart",{mode:key,level:lvl});
+  P.start();
+}
+
+/* Applied right after the core rolls a new job and before the first hop shows. */
+P.on("start",function(d,S){
+  if(!M)return;
+  S.mode=M.key;
+  if(M.key==="marathon"){S.strikes=M.strikesCarry;}
+  if(M.key==="campaign"){
+    var L=LEVELS[M.level],ids=["rip1","rip2","rip3"].sort(function(){return Math.random()-.5;});
+    P.setRipsDown(ids.slice(0,L.rips));
+    S.plan.loop=Math.random()<(L.faults.loop||0);
+    S.plan.vision=Math.random()<(L.faults.vision||0);
+    S.plan.estop=Math.random()<(L.faults.estop||0)?FAULTS.estop.at[Math.floor(Math.random()*FAULTS.estop.at.length)]:null;
+    if(L.colors){var E=P.edgeEls;for(var k in E){E[k].style.stroke=NETS[E[k].getAttribute("data-net")].hex;E[k].style.opacity=.45;}}
+  }
+  if(M.key==="rival")rollRival(S);
+  M.lastEl=0;
+  bar();
+});
+
+/* The other crew runs the same eighteen hops on a schedule measured in scored seconds,
+   so your penalties let them gain ground. */
+function rollRival(S){
+  var rs={lane:Math.random()<.5?"A":"B",rip:"rip"+(1+Math.floor(Math.random()*3))},sched=[],t=0,path=[];
+  STAGES.forEach(function(st){
+    var to=typeof st.to==="function"?st.to(rs):st.to,n=to[Math.floor(Math.random()*to.length)];
+    if(st.id==="rip")rs.rip=n;
+    if(st.id==="buffer")rs.lane=n.slice(-1);
+    t+=M.rivalPace*(.7+Math.random()*.6)+(Math.random()<.1?6:0);
+    sched.push(t);path.push(n);
+  });
+  var svg=$("svg"),NS="http://www.w3.org/2000/svg";
+  var g=document.createElementNS(NS,"g"),c=document.createElementNS(NS,"circle"),tx=document.createElementNS(NS,"text");
+  c.setAttribute("r",20);c.setAttribute("class","ghost");tx.setAttribute("class","tag ghostTag");tx.textContent="rival";
+  g.appendChild(c);g.appendChild(tx);svg.appendChild(g);
+  M.rival={sched:sched,path:path,at:-1,g:g,c:c,tx:tx};
+  moveGhost("prepress");
+}
+function moveGhost(id){var n=NODES[id],r=M.rival;r.c.setAttribute("cx",n[0]);r.c.setAttribute("cy",n[1]);r.tx.setAttribute("x",n[0]);r.tx.setAttribute("y",n[1]-23);}
+
+function tick(){
+  var S=P.state;if(!M||!S||S.over)return bar();
+  var el=P.elapsed(),d=Math.max(0,el-M.lastEl);M.lastEl=el;
+  if(M.key==="ink"){
+    M.ink-=d*M.inkRate;
+    if(M.ink<=0){M.ink=0;bar();return P.finish(false,"ink");}
+  }
+  if(M.key==="rival"&&M.rival){
+    var r=M.rival,i=0;while(i<r.sched.length&&r.sched[i]<=el)i++;
+    if(i-1!==r.at){r.at=i-1;if(r.at>=0)moveGhost(r.path[r.at]);}
+    if(i>=r.sched.length){bar();return P.finish(false,"rival");}
+  }
+  bar();
+}
+setInterval(tick,200);
+
+function gauge(pct,color){return '<span class="gauge" style="--c:'+color+'"><i style="width:'+Math.max(0,Math.min(100,pct)).toFixed(1)+'%"></i></span>';}
+function bar(){
+  var b=$("modebar");if(!M){b.innerHTML="";return;}
+  var S=P.state,el=S&&!S.over?P.elapsed():0,h="<b>"+M.mode.name+"</b>";
+  if(M.key==="shift")h+="<span>Best "+(save.best.shift?showScore("timeOnly",save.best.shift):"none")+"</span>";
+  if(M.key==="marathon")h+="<span>Jobs <b>"+M.jobs+"</b></span><span>Total <b>"+clock(M.total+el)+"</b></span>";
+  if(M.key==="ink")h+="<span>Jobs <b>"+M.jobs+"</b></span><span>Ink</span>"+gauge(M.ink,M.ink<25?"#d63a3a":"#8a4fd1");
+  if(M.key==="rival"&&M.rival){var r=M.rival;h+="<span>Beaten <b>"+M.jobs+"</b></span><span>Rival</span>"+gauge((r.at+1)/r.sched.length*100,"#2b2a27");}
+  if(M.key==="campaign")h+="<span>Shift <b>"+(M.level+1)+"/"+LEVELS.length+"</b></span><span>"+LEVELS[M.level].name+"</span>";
+  b.innerHTML=h;
+}
+
+/* Every mode reads the core win and lose events and decides whether the run keeps going. */
+P.on("win",function(d,S){
+  if(!M)return;
+  M.jobs++;M.total+=d.time;M.realMs+=d.realMs;
+  if(M.key==="marathon"){M.strikesCarry=S.strikes;return next(S,"Job "+(M.jobs+1)+" coming in");}
+  if(M.key==="ink"){M.ink=Math.min(100,M.ink+60);M.inkRate*=1.08;return next(S,"Ink topped up. Job "+(M.jobs+1)+" coming in");}
+  if(M.key==="rival"){
+    if(M.rival)M.rival.g.remove();
+    M.rivalPace=Math.max(1.4,M.rivalPace*.88);
+    return next(S,"You beat them. The rival crew speeds up");
+  }
+  if(M.key==="shift")return endRun(S,true,packTime(d.time),"The dog posters are wound up in "+clock(d.time)+" with "+d.strikes+" strike"+(d.strikes===1?"":"s")+".");
+  if(M.key==="campaign"){
+    var L=LEVELS[M.level],pts=levelPoints(L,d),old=save.camp.best[M.level]||0;
+    save.camp.playMs+=d.realMs;
+    if(pts>old)save.camp.best[M.level]=pts;
+    store();
+    var more=M.level+1<LEVELS.length;
+    $("againBtn").textContent=more?"Next shift":"Play the last shift again";
+    var lvl=M.level;
+    P.setRunner(function(){begin("campaign",more?lvl+1:lvl);});
+    S.keepGoing=false;
+    endRun(S,true,campTotal(),L.name+" cleared in "+clock(d.time)+" for "+pts+" points"+(pts>old&&old?", a new best for this shift":"")+". Campaign total "+campTotal()+" points.");
+  }
+});
+P.on("lose",function(d,S){
+  if(!M)return;
+  M.realMs+=d.realMs;
+  var why={strikes:"Too many stalls and faults scrapped the job.",ink:"The ink tank ran dry and the press stopped.",rival:"The rival crew wound their roll up first."}[d.reason]||"The job was scrapped.";
+  if(M.key==="shift")return endRun(S,false,0,why+" You made it "+d.stage+" of "+STAGES.length+" hops.");
+  if(M.key==="campaign"){
+    save.camp.playMs+=d.realMs;store();
+    $("againBtn").textContent="Try this shift again";
+    return endRun(S,false,0,why+" "+LEVELS[M.level].name+" ended on hop "+(d.stage+1)+".");
+  }
+  var total=M.total+d.time;
+  var score=M.jobs>0?packJobs(M.jobs,total):0;
+  var head=M.key==="marathon"?"Marathon over. ":"";
+  endRun(S,false,score,head+why+" "+M.jobs+" job"+(M.jobs===1?"":"s")+" finished in "+clock(total)+".");
+});
+
+function next(S,msg){
+  S.keepGoing=true;
+  P.toast(msg,"good");
+  setTimeout(function(){if(M&&!M.ended&&P.state===S)P.start();},1300);
+}
+
+function endRun(S,win,score,text){
+  M.ended=true;
+  var key=M.key,mode=M.mode;
+  $("endT").textContent=key==="campaign"?(win?"Shift cleared":"Shift lost"):(win?"Roll rewound":"Run over");
+  $("endP").textContent=text;
+  var box=$("scoreBox");box.replaceChildren();
+  if(key!=="campaign"&&score>0&&score>(save.best[key]||0)){save.best[key]=score;store();}
+  var postScore=key==="campaign"?campTotal():save.best[key]||0;
+  var duration=key==="campaign"?Math.round(save.camp.playMs):Math.round(M.realMs);
+  if(key!=="campaign")save.lastMs=save.lastMs||{};
+  if(key!=="campaign"&&score>0&&score>=(save.best[key]||0)){save.lastMs[key]=duration;store();}
+  if(key!=="campaign")duration=save.lastMs&&save.lastMs[key]||duration;
+  P.emit("score",{mode:key,board:mode.board,score:score,best:postScore,win:win});
+  if(postScore>0){
+    var p=document.createElement("p");p.textContent="Best "+showScore(mode.fmt,postScore);box.appendChild(p);
+    post(key,postScore,duration,box);
+  }else showBoard(key,box,null);
+}
+
+/* Posting. A score goes up once per new best, under the saved three letter tag. */
+function post(key,score,duration,box){
+  var mode=MODES[key];
+  if(!(save.tag||"").trim())return askTag(key,score,duration,box);
+  if((save.posted[key]||0)>=score)return showBoard(key,box,null);
+  var st=document.createElement("p");st.className="dim";st.textContent="Posting as "+save.tag+"...";box.appendChild(st);
+  if(!window.Scores){st.textContent="Score board is out of reach right now.";return;}
+  Scores.submit({game:mode.board,tag:save.tag,score:score,duration:Math.max(1000,duration)}).then(function(r){
+    if(r&&r.ok){save.posted[key]=score;store();st.textContent="Posted as "+save.tag+(r.rank?", rank "+r.rank:"");P.emit("posted",{mode:key,score:score,rank:r.rank});showBoard(key,box,r.entry&&r.entry.id);}
+    else{st.textContent="Not posted ("+((r&&r.error)||"offline")+")";showBoard(key,box,null);}
+  });
+}
+function askTag(key,score,duration,box){
+  var row=document.createElement("div");row.className="tagrow";
+  var lab=document.createElement("span");lab.textContent="Your tag";
+  var inp=document.createElement("input");inp.maxLength=3;inp.placeholder="TAG";
+  var go=document.createElement("button");go.className="btn";go.textContent="Post";
+  row.append(lab,inp,go);box.appendChild(row);
+  inp.addEventListener("input",function(){inp.value=inp.value.toUpperCase().replace(/[^A-Z0-9 ]/g,"").slice(0,3);});
+  go.addEventListener("click",function(){var t=inp.value.trim();if(!t)return;save.tag=inp.value;store();row.remove();post(key,score,duration,box);});
+}
+function showBoard(key,box,mine){
+  if(!window.Scores)return;
+  var mode=MODES[key];
+  Scores.board(mode.board,5).then(function(b){
+    if(!b||!b.ok||!b.entries||!b.entries.length)return;
+    var d=document.createElement("div");d.className="board";
+    b.entries.forEach(function(e,i){
+      var r=document.createElement("div");if(mine&&e.id===mine)r.className="me";
+      var a=document.createElement("span");a.textContent=(i+1)+"  "+e.tag;
+      var c=document.createElement("span");c.textContent=showScore(mode.fmt,e.score);
+      r.append(a,c);d.appendChild(r);
+    });
+    box.appendChild(d);
+  });
+}
+
+/* Menus. */
+function card(title,desc,right,cls,fn){
+  var b=document.createElement("button");b.className="mode"+(cls?" "+cls:"");
+  var l=document.createElement("span"),t=document.createElement("b"),s=document.createElement("small"),e=document.createElement("em");
+  t.textContent=title;s.textContent=desc;e.textContent=right||"";l.append(t,s);b.append(l,e);
+  b.addEventListener("click",fn);return b;
+}
+function menu(){
+  M=null;bar();resetRules();hintLabel();
+  ["end","camp"].forEach(function(id){$(id).classList.add("hide");});
+  var box=$("modes");box.replaceChildren();
+  Object.keys(MODES).forEach(function(k){
+    var m=MODES[k],best=k==="campaign"?(campTotal()?campTotal()+" pts":""):(save.best[k]?showScore(m.fmt,save.best[k]):"");
+    box.appendChild(card(m.name,m.desc,best,"",function(){if(k==="campaign")campMenu();else begin(k);}));
+  });
+  $("intro").classList.remove("hide");
+}
+function campMenu(){
+  $("intro").classList.add("hide");$("end").classList.add("hide");
+  var open=campCleared();
+  $("campP").textContent="Clear a shift to open the next. Total "+campTotal()+" points.";
+  var box=$("levels");box.replaceChildren();
+  LEVELS.forEach(function(L,i){
+    var lock=i>open,pts=save.camp.best[i];
+    box.appendChild(card(L.name,L.note,pts?pts+" pts":(lock?"locked":""),lock?"lock":"",function(){if(!lock)begin("campaign",i);}));
+  });
+  $("camp").classList.remove("hide");
+}
+$("menuBtn").addEventListener("click",function(){if(M&&M.key==="campaign"){M=null;bar();resetRules();hintLabel();campMenu();}else menu();});
+$("campBack").addEventListener("click",menu);
+
+P.modes={MODES:MODES,LEVELS:LEVELS,get run(){return M;},begin:begin,menu:menu,save:save,store:store};
+menu();
+})();
+</script>
+</body>
+</html>
