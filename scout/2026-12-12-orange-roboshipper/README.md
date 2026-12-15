@@ -6,6 +6,6 @@ Order cards count down while you send battery powered robots to fetch parcels fr
 
 Live at sudosilo.github.io/2026-12-12-orange-roboshipper/
 
-Latest change. 2026-12-14, v2026.12.14. New industrial title screen with a live demo shift behind it and a top five board. Warehouse racking, robots, docks, conveyor and order tickets were redrawn in an industrial style while the zone colors stay the same. Classic Shift now posts to the shared score hub under a three letter crew tag.
+Latest change. 2026-12-13, v2026.12.13. New industrial title screen with a live demo shift behind it and a top five board. Warehouse racking, robots, docks, conveyor and order tickets were redrawn in an industrial style while the zone colors stay the same. Classic Shift now posts to the shared score hub under a three letter crew tag.
 
 See CHANGELOG.md for the full history.

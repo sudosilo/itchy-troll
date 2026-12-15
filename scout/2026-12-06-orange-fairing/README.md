@@ -6,6 +6,6 @@ It is a pseudo 3D racer where you lean the phone to steer and control the thrott
 
 Live at sudosilo.github.io/2026-12-06-orange-fairing
 
-Latest change. 2026-12-10, v2026.12.10. Added three premium bikes, a Grande 1800 cruiser, a Pulsar X electric, and a Putt 50 moped, each with its own synthesized engine and effect sounds. Your best run now races back as a ghost. Added an endless mode with three strikes, a cycling day, dusk, and night with headlights, tail lights, and stars, and LED kits for every bike.
+Latest change. 2026-12-13, v2026.12.13. The rival now plays by traffic rules. It looks for a gap in traffic or follows another vehicle, crashes on contact with cars, and then blinks through two seconds of safe time, just like you.
 
 Full history is in CHANGELOG.md.
