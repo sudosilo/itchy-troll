@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PLC 3D</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#222;--mut:#777;--acc:#f07c00;--on:#2fb344;--line:#e3ddd2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#view{position:relative;height:52vh;min-height:280px;border-bottom:3px solid var(--acc);touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#hud .pill{background:#fffffff0;border:1px solid var(--line);border-radius:20px;padding:5px 10px;font-size:12px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;color:var(--ink)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.sm{padding:3px 8px;font-size:12px}
+#mode.run{background:var(--on);border-color:var(--on);color:#fff}
+#mode.stop{background:#d33;border-color:#d33;color:#fff}
+#tabs{display:flex;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:2}
+#tabs button{flex:1;border:0;border-radius:0;padding:10px 4px;background:#fff;color:var(--mut)}
+#tabs button.act{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc);font-weight:600}
+#panes{height:calc(48vh - 42px);overflow:auto;padding:8px}
+.pane{display:none}.pane.act{display:block}
+.rung{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:0 0 8px;padding:6px}
+.rh{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.rh b{color:var(--acc);min-width:28px}
+.rh input{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}
+.rb{display:flex;align-items:stretch;overflow-x:auto}
+.rail{width:4px;background:#999;border-radius:2px;flex:none}
+.rail.hot{background:var(--on)}
+.brs{flex:1;display:flex;flex-direction:column;gap:4px;padding:0 4px;min-width:0}
+.br{display:flex;align-items:center;gap:4px;padding:3px;border-left:3px solid #ccc;border-radius:4px;background:#f6f3ee;flex-wrap:nowrap}
+.br.live{border-left-color:var(--on);background:#eaf7ec}
+.ct{display:flex;flex-direction:column;align-items:center;background:#fff;border:2px solid #bbb;border-radius:8px;padding:3px;min-width:74px}
+.ct.on{border-color:var(--on);background:#eefbf0}
+.ct .sym{font-family:ui-monospace,monospace;font-weight:700;padding:2px 8px}
+.ct select,.coil select{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:5px;padding:2px;max-width:86px}
+.ct .nm{font-size:10px;color:var(--mut);text-align:center;max-width:86px;line-height:1.1;margin-top:2px}
+.x{border:0;background:none;color:#c33;padding:0 4px;font-size:13px}
+.add{border-style:dashed;padding:4px 10px}
+.coil{display:flex;flex-direction:column;gap:3px;align-items:center;background:#fff;border:2px solid #bbb;border-radius:20px;padding:5px 8px;margin:0 4px;align-self:center;min-width:96px}
+.coil.on{border-color:var(--on);background:#eefbf0}
+.coil input{width:70px;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:5px;padding:2px}
+.coil .acc{font-size:11px;color:var(--mut)}
+.rowbtns{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.io{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;display:flex;align-items:center;gap:6px}
+.dot{width:14px;height:14px;border-radius:50%;background:#ccc;flex:none}
+.dot.on{background:var(--on);box-shadow:0 0 6px var(--on)}
+.io .t{flex:1;font-size:12px;line-height:1.2}
+.io .t small{color:var(--mut)}
+h3{margin:10px 0 6px;font-size:13px;color:var(--acc)}
+textarea{width:100%;height:120px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:6px}
+p{line-height:1.45;margin:6px 0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<div id="view">
+  <div id="hud">
+    <button id="mode" class="run">RUN</button>
+    <span class="pill" id="scanp">scan 20 ms</span>
+    <button id="addbox" class="sm">Drop box</button>
+    <span class="pill" id="boxp">sorted 0</span>
+  </div>
+</div>
+<div id="tabs">
+  <button data-p="ladder" class="act">Ladder</button>
+  <button data-p="io">I/O</button>
+  <button data-p="prog">Programs</button>
+  <button data-p="help">Help</button>
+</div>
+<div id="panes">
+  <div class="pane act" id="p-ladder"><div id="ladder"></div></div>
+  <div class="pane" id="p-io"><div id="iobox"></div></div>
+  <div class="pane" id="p-prog">
+    <h3>Load a program</h3>
+    <div class="rowbtns">
+      <button data-preset="cell" class="pri">Full cell</button>
+      <button data-preset="seal">Motor seal-in</button>
+      <button data-preset="tank">Tank fill only</button>
+      <button data-preset="blank">Blank</button>
+    </div>
+    <h3>Save slot on this device</h3>
+    <div class="rowbtns"><button id="save">Save</button><button id="load">Load</button></div>
+    <h3>Export / import JSON</h3>
+    <textarea id="json"></textarea>
+    <div class="rowbtns"><button id="exp">Export</button><button id="imp">Import</button></div>
+  </div>
+  <div class="pane" id="p-help">
+    <p>The 3D cell is wired to a simulated PLC with 8 inputs, 8 outputs, 8 memory bits, 4 timers and 2 counters. The PLC scans the ladder top to bottom every 20 ms, the same way a real controller does.</p>
+    <p>Tap the green Start button and the red Stop button on the operator stand in the 3D view. Tap the mushroom E-Stop to latch it and tap again to release. Tap the black selector to switch the pump between Auto and Hand. Drag to orbit, pinch to zoom.</p>
+    <p>Stop and E-Stop are wired normally closed, so their inputs read ON while healthy and drop OFF when pressed. That is why the run latch uses normally open contacts on I1 and I7.</p>
+    <p>On the Ladder tab, tap a contact symbol to flip it between normally open | | and normally closed |/|. Each row inside a rung is an OR branch, and the contacts in a row are in series. The coil can be OUT, SET, RST, TON timer, CTU counter or RES reset.</p>
+    <p>The I/O tab lets you force any input ON or OFF, the same as forcing on a real programming terminal. Green borders show power flow live while the program runs.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $=s=>document.querySelector(s);
+const NAME={I0:'Start PB',I1:'Stop PB (NC)',I2:'Photo eye end',I3:'Entry sensor',I4:'Pump Auto sel',I5:'Tank low float',I6:'Tank high float',I7:'E-Stop (NC)',
+Q0:'Conveyor motor',Q1:'Green lamp',Q2:'Amber lamp',Q3:'Red lamp',Q4:'Pump',Q5:'Box feeder',Q6:'Pusher',Q7:'Blue beacon'};
+for(let i=0;i<8;i++)NAME['M'+i]='Memory '+i;
+for(let i=0;i<4;i++)NAME['T'+i]='Timer '+i+' done';
+for(let i=0;i<2;i++)NAME['C'+i]='Counter '+i+' done';
+const A_CT=[...Array(8)].map((_,i)=>'I'+i).concat([...Array(8)].map((_,i)=>'Q'+i),[...Array(8)].map((_,i)=>'M'+i),['T0','T1','T2','T3','C0','C1']);
+const A_BIT=[...Array(8)].map((_,i)=>'Q'+i).concat([...Array(8)].map((_,i)=>'M'+i));
+const COILS={OUT:A_BIT,SET:A_BIT,RST:A_BIT,TON:['T0','T1','T2','T3'],CTU:['C0','C1'],RES:['T0','T1','T2','T3','C0','C1']};
+const CSYM={OUT:'( )',SET:'(S)',RST:'(R)',TON:'[TON]',CTU:'[CTU]',RES:'(RES)'};
+
+const plc={I:Array(8).fill(false),Q:Array(8).fill(false),M:Array(8).fill(false),
+T:[...Array(4)].map(()=>({pre:1000,acc:0,dn:false})),C:[...Array(2)].map(()=>({pre:5,acc:0,dn:false,prev:false})),
+run:true,power:[],spawn:false,prevQ5:false};
+const force=Array(8).fill(0);
+const phys=Array(8).fill(false);
+
+function get(a){const t=a[0],n=+a.slice(1);
+ if(t==='I')return plc.I[n];if(t==='Q')return plc.Q[n];if(t==='M')return plc.M[n];
+ if(t==='T')return plc.T[n].dn;if(t==='C')return plc.C[n].dn;return false}
+function setb(a,v){const t=a[0],n=+a.slice(1);if(t==='Q')plc.Q[n]=v;else if(t==='M')plc.M[n]=v}
+const cval=ct=>ct.nc?!get(ct.a):get(ct.a);
+
+function P(list){return list.map(([c,b,k])=>({c,b:b.map(br=>br.map(([a,nc])=>({a,nc:!!nc}))),k:{t:k[0],a:k[1],p:k[2]||0}}))}
+const PRESETS={
+cell:P([
+['Run latch: Start, Stop OK, E-Stop OK',[[['I0'],['I1'],['I7']],[['M0'],['I1'],['I7']]],['OUT','M0']],
+['Conveyor runs unless a box sits at the eye',[[['M0'],['I2',1]]],['OUT','Q0']],
+['Box settle delay at the eye',[[['M0'],['I2']]],['TON','T0',600]],
+['Pusher fires after the delay',[[['T0']]],['OUT','Q6']],
+['Count each push',[[['Q6']]],['CTU','C0',5]],
+['Feeder spacing timer',[[['M0'],['I3',1],['Q5',1]]],['TON','T1',2500]],
+['Feeder drops a box',[[['T1']]],['OUT','Q5']],
+['Green lamp while running',[[['M0']]],['OUT','Q1']],
+['Amber lamp when batch of 5 done',[[['C0']]],['OUT','Q2']],
+['Red lamp on E-Stop',[[['I7',1]]],['OUT','Q3']],
+['Start resets a finished batch',[[['I0'],['C0']]],['RES','C0']],
+['Pump on at low level in Auto',[[['I4'],['I5',1]]],['SET','Q4']],
+['Pump off at high level or in Hand',[[['I6']],[['I4',1]]],['RST','Q4']],
+['Blue beacon while pumping',[[['Q4']]],['OUT','Q7']]]),
+seal:P([
+['Run latch',[[['I0'],['I1'],['I7']],[['M0'],['I1'],['I7']]],['OUT','M0']],
+['Motor follows latch',[[['M0']]],['OUT','Q0']],
+['Green lamp',[[['M0']]],['OUT','Q1']],
+['Red lamp when stopped',[[['M0',1]]],['OUT','Q3']]]),
+tank:P([
+['Pump on at low level in Auto',[[['I4'],['I5',1]]],['SET','Q4']],
+['Pump off at high level or in Hand',[[['I6']],[['I4',1]]],['RST','Q4']],
+['Blue beacon while pumping',[[['Q4']]],['OUT','Q7']],
+['Amber lamp above high float',[[['I6']]],['OUT','Q2']]]),
+blank:P([['New rung',[[['I0']]],['OUT','Q1']]])
+};
+let prog=JSON.parse(JSON.stringify(PRESETS.cell));
+
+function resetPLC(){plc.Q.fill(false);plc.M.fill(false);plc.T.forEach(t=>{t.acc=0;t.dn=false});plc.C.forEach(c=>{c.acc=0;c.dn=false;c.prev=false});plc.prevQ5=false}
+function scan(dt){
+ for(let i=0;i<8;i++)plc.I[i]=force[i]===1?true:force[i]===2?false:phys[i];
+ if(!plc.run){plc.Q.fill(false);plc.power=[];return}
+ prog.forEach((r,ri)=>{
+  const pw=r.b.some(br=>br.every(cval));plc.power[ri]=pw;
+  const k=r.k,n=+k.a.slice(1);
+  if(k.t==='OUT')setb(k.a,pw);
+  else if(k.t==='SET'){if(pw)setb(k.a,true)}
+  else if(k.t==='RST'){if(pw)setb(k.a,false)}
+  else if(k.t==='TON'){const t=plc.T[n];t.pre=k.p;if(pw){t.acc=Math.min(k.p,t.acc+dt);t.dn=t.acc>=k.p}else{t.acc=0;t.dn=false}}
+  else if(k.t==='CTU'){const c=plc.C[n];c.pre=k.p;if(pw&&!c.prev)c.acc++;c.prev=pw;c.dn=c.acc>=c.pre}
+  else if(k.t==='RES'&&pw){const o=k.a[0]==='T'?plc.T[n]:plc.C[n];o.acc=0;o.dn=false}
+ });
+ if(plc.Q[5]&&!plc.prevQ5)plc.spawn=true;plc.prevQ5=plc.Q[5];
+}
+
+/* ---------- 3D ---------- */
+const view=$('#view');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+view.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xf4f1ec);
+const cam=new THREE.PerspectiveCamera(45,1,0.1,200);cam.position.set(7,8,11);
+const ctl=new OrbitControls(cam,renderer.domElement);ctl.target.set(0,1,0);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.49;ctl.update();
+scene.add(new THREE.HemisphereLight(0xffffff,0xd8cfc0,1.1));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(6,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});scene.add(sun);
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.6,metalness:.1,...o});
+function bx(w,h,d,m,x,y,z,p=scene){const g=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),typeof m==='number'?mat(m):m);g.position.set(x,y,z);g.castShadow=g.receiveShadow=true;p.add(g);return g}
+function cy(r,h,m,x,y,z,p=scene,seg=24){const g=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),typeof m==='number'?mat(m):m);g.position.set(x,y,z);g.castShadow=true;p.add(g);return g}
+function label(t,x,y,z,s=1){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.strokeStyle='#f07c00';g.lineWidth=4;g.beginPath();g.roundRect(2,2,252,60,14);g.fill();g.stroke();
+ g.fillStyle='#222';g.font='bold 26px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(t,128,33);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(1.3*s,.33*s,1);sp.position.set(x,y,z);scene.add(sp);return sp}
+
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),mat(0xe9e4da));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(40,40,0xd2c9b8,0xddd5c6);grid.position.y=.002;scene.add(grid);
+
+// conveyor
+const BT=1.04;
+const bc=document.createElement('canvas');bc.width=128;bc.height=32;{const g=bc.getContext('2d');g.fillStyle='#444';g.fillRect(0,0,128,32);g.fillStyle='#5a5a5a';for(let i=0;i<128;i+=16)g.fillRect(i,0,6,32)}
+const btex=new THREE.CanvasTexture(bc);btex.wrapS=btex.wrapT=THREE.RepeatWrapping;btex.repeat.set(12,1);
+bx(9,.08,1.2,new THREE.MeshStandardMaterial({map:btex,roughness:.9}),0,1,0);
+bx(9.2,.25,.1,0x8a8f96,0,.95,.66);bx(9.2,.25,.1,0x8a8f96,0,.95,-.66);
+for(const x of[-4.2,-1.4,1.4,4.2])for(const z of[.6,-.6])bx(.1,.9,.1,0x8a8f96,x,.45,z);
+const rollers=[];for(const x of[-4.55,4.55]){const r=cy(.12,1.2,0x777,x,1,0);r.rotation.x=Math.PI/2;rollers.push(r)}
+bx(.15,.5,1.4,0xf07c00,4.65,1.2,0); // end stop
+const motor=cy(.28,.6,0xf07c00,-4.55,1,1.05);motor.rotation.x=Math.PI/2;
+const fan=bx(.5,.06,.06,0x333,-4.55,1,1.37);label('Q0 Motor',-4.55,1.75,1.3,.9);
+// entry sensor
+bx(.08,.6,.08,0x333,-3.6,1.25,-.75);bx(.08,.6,.08,0x333,-3.6,1.25,.75);
+const entryBeam=cy(.025,1.5,mat(0x2fb344,{emissive:0x2fb344}),-3.6,1.3,0);entryBeam.rotation.x=Math.PI/2;label('I3 Entry',-3.6,2,-.75,.8);
+// photo eye
+bx(.08,.6,.08,0x333,3.6,1.25,.75);bx(.12,.16,.12,0xf07c00,3.6,1.3,.75);
+const eyeBeam=cy(.025,1.5,mat(0x2fb344,{emissive:0x2fb344}),3.6,1.3,0);eyeBeam.rotation.x=Math.PI/2;label('I2 Eye',3.6,2,.9,.8);
+// pusher
+const pbody=cy(.16,1,0x9aa3ad,3.6,1.39,-1.45);pbody.rotation.x=Math.PI/2;
+const prod=cy(.05,1,0xcccccc,3.6,1.39,-.9);prod.rotation.x=Math.PI/2;
+const phead=bx(.7,.5,.08,0xf07c00,3.6,1.39,-.75);label('Q6 Pusher',3.6,2.1,-1.6,.9);
+for(const z of[-1.2,-1.7])bx(.08,1.3,.08,0x8a8f96,3.6,.65,z);
+// bin
+const BIN={x:3.6,z:2.05};
+bx(1.7,.08,1.7,0x5b7fa6,BIN.x,.04,BIN.z);bx(1.7,.7,.06,0x5b7fa6,BIN.x,.35,BIN.z+.85);bx(1.7,.7,.06,0x5b7fa6,BIN.x,.35,BIN.z-.85);
+bx(.06,.7,1.7,0x5b7fa6,BIN.x+.85,.35,BIN.z);bx(.06,.7,1.7,0x5b7fa6,BIN.x-.85,.35,BIN.z);label('Bin',BIN.x+.9,1,BIN.z+.9,.7);
+// feeder chute
+bx(.95,.06,.95,0xb0b6bc,-3.9,2.6,0);for(const s of[-1,1]){bx(.06,.9,.95,0xb0b6bc,-3.9+s*.47,2.2,0);}
+const gate=bx(.9,.04,.9,0xf07c00,-3.9,1.8,0);label('Q5 Feeder',-3.9,3,0,.9);
+
+// stack light
+cy(.05,2.4,0x555,-5.4,1.2,-1.4);
+const lamp={};const LC={3:0xff2a2a,2:0xffb000,1:0x2fb344,7:0x2a7bff};
+[[7,3.85],[3,3.45],[2,3.05],[1,2.65]].forEach(([q,y])=>{lamp[q]=cy(.17,.38,mat(LC[q],{emissive:LC[q],emissiveIntensity:.05,transparent:true,opacity:.85}),-5.4,y,-1.4)});
+label('Stack light',-5.4,4.4,-1.4,.9);
+
+// tank
+const TK={x:-1.6,z:-3.8,h:2.6,y0:.5};
+for(const a of[0,2.1,4.2])bx(.1,.5,.1,0x8a8f96,TK.x+Math.cos(a)*.7,.25,TK.z+Math.sin(a)*.7);
+cy(.95,.06,0x8a8f96,TK.x,TK.y0,TK.z);
+const shell=cy(.95,TK.h,mat(0xbfd9ee,{transparent:true,opacity:.25,depthWrite:false}),TK.x,TK.y0+TK.h/2,TK.z,scene,40);shell.castShadow=false;
+const water=cy(.9,1,mat(0x2a8bd8,{transparent:true,opacity:.75}),TK.x,TK.y0,TK.z,scene,40);
+const fLow=bx(.18,.12,.18,0xffffff,TK.x+.95,TK.y0+TK.h*.25,TK.z);const fHigh=bx(.18,.12,.18,0xffffff,TK.x+.95,TK.y0+TK.h*.85,TK.z);
+label('I5 Low',TK.x+1.75,TK.y0+TK.h*.25,TK.z,.75);label('I6 High',TK.x+1.75,TK.y0+TK.h*.85,TK.z,.75);label('Tank',TK.x,TK.y0+TK.h+.4,TK.z,.8);
+const pump=cy(.3,.5,0xf07c00,TK.x-1.6,.3,TK.z);const pimp=bx(.5,.05,.05,0x333,TK.x-1.6,.58,TK.z);
+bx(.08,TK.h+.4,.08,0x9aa3ad,TK.x-1.6,.5+(TK.h+.4)/2,TK.z);bx(.7,.08,.08,0x9aa3ad,TK.x-1.25,TK.h+.85,TK.z);label('Q4 Pump',TK.x-1.6,1.1,TK.z+.5,.85);
+const drip=cy(.05,.4,mat(0x2a8bd8,{transparent:true,opacity:.7}),TK.x+.5,.25,TK.z+.6);
+
+// PLC cabinet
+const CB={x:2.6,z:-4.2};
+bx(3.2,2.4,.15,0xd9d4ca,CB.x,1.6,CB.z-.45);bx(3.2,.1,.9,0xd9d4ca,CB.x,2.8,CB.z);bx(3.2,.1,.9,0xd9d4ca,CB.x,.4,CB.z);
+bx(.1,2.4,.9,0xd9d4ca,CB.x-1.6,1.6,CB.z);bx(.1,2.4,.9,0xd9d4ca,CB.x+1.6,1.6,CB.z);
+bx(2.9,.07,.05,0xaaaaaa,CB.x,1.7,CB.z-.33);
+bx(.45,1,.5,0x666,CB.x-1.15,1.7,CB.z-.1);label('PSU 24V',CB.x-1.15,2.4,CB.z+.3,.7);
+bx(.6,1,.5,0xf07c00,CB.x-.55,1.7,CB.z-.1);label('CPU',CB.x-.55,2.4,CB.z+.3,.6);
+const runLed=bx(.1,.08,.04,mat(0x2fb344,{emissive:0x2fb344}),CB.x-.55,1.95,CB.z+.17);
+const diLed=[],doLed=[];
+bx(.6,1,.5,0x4a4f55,CB.x+.1,1.7,CB.z-.1);label('DI 8',CB.x+.1,2.4,CB.z+.3,.6);
+bx(.6,1,.5,0x4a4f55,CB.x+.75,1.7,CB.z-.1);label('DO 8',CB.x+.75,2.4,CB.z+.3,.6);
+for(let i=0;i<8;i++){
+ diLed.push(bx(.08,.07,.04,mat(0x2fb344,{emissive:0x2fb344,emissiveIntensity:0}),CB.x+.1+(i%2?.12:-.12),2.05-Math.floor(i/2)*.13,CB.z+.17));
+ doLed.push(bx(.08,.07,.04,mat(0xffb000,{emissive:0xffb000,emissiveIntensity:0}),CB.x+.75+(i%2?.12:-.12),2.05-Math.floor(i/2)*.13,CB.z+.17));}
+
+// operator stand
+const OS={x:-.6,z:3};
+bx(.15,1.2,.15,0x8a8f96,OS.x,.6,OS.z);
+const panel=new THREE.Group();panel.position.set(OS.x,1.35,OS.z);panel.rotation.x=-.5;scene.add(panel);
+bx(2.4,1,.15,0xf2c36b,0,0,0,panel);
+const hit=[];
+function pb(color,x,act,r=.16){const g=new THREE.Group();g.position.set(x,0,.08);panel.add(g);
+ cy(r+.04,.06,0x333,0,0,.02,g).rotation.x=Math.PI/2;const cap=cy(r,.14,mat(color),0,0,.1,g);cap.rotation.x=Math.PI/2;
+ const h=new THREE.Mesh(new THREE.BoxGeometry(r*3,r*3,.4),new THREE.MeshBasicMaterial({visible:false}));h.position.z=.1;h.userData.act=act;g.add(h);hit.push(h);return cap}
+const capStart=pb(0x2fb344,-.85,'start');const capStop=pb(0xe02020,-.3,'stop');
+const capE=pb(0xe02020,.3,'estop',.24);cy(.34,.04,0xffd400,0,0,.06,capE.parent).rotation.x=Math.PI/2;
+const selG=new THREE.Group();selG.position.set(.9,0,.1);panel.add(selG);cy(.18,.06,0x333,0,0,0,selG).rotation.x=Math.PI/2;
+const knob=bx(.08,.32,.12,0x111,0,0,.08,selG);
+{const h=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.4),new THREE.MeshBasicMaterial({visible:false}));h.userData.act='sel';selG.add(h);hit.push(h)}
+label('Start',OS.x-.85,2.1,OS.z+.1,.6);label('Stop',OS.x-.3,2.1,OS.z+.1,.6);label('E-Stop',OS.x+.3,2.1,OS.z+.1,.6);label('Pump Auto',OS.x+.95,2.1,OS.z+.1,.7);
+
+// interaction
+const ui={start:false,stop:false,estop:false,sel:true};
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let held=null;
+renderer.domElement.addEventListener('pointerdown',e=>{
+ const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+ ray.setFromCamera(pt,cam);const h=ray.intersectObjects(hit,false)[0];if(!h)return;
+ const a=h.object.userData.act;ctl.enabled=false;
+ if(a==='start'||a==='stop'){ui[a]=true;held=a}else if(a==='estop')ui.estop=!ui.estop;else if(a==='sel')ui.sel=!ui.sel;
+});
+addEventListener('pointerup',()=>{if(held)ui[held]=false;held=null;ctl.enabled=true});
+addEventListener('pointercancel',()=>{if(held)ui[held]=false;held=null;ctl.enabled=true});
+
+// boxes
+const boxes=[];let binned=[],sorted=0;const boxGeo=new THREE.BoxGeometry(.7,.7,.7);
+const BOXC=[0xc8a272,0xb8915f,0xd4b083];
+function spawnBox(){if(boxes.some(b=>b.st==='belt'&&b.x<-2.95))return;
+ const m=new THREE.Mesh(boxGeo,mat(BOXC[Math.random()*3|0]));m.castShadow=true;scene.add(m);
+ boxes.push({m,x:-3.9,y:2.3,z:0,st:'belt',t:0});}
+let level=.15,pushE=0,beltOff=0;
+function physics(dt){
+ if(plc.spawn){plc.spawn=false;spawnBox()}
+ const run=plc.Q[0];
+ const belt=boxes.filter(b=>b.st==='belt').sort((a,b)=>b.x-a.x);
+ let lim=4.2;
+ for(const b of belt){
+  if(b.y>BT+.35){b.y=Math.max(BT+.35,b.y-6*dt)}
+  if(run&&b.z<.05&&b.y<=BT+.36){b.x=Math.min(b.x+1.2*dt,lim)}
+  lim=b.x-.78;
+ }
+ pushE+=((plc.Q[6]?1:0)-pushE)*Math.min(1,dt*5);
+ const hz=-.75+pushE*1.65;
+ phead.position.z=hz;prod.position.z=hz-.5;
+ for(const b of belt){if(Math.abs(b.x-3.6)<.5&&hz+.04>b.z-.35){b.z=hz+.39;if(b.z>.5){b.st='fall';b.t=0;b.fx=b.x;b.fz=b.z;sorted++;
+   const s=binned.length%8;b.tx=BIN.x+(s%2?.38:-.38);b.tz=BIN.z+((s>>1)%2?.38:-.38);b.ty=.43+(s>3?.72:0);binned.push(b);
+   if(binned.length>8){const o=binned.shift();scene.remove(o.m);boxes.splice(boxes.indexOf(o),1)}}}}
+ for(const b of boxes)if(b.st==='fall'){b.t=Math.min(1,b.t+dt*2.2);const k=b.t;
+  b.x=b.fx+(b.tx-b.fx)*k;b.z=b.fz+(b.tz-b.fz)*k;b.y=(BT+.35)*(1-k)+b.ty*k+Math.sin(k*Math.PI)*.4;b.m.rotation.x=k*.6;if(k>=1){b.st='bin';b.m.rotation.x=0}}
+ for(const b of boxes)b.m.position.set(b.x,b.y,b.z);
+ if(run){beltOff-=1.2*dt/9*12/1;btex.offset.x=beltOff;rollers.forEach(r=>r.rotation.y+=dt*10);fan.rotation.x+=dt*25}
+ level+=((plc.Q[4]?.11:0)-.035)*dt;level=Math.max(0,Math.min(1,level));
+ water.scale.y=Math.max(.001,level*TK.h);water.position.y=TK.y0+level*TK.h/2+.03;
+ if(plc.Q[4])pimp.rotation.y+=dt*20;drip.visible=level>.01;
+ // physical inputs
+ phys[0]=ui.start;phys[1]=!ui.stop;phys[4]=ui.sel;phys[7]=!ui.estop;
+ phys[2]=belt.some(b=>Math.abs(b.x-3.6)<.45&&b.z<.6);
+ phys[3]=belt.some(b=>Math.abs(b.x+3.6)<.45);
+ phys[5]=level>.25;phys[6]=level>.85;
+}
+function visuals(){
+ for(let i=0;i<8;i++){diLed[i].material.emissiveIntensity=plc.I[i]?1.6:0;doLed[i].material.emissiveIntensity=plc.Q[i]?1.6:0}
+ runLed.material.emissiveIntensity=plc.run?1.5:0;runLed.material.color.set(plc.run?0x2fb344:0xdd3333);
+ for(const q of[1,2,3,7]){lamp[q].material.emissiveIntensity=plc.Q[q]?1.8:.05;lamp[q].material.opacity=plc.Q[q]?1:.55}
+ const setBeam=(m,b)=>{const c=b?0xff2a2a:0x2fb344;m.material.color.set(c);m.material.emissive.set(c)};
+ setBeam(eyeBeam,plc.I[2]);setBeam(entryBeam,plc.I[3]);
+ fLow.material.color.set(plc.I[5]?0x2fb344:0xffffff);fHigh.material.color.set(plc.I[6]?0x2fb344:0xffffff);
+ capStart.position.z=ui.start?.04:.1;capStop.position.z=ui.stop?.04:.1;capE.position.z=ui.estop?.02:.1;
+ knob.rotation.z=ui.sel?-.6:.6;gate.rotation.x=plc.Q[5]?1.2:0;
+}
+
+/* ---------- ladder UI ---------- */
+const opts=(list,v)=>list.map(a=>`<option value="${a}"${a===v?' selected':''}>${a}</option>`).join('');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderLadder(){
+ let h='';
+ prog.forEach((r,ri)=>{
+  h+=`<div class="rung"><div class="rh"><b>R${ri+1}</b><input data-act="cm" data-r="${ri}" value="${esc(r.c||'')}"><button class="sm" data-act="up" data-r="${ri}">Up</button><button class="sm" data-act="delr" data-r="${ri}" style="color:#c33">Del</button></div>
+  <div class="rb"><div class="rail hot"></div><div class="brs">`;
+  r.b.forEach((br,bi)=>{
+   h+=`<div class="br" id="br-${ri}-${bi}">`;
+   br.forEach((ct,ci)=>{const d=`data-r="${ri}" data-b="${bi}" data-c="${ci}"`;
+    h+=`<div class="ct" id="ct-${ri}-${bi}-${ci}"><button class="sym" data-act="nc" ${d}>${ct.nc?'|/|':'| |'}</button><select data-act="addr" ${d}>${opts(A_CT,ct.a)}</select><div class="nm">${NAME[ct.a]}</div><button class="x" data-act="delc" ${d}>remove</button></div>`});
+   h+=`<button class="add" data-act="addc" data-r="${ri}" data-b="${bi}">+</button>`;
+   if(r.b.length>1)h+=`<button class="x" data-act="delb" data-r="${ri}" data-b="${bi}">drop row</button>`;
+   h+=`</div>`});
+  const k=r.k,list=COILS[k.t];if(!list.includes(k.a))k.a=list[0];
+  h+=`</div><div class="coil" id="cl-${ri}"><b>${CSYM[k.t]}</b><select data-act="ct" data-r="${ri}">${opts(Object.keys(COILS),k.t)}</select><select data-act="ca" data-r="${ri}">${opts(list,k.a)}</select>`;
+  if(k.t==='TON')h+=`<input type="number" data-act="cp" data-r="${ri}" value="${k.p}" step="100"> <span class="acc">ms</span>`;
+  if(k.t==='CTU')h+=`<input type="number" data-act="cp" data-r="${ri}" value="${k.p}" step="1"> <span class="acc">count</span>`;
+  h+=`<span class="acc" id="ca-${ri}"></span><div class="nm" style="font-size:10px;color:#777">${NAME[k.a]||''}</div></div><div class="rail"></div></div>
+  <div class="rowbtns"><button class="sm" data-act="addb" data-r="${ri}">+ OR row</button></div></div>`;
+ });
+ h+=`<div class="rowbtns"><button class="pri" data-act="addr">+ Rung</button></div>`;
+ $('#ladder').innerHTML=h;
+}
+function lad(e){const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act,ri=+t.dataset.r,bi=+t.dataset.b,ci=+t.dataset.c;
+ if(e.type==='click'&&t.tagName==='SELECT')return;if(e.type==='click'&&t.tagName==='INPUT')return;
+ const r=prog[ri];
+ switch(a){
+  case 'nc':r.b[bi][ci].nc=!r.b[bi][ci].nc;break;
+  case 'addr':r.b[bi][ci].a=t.value;break;
+  case 'delc':r.b[bi].splice(ci,1);if(!r.b[bi].length){r.b.splice(bi,1);if(!r.b.length)r.b.push([{a:'I0',nc:false}])}break;
+  case 'addc':r.b[bi].push({a:'I0',nc:false});break;
+  case 'delb':r.b.splice(bi,1);break;
+  case 'addb':r.b.push([{a:'I0',nc:false}]);break;
+  case 'delr':prog.splice(ri,1);break;
+  case 'up':if(ri>0)[prog[ri-1],prog[ri]]=[prog[ri],prog[ri-1]];break;
+  case 'addr':prog.push({c:'New rung',b:[[{a:'I0',nc:false}]],k:{t:'OUT',a:'Q1',p:0}});break;
+  case 'ct':r.k.t=t.value;r.k.a=COILS[t.value][0];r.k.p=t.value==='TON'?1000:t.value==='CTU'?5:0;break;
+  case 'ca':r.k.a=t.value;break;
+  case 'cp':r.k.p=Math.max(0,+t.value||0);return;
+  case 'cm':r.c=t.value;return;
+  default:return}
+ renderLadder();
+}
+$('#ladder').addEventListener('click',lad);$('#ladder').addEventListener('change',lad);
+function highlight(){
+ prog.forEach((r,ri)=>{
+  r.b.forEach((br,bi)=>{let live=plc.run;
+   br.forEach((ct,ci)=>{const v=plc.run&&cval(ct);document.getElementById(`ct-${ri}-${bi}-${ci}`)?.classList.toggle('on',v);live=live&&v});
+   document.getElementById(`br-${ri}-${bi}`)?.classList.toggle('live',live)});
+  document.getElementById('cl-'+ri)?.classList.toggle('on',!!plc.power[ri]);
+  const s=document.getElementById('ca-'+ri);if(s){const k=r.k,n=+k.a.slice(1);
+   s.textContent=k.t==='TON'?`acc ${Math.round(plc.T[n].acc)}`:k.t==='CTU'?`acc ${plc.C[n].acc}`:''}
+ });
+}
+
+/* ---------- I/O tab ---------- */
+const FL=['Auto','Forced ON','Forced OFF'];
+function renderIO(){
+ let h='<h3>Inputs</h3><div class="grid">';
+ for(let i=0;i<8;i++)h+=`<div class="io"><span class="dot" id="di${i}"></span><span class="t">I${i}<br><small>${NAME['I'+i]}</small></span><button class="sm" data-f="${i}" id="fb${i}">${FL[force[i]]}</button></div>`;
+ h+='</div><h3>Outputs</h3><div class="grid">';
+ for(let i=0;i<8;i++)h+=`<div class="io"><span class="dot" id="do${i}"></span><span class="t">Q${i}<br><small>${NAME['Q'+i]}</small></span></div>`;
+ h+='</div><h3>Memory</h3><div class="grid">';
+ for(let i=0;i<8;i++)h+=`<div class="io"><span class="dot" id="dm${i}"></span><span class="t">M${i}</span></div>`;
+ h+='</div><h3>Timers and counters</h3><div class="grid">';
+ for(let i=0;i<4;i++)h+=`<div class="io"><span class="dot" id="dt${i}"></span><span class="t">T${i}<br><small id="tt${i}"></small></span></div>`;
+ for(let i=0;i<2;i++)h+=`<div class="io"><span class="dot" id="dc${i}"></span><span class="t">C${i}<br><small id="tc${i}"></small></span></div>`;
+ h+='</div><h3>Tank level</h3><div class="io"><span class="t" id="lvl"></span></div>';
+ $('#iobox').innerHTML=h;
+}
+$('#iobox').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const i=+b.dataset.f;force[i]=(force[i]+1)%3;b.textContent=FL[force[i]];b.classList.toggle('pri',force[i]>0)});
+function updIO(){
+ const s=(id,v)=>document.getElementById(id)?.classList.toggle('on',!!v);
+ for(let i=0;i<8;i++){s('di'+i,plc.I[i]);s('do'+i,plc.Q[i]);s('dm'+i,plc.M[i])}
+ plc.T.forEach((t,i)=>{s('dt'+i,t.dn);const e=document.getElementById('tt'+i);if(e)e.textContent=`${Math.round(t.acc)} / ${t.pre} ms`});
+ plc.C.forEach((c,i)=>{s('dc'+i,c.dn);const e=document.getElementById('tc'+i);if(e)e.textContent=`${c.acc} / ${c.pre}`});
+ const l=document.getElementById('lvl');if(l)l.textContent=Math.round(level*100)+' %';
+}
+
+/* ---------- tabs, programs, mode ---------- */
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('act',x===b));
+ document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('act',p.id==='p-'+b.dataset.p))});
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{prog=JSON.parse(JSON.stringify(PRESETS[b.dataset.preset]));resetPLC();renderLadder()});
+$('#save').onclick=()=>{try{localStorage.setItem('plc3d-prog',JSON.stringify(prog));$('#save').textContent='Saved'}catch(e){$('#save').textContent='Save blocked'}setTimeout(()=>$('#save').textContent='Save',1200)};
+$('#load').onclick=()=>{try{const p=JSON.parse(localStorage.getItem('plc3d-prog'));if(Array.isArray(p)){prog=p;resetPLC();renderLadder()}}catch(e){}};
+$('#exp').onclick=()=>{$('#json').value=JSON.stringify(prog)};
+$('#imp').onclick=()=>{try{const p=JSON.parse($('#json').value);if(Array.isArray(p)){prog=p;resetPLC();renderLadder()}}catch(e){$('#json').value='Bad JSON'}};
+$('#mode').onclick=()=>{plc.run=!plc.run;if(plc.run)resetPLC();const m=$('#mode');m.textContent=plc.run?'RUN':'STOP';m.className=plc.run?'run':'stop'};
+$('#addbox').onclick=spawnBox;
+
+/* ---------- loop ---------- */
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+renderLadder();renderIO();
+let last=performance.now(),acc=0,uiT=0;const SCAN=20;
+function loop(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ physics(dt);
+ acc+=dt*1000;let n=0;while(acc>=SCAN&&n<5){scan(SCAN);acc-=SCAN;n++}if(n>=5)acc=0;
+ visuals();
+ uiT+=dt;if(uiT>.1){uiT=0;highlight();updIO();$('#boxp').textContent='sorted '+sorted}
+ ctl.update();renderer.render(scene,cam);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
