@@ -99,7 +99,7 @@ const baseDates = {
   "green-ghostwing": "2026-12-06",
   "groundcore": "2026-10-30",
   "hackercons-roulette": "2026-12-07",
-  "heckle-troll": "2026-12-15",
+  "heckle-troll": "2026-12-16",
   "hexnote-3d": "2026-10-08",
   "hire-portal": "2026-12-06",
   "hoofer-sync": "2026-12-07",
