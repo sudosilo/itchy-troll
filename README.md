@@ -6,6 +6,6 @@ The agent picks games itself, scouts repos for candidates, builds gated copies w
 
 Live at itchy-troll.vercel.app.
 
-Latest change. 2026-12-10, v2026.12.10. Added a gated FAIRING build, its page text and images, and queued it as the next game.
+Latest change. 2026-12-16, v2026.12.16. Shipped the gated FAIRING build on the Dec 13 source, with a sticky RIDE button and a how to play line. The shipping log and itch ledger were updated.
 
 Full history is in CHANGELOG.md.

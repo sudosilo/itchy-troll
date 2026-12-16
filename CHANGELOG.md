@@ -1,5 +1,7 @@
 Itchy Troll changelog
 
+2026-12-16, v2026.12.16. Shipped the gated FAIRING build on the Dec 13 source, with a sticky RIDE button and a how to play line. The shipping log and itch ledger were updated.
+
 2026-12-10, v2026.12.10. Rebuilt the gated FAIRING copy with Endless mode, time of day with night lighting, and LED kits. Endless is part of the full version. Updated the page text.
 
 2026-12-10, v2026.12.10. Rebuilt the gated FAIRING copy with three premium bikes, each locked to its own one dollar page at sudosilo/fairing-grande, fairing-pulsar and fairing-putt, plus ghost runs and live game sounds. Updated the FAIRING page text to match.
