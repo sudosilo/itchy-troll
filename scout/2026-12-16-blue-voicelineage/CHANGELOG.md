@@ -1,0 +1,1 @@
+2026-12-16, v2026.12.16. Created Voice Lineage, an interactive page tracing voice assistants from early desktop helpers to modern language models. Each era shows its persona, brain, device system and embedded layer, with a reach meter for how far a command could travel.

@@ -1,0 +1,1 @@
+2026-12-16, v2026.12.16. Created HMI Sim, a phone friendly process control simulator with a tank, pump, heater and valves. It has live trends, alarms with history, interlocks, fault injection, a tag database and tap to open faceplates.
