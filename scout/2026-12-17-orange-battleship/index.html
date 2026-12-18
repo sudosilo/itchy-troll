@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fleet Command</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fdf8f2;color:#2b2420;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:400}
+b,strong,h1,h2,h3{font-weight:400}
+#app{max-width:520px;margin:0 auto;padding:8px;display:flex;flex-direction:column;min-height:100vh}
+.title{font-size:20px;color:#e0701a;letter-spacing:1px;margin:6px 0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+input{font:inherit;font-size:16px;padding:10px;border:1px solid #e3cdb8;border-radius:8px;background:#fff;color:#2b2420}
+button{font:inherit;font-size:15px;padding:10px 14px;border:0;border-radius:8px;background:#f07a1a;color:#fff}
+button.ghost{background:#fff;color:#e0701a;border:1px solid #f0b585}
+button:disabled{opacity:.45}
+#lobby{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+#lobby input{width:100%}
+.muted{color:#8a7b70;font-size:13px}
+#game{display:none;flex-direction:column;gap:6px;flex:1}
+#top{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+#roomkey{color:#e0701a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:2px}
+#players{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+.pl{padding:3px 8px;border-radius:12px;background:#fff;border:1px solid #ecd9c6}
+.pl.out{text-decoration:line-through;opacity:.5}
+canvas{width:100%;background:#eef6fb;border-radius:8px;touch-action:manipulation}
+#ships{display:flex;gap:4px;flex-wrap:wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.chip{padding:3px 6px;border-radius:6px;background:#fff;border:1px solid #ecd9c6}
+.chip.ready{border-color:#7cc08a;background:#f1fbf3}
+.chip.dead{opacity:.4;text-decoration:line-through}
+#console{flex:1;min-height:140px;max-height:34vh;overflow-y:auto;background:#fff;border:1px solid #ecd9c6;border-radius:8px;padding:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.45}
+.l{white-space:pre-wrap;word-break:break-word}
+.l.me{color:#8a7b70}
+.l.hit{color:#c62828}
+.l.miss{color:#4a7ea8}
+.l.sys{color:#e0701a}
+.l.dmg{color:#b0003a}
+.l.win{color:#2e7d32}
+#cmdrow{display:flex;gap:6px;position:sticky;bottom:0;background:#fdf8f2;padding:4px 0 8px}
+#cmd{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <div class="title">FLEET COMMAND</div>
+
+  <div id="lobby">
+    <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
+    <button id="create">Create room</button>
+    <div class="row">
+      <input id="joinkey" placeholder="Room key" maxlength="4" autocomplete="off" autocapitalize="characters" style="flex:1;text-transform:uppercase">
+      <button id="join" class="ghost">Join</button>
+    </div>
+    <div class="muted">Two to four players share one ocean. Every move and shot is a typed command.</div>
+  </div>
+
+  <div id="game">
+    <div id="top">
+      <div>Room <span id="roomkey"></span></div>
+      <button id="startbtn" style="padding:6px 12px">Start</button>
+    </div>
+    <div id="players"></div>
+    <canvas id="map"></canvas>
+    <div id="ships"></div>
+    <div id="console"></div>
+    <div id="cmdrow">
+      <input id="cmd" placeholder="bf c5; dn2; sp" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <button id="again" class="ghost" title="Repeat last">&#8635;</button>
+      <button id="send">Go</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SB_URL = "https://zasyjjoypkpvyqdueums.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inphc3lqam95cGtwdnlxZHVldW1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMjk1NjQsImV4cCI6MjEwNjgwNTU2NH0.PZrUvG4qsTpMQeihXbbzaFYUAAJ9YV7FtxLTkcQGFVI";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+const N = 16;
+const COLS = "abcdefghijklmnop";
+const MAXP = 4;
+const PCOL = ["#f07a1a", "#2f7fd1", "#2e9e5b", "#9b4dca"];
+const SHIPS = {
+  c: {name: "Carrier", len: 4, speed: 1, range: 99, fcd: 10000},
+  b: {name: "Battleship", len: 3, speed: 1, range: 6, fcd: 4000},
+  d: {name: "Destroyer", len: 2, speed: 3, range: 4, fcd: 2500},
+  s: {name: "Sub", len: 2, speed: 2, range: 4, fcd: 5000}
+};
+const MOVE_CD = 1500, SONAR_CD = 12000, SONAR_R = 3;
+
+const $ = id => document.getElementById(id);
+const me = {id: Math.random().toString(36).slice(2, 10), name: "", t: Date.now()};
+let room = "", ch = null, players = [], game = {started: false, slots: [], alive: new Set()};
+let fleet = [], shots = {}, contacts = [], incoming = {}, pending = {}, sonarReady = 0, lastCmd = "", out = false;
+
+$("name").value = localStorage.getItem("fc_name") || "";
+const qp = new URLSearchParams(location.search).get("room");
+if (qp) $("joinkey").value = qp.toUpperCase();
+
+function log(text, cls) {
+  const c = $("console"), d = document.createElement("div");
+  d.className = "l " + (cls || "");
+  d.textContent = text;
+  c.appendChild(d);
+  c.scrollTop = c.scrollHeight;
+}
+const coord = (x, y) => COLS[x].toUpperCase() + (y + 1);
+const nameOf = id => (players.find(p => p.id === id) || game.slots.find(p => p.id === id) || {name: "Someone"}).name;
+const slotOf = id => game.slots.findIndex(p => p.id === id);
+const cells = s => Array.from({length: s.len}, (_, i) => s.dir === "h" ? [s.x + i, s.y] : [s.x, s.y + i]);
+const alive = s => s.hits.some(h => !h);
+const inGrid = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+
+function enter(key) {
+  const nm = $("name").value.trim();
+  if (!nm) { $("name").focus(); return; }
+  localStorage.setItem("fc_name", nm);
+  me.name = nm; room = key.toUpperCase();
+  history.replaceState(null, "", "?room=" + room);
+  $("lobby").style.display = "none";
+  $("game").style.display = "flex";
+  $("roomkey").textContent = room;
+  connect();
+  sizeCanvas();
+  log("Joined room " + room + ". Share the key so others can join.", "sys");
+  log("Type help for the command list.", "sys");
+}
+$("create").onclick = () => {
+  let k = ""; const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  for (let i = 0; i < 4; i++) k += A[Math.floor(Math.random() * A.length)];
+  enter(k);
+};
+$("join").onclick = () => { const k = $("joinkey").value.trim(); if (k.length === 4) enter(k); };
+
+function connect() {
+  ch = sb.channel("fleet-" + room, {config: {broadcast: {self: false}, presence: {key: me.id}}});
+  ch.on("presence", {event: "sync"}, () => {
+    const st = ch.presenceState();
+    const prev = new Set(players.map(p => p.id));
+    players = Object.values(st).map(a => a[0]).sort((a, b) => a.t - b.t);
+    const now = new Set(players.map(p => p.id));
+    players.forEach(p => { if (!prev.has(p.id) && p.id !== me.id && prev.size) log(p.name + " joined.", "sys"); });
+    prev.forEach(id => {
+      if (!now.has(id)) {
+        log(nameOf(id) + " left.", "sys");
+        if (game.started && game.alive.has(id)) { game.alive.delete(id); checkWin(); }
+      }
+    });
+    if (!game.started && players.length > MAXP && players.findIndex(p => p.id === me.id) >= MAXP) {
+      log("Room is full. Four players max.", "hit");
+      ch.unsubscribe();
+    }
+    if (game.started && isHost()) {
+      players.forEach(p => { if (!prev.has(p.id) && slotOf(p.id) < 0) ch.send({type: "broadcast", event: "state", payload: {slots: game.slots, alive: [...game.alive]}}); });
+    }
+    drawPlayers();
+  });
+  ch.on("broadcast", {event: "start"}, ({payload}) => beginGame(payload.slots));
+  ch.on("broadcast", {event: "state"}, ({payload}) => {
+    if (game.started) return;
+    game.started = true; game.slots = payload.slots; game.alive = new Set(payload.alive);
+    log("Game in progress. You are watching.", "sys");
+    drawPlayers();
+  });
+  ch.on("broadcast", {event: "shot"}, ({payload}) => onShot(payload));
+  ch.on("broadcast", {event: "res"}, ({payload}) => onRes(payload));
+  ch.on("broadcast", {event: "ping"}, ({payload}) => onPing(payload));
+  ch.on("broadcast", {event: "echo"}, ({payload}) => onEcho(payload));
+  ch.on("broadcast", {event: "out"}, ({payload}) => {
+    if (!game.alive.has(payload.id)) return;
+    game.alive.delete(payload.id);
+    log(nameOf(payload.id) + "'s fleet is gone.", "sys");
+    checkWin(); drawPlayers();
+  });
+  ch.subscribe(async s => { if (s === "SUBSCRIBED") await ch.track({id: me.id, name: me.name, t: me.t}); });
+}
+
+const isHost = () => players.length && players[0].id === me.id;
+function send(event, payload) { ch && ch.send({type: "broadcast", event, payload}); }
+
+function drawPlayers() {
+  const box = $("players"); box.innerHTML = "";
+  const list = game.started ? game.slots : players.slice(0, MAXP);
+  list.forEach((p, i) => {
+    const d = document.createElement("span");
+    d.className = "pl" + (game.started && !game.alive.has(p.id) ? " out" : "");
+    d.style.color = PCOL[i];
+    d.textContent = p.name + (p.id === me.id ? " (you)" : "");
+    box.appendChild(d);
+  });
+  $("startbtn").style.display = !game.started && isHost() ? "" : "none";
+  $("startbtn").disabled = players.length < 2;
+}
+
+$("startbtn").onclick = () => startCmd();
+function startCmd() {
+  if (game.started) return log("Game already running.", "me");
+  if (!isHost()) return log("Only the room creator can start.", "me");
+  if (players.length < 2) return log("Need at least two players.", "me");
+  const slots = players.slice(0, MAXP).map(p => ({id: p.id, name: p.name}));
+  send("start", {slots});
+  beginGame(slots);
+}
+
+function beginGame(slots) {
+  game = {started: true, slots, alive: new Set(slots.map(p => p.id))};
+  shots = {}; contacts = []; incoming = {}; pending = {}; out = false; fleet = [];
+  const si = slotOf(me.id);
+  drawPlayers();
+  if (si < 0) { log("Game started. You are watching.", "sys"); draw(); return; }
+  const q = [[0, 0], [8, 8], [8, 0], [0, 8]][si];
+  for (const k of ["c", "b", "d", "s"]) {
+    const T = SHIPS[k];
+    for (let tries = 0; tries < 500; tries++) {
+      const dir = Math.random() < .5 ? "h" : "v";
+      const s = {k, ...T, dir, x: q[0] + Math.floor(Math.random() * 8), y: q[1] + Math.floor(Math.random() * 8), hits: Array(T.len).fill(false), fReady: 0, mReady: 0};
+      const cs = cells(s);
+      const okBox = cs.every(([x, y]) => x >= q[0] && x < q[0] + 8 && y >= q[1] && y < q[1] + 8);
+      if (okBox && !overlap(s, cs)) { fleet.push(s); break; }
+    }
+  }
+  log("Battle stations. Your fleet starts in the " + ["top left", "bottom right", "top right", "bottom left"][si] + " waters.", "sys");
+  draw();
+}
+
+function overlap(s, cs) {
+  const occ = new Set();
+  fleet.forEach(o => { if (o !== s) cells(o).forEach(c => occ.add(c + "")); });
+  return cs.some(c => occ.has(c + ""));
+}
+
+function dist(s, x, y) {
+  return Math.min(...cells(s).map(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y))));
+}
+
+function getShip(k) {
+  const s = fleet.find(f => f.k === k);
+  if (!s) { log("No ship " + k + ".", "me"); return null; }
+  if (!alive(s)) { log("Your " + s.name + " is sunk.", "me"); return null; }
+  return s;
+}
+
+function fire(s, x, y) {
+  const now = Date.now();
+  if (now < s.fReady) return log(s.name + " reloading, " + Math.ceil((s.fReady - now) / 1000) + "s.", "me");
+  if (dist(s, x, y) > s.range) return log(coord(x, y) + " is out of " + s.name + " range (" + s.range + ").", "me");
+  s.fReady = now + s.fcd;
+  const sid = me.id + now + Math.random().toString(36).slice(2, 5);
+  const hitsSelf = fleet.some(f => cells(f).some(([a, b]) => a === x && b === y));
+  pending[sid] = {x, y, hit: false};
+  log(s.name + " fires at " + coord(x, y) + (hitsSelf ? " (over your own ship)" : "") + ".", "me");
+  send("shot", {sid, from: me.id, x, y});
+  setTimeout(() => {
+    const p = pending[sid]; if (!p) return;
+    if (!p.hit) { shots[x + "," + y] = shots[x + "," + y] || "miss"; log("Splash. Miss at " + coord(x, y) + ".", "miss"); }
+    delete pending[sid]; draw();
+  }, 1600);
+  draw();
+}
+
+function autoFire(x, y) {
+  const now = Date.now();
+  const ready = fleet.filter(s => alive(s) && now >= s.fReady && dist(s, x, y) <= s.range && s.k !== "c");
+  const pick = ready.sort((a, b) => a.fcd - b.fcd)[0] || fleet.find(s => s.k === "c" && alive(s) && now >= s.fReady);
+  if (!pick) return log("No ship ready with range on " + coord(x, y) + ".", "me");
+  fire(pick, x, y);
+}
+
+function move(s, dir, k) {
+  const now = Date.now();
+  if (now < s.mReady) return log(s.name + " still maneuvering.", "me");
+  k = Math.max(1, Math.min(k || 1, s.speed));
+  const dx = {e: 1, w: -1}[dir] || 0, dy = {s: 1, n: -1}[dir] || 0;
+  const t = {...s, x: s.x + dx * k, y: s.y + dy * k};
+  const cs = cells(t);
+  if (!cs.every(([x, y]) => inGrid(x, y))) return log(s.name + " cannot leave the map.", "me");
+  if (overlap(s, cs)) return log(s.name + " would ram your own ship.", "me");
+  s.x = t.x; s.y = t.y; s.mReady = now + MOVE_CD;
+  log(s.name + " moves " + {n: "north", s: "south", e: "east", w: "west"}[dir] + " " + k + ", bow at " + coord(s.x, s.y) + ".", "me");
+  draw();
+}
+
+function rotate(s) {
+  const now = Date.now();
+  if (now < s.mReady) return log(s.name + " still maneuvering.", "me");
+  const t = {...s, dir: s.dir === "h" ? "v" : "h"};
+  const cs = cells(t);
+  if (!cs.every(([x, y]) => inGrid(x, y)) || overlap(s, cs)) return log(s.name + " has no room to turn.", "me");
+  s.dir = t.dir; s.mReady = now + MOVE_CD;
+  log(s.name + " turns " + (s.dir === "h" ? "east west" : "north south") + ".", "me");
+  draw();
+}
+
+function sonar() {
+  const s = getShip("s"); if (!s) return;
+  const now = Date.now();
+  if (now < sonarReady) return log("Sonar recharging, " + Math.ceil((sonarReady - now) / 1000) + "s.", "me");
+  sonarReady = now + SONAR_CD;
+  const [x, y] = cells(s).find((c, i) => !s.hits[i]) || [s.x, s.y];
+  log("Sonar ping from " + coord(x, y) + ".", "me");
+  send("ping", {from: me.id, x, y, r: SONAR_R});
+  setTimeout(() => { if (!contacts.some(c => c.from === "ping" + now)) log("Sonar: no contacts within " + SONAR_R + ".", "miss"); }, 1600);
+  contacts.push({sweep: true, x, y, r: SONAR_R, until: now + 1500, from: "ping" + now});
+  draw();
+}
+
+function onShot(p) {
+  if (out || !fleet.length) return;
+  for (const s of fleet) {
+    const i = cells(s).findIndex(([a, b]) => a === p.x && b === p.y);
+    if (i < 0) continue;
+    const already = s.hits[i];
+    s.hits[i] = true;
+    const sunk = !alive(s);
+    incoming[p.x + "," + p.y] = 1;
+    log((already ? "Your wrecked " : "Your ") + s.name + " hit at " + coord(p.x, p.y) + " by " + nameOf(p.from) + (sunk ? ". Sunk." : "."), "dmg");
+    send("res", {sid: p.sid, shooter: p.from, owner: me.id, x: p.x, y: p.y, ship: s.name, sunk});
+    if (fleet.every(f => !alive(f)) && !out) {
+      out = true; game.alive.delete(me.id);
+      log("Your fleet is destroyed.", "hit");
+      send("out", {id: me.id}); checkWin(); drawPlayers();
+    }
+    draw();
+    return;
+  }
+  incoming[p.x + "," + p.y] = incoming[p.x + "," + p.y] || 2;
+  draw();
+}
+
+function onRes(p) {
+  if (p.shooter === me.id) {
+    shots[p.x + "," + p.y] = p.sunk ? "sunk" : "hit";
+    if (pending[p.sid]) pending[p.sid].hit = true;
+    log("Hit. " + nameOf(p.owner) + "'s " + p.ship + " at " + coord(p.x, p.y) + (p.sunk ? ". Sunk." : "."), "hit");
+  } else {
+    log(nameOf(p.shooter) + " hit " + nameOf(p.owner) + "'s " + p.ship + (p.sunk ? " and sank it." : "."), "me");
+  }
+  draw();
+}
+
+function onPing(p) {
+  if (out || !fleet.length) return;
+  const found = [];
+  fleet.forEach(s => cells(s).forEach(([a, b], i) => {
+    if (!s.hits[i] && Math.max(Math.abs(a - p.x), Math.abs(b - p.y)) <= p.r) found.push([a, b]);
+  }));
+  if (fleet.some(s => alive(s) && dist(s, p.x, p.y) <= p.r + 3))
+    log("Sonar ping heard near " + coord(p.x, p.y) + ".", "dmg");
+  if (found.length) send("echo", {to: p.from, owner: me.id, cells: found});
+}
+
+function onEcho(p) {
+  if (p.to !== me.id) return;
+  const now = Date.now();
+  const tag = contacts.find(c => c.sweep && c.until > now - 2000);
+  p.cells.forEach(([x, y]) => contacts.push({x, y, until: now + 8000, owner: p.owner, from: tag ? tag.from : ""}));
+  log("Sonar: " + nameOf(p.owner) + " contact at " + p.cells.map(c => coord(c[0], c[1])).join(" ") + ".", "hit");
+  draw();
+}
+
+function checkWin() {
+  if (!game.started || game.done) return;
+  const left = [...game.alive];
+  if (left.length <= 1 && game.slots.length > 1) {
+    game.done = true;
+    log(left.length ? nameOf(left[0]) + " rules the ocean." : "No fleets left.", "win");
+    log("Host can type start for a rematch.", "sys");
+    setTimeout(() => { game.started = false; drawPlayers(); }, 500);
+  }
+}
+
+function status() {
+  const now = Date.now();
+  fleet.forEach(s => {
+    const dmg = s.hits.filter(Boolean).length;
+    log(s.k + " " + s.name + " bow " + coord(s.x, s.y) + (s.dir === "h" ? " facing east west" : " facing north south") +
+      ", damage " + dmg + " of " + s.len + (alive(s) ? (now < s.fReady ? ", reload " + Math.ceil((s.fReady - now) / 1000) + "s" : ", ready") : ", sunk") + ".", "me");
+  });
+  if (!fleet.length) log("No fleet yet.", "me");
+}
+
+function help() {
+  [
+    "Fire with a chosen ship: bf c5 has the battleship shoot C5.",
+    "Fire with any ready ship in range: just type c5. Tap the map to drop a square into the prompt.",
+    "Move: dn3 sends the destroyer north 3. Directions are n s e w. *e2 moves the whole fleet.",
+    "Turn a ship: br. Sonar ping from the sub: sp.",
+    "Chain orders with a semicolon or comma, like dn2; df h7; sp.",
+    "Ships are c carrier, b battleship, d destroyer, s sub. The carrier strikes anywhere but reloads slowly. Others need range.",
+    "Speeds: carrier 1, battleship 1, destroyer 3, sub 2. Ranges: battleship 6, destroyer 4, sub 4.",
+    "Other commands: st status, who players, start, clear."
+  ].forEach(t => log(t, "sys"));
+}
+
+function parseCoord(t) {
+  const m = t.match(/^([a-p])(\d{1,2})$/);
+  if (!m) return null;
+  const x = COLS.indexOf(m[1]), y = +m[2] - 1;
+  return inGrid(x, y) ? [x, y] : null;
+}
+
+function run(line) {
+  line = line.trim(); if (!line) return;
+  lastCmd = line;
+  log("> " + line, "me");
+  for (let part of line.toLowerCase().split(/[;,]/)) {
+    part = part.trim(); if (!part) continue;
+    const t = part.replace(/\s+/g, "");
+    if (["help", "h", "?"].includes(t)) { help(); continue; }
+    if (t === "start") { startCmd(); continue; }
+    if (t === "clear") { $("console").innerHTML = ""; continue; }
+    if (t === "who") { (game.started ? game.slots : players).forEach(p => log(p.name + (game.started ? (game.alive.has(p.id) ? " afloat" : " sunk") : ""), "me")); continue; }
+    if (t === "st" || t === "status") { status(); continue; }
+    if (!game.started || slotOf(me.id) < 0) { log("Game has not started for you.", "me"); continue; }
+    if (out) { log("Your fleet is gone.", "me"); continue; }
+    let m, c;
+    if ((c = parseCoord(t))) { autoFire(c[0], c[1]); continue; }
+    if ((m = t.match(/^([cbds])f([a-p]\d{1,2})$/)) && (c = parseCoord(m[2]))) { const s = getShip(m[1]); if (s) fire(s, c[0], c[1]); continue; }
+    if ((m = t.match(/^([cbds])([nsew])(\d*)$/))) { const s = getShip(m[1]); if (s) move(s, m[2], +m[3] || 1); continue; }
+    if ((m = t.match(/^\*([nsew])(\d*)$/))) {
+      const order = fleet.filter(alive).sort((a, b) => ({n: a.y - b.y, s: b.y - a.y, w: a.x - b.x, e: b.x - a.x})[m[1]]);
+      order.forEach(s => move(s, m[1], +m[2] || 1)); continue;
+    }
+    if ((m = t.match(/^([cbds])r$/))) { const s = getShip(m[1]); if (s) rotate(s); continue; }
+    if (t === "sp" || t === "p" || t === "sonar") { sonar(); continue; }
+    log("Unknown order " + part + ". Type help.", "me");
+  }
+}
+
+$("send").onclick = () => { run($("cmd").value); $("cmd").value = ""; $("cmd").focus(); };
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") $("send").onclick(); });
+$("again").onclick = () => { if (lastCmd) run(lastCmd); };
+
+const cv = $("map"), cx = cv.getContext("2d");
+let px = 0, cell = 0, pad = 0;
+function sizeCanvas() {
+  const w = Math.min($("app").clientWidth - 16, 504);
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + "px"; cv.style.height = w + "px";
+  cv.width = w * dpr; cv.height = w * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  px = w; pad = 16; cell = (w - pad) / N;
+  draw();
+}
+window.addEventListener("resize", sizeCanvas);
+
+cv.addEventListener("click", e => {
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left - pad) / cell), y = Math.floor((e.clientY - r.top - pad) / cell);
+  if (!inGrid(x, y)) return;
+  const inp = $("cmd");
+  inp.value = (inp.value && !/[;,\s]$/.test(inp.value) && !/^[cbds]f$/i.test(inp.value) ? inp.value + "; " : inp.value) + coord(x, y).toLowerCase();
+});
+
+function draw() {
+  if (!px) return;
+  const now = Date.now();
+  cx.clearRect(0, 0, px, px);
+  cx.fillStyle = "#eef6fb"; cx.fillRect(0, 0, px, px);
+  cx.font = "10px ui-monospace,monospace"; cx.fillStyle = "#7a8fa0"; cx.textAlign = "center"; cx.textBaseline = "middle";
+  for (let i = 0; i < N; i++) {
+    cx.fillText(COLS[i].toUpperCase(), pad + cell * i + cell / 2, pad / 2);
+    cx.fillText(i + 1, pad / 2, pad + cell * i + cell / 2);
+  }
+  const si = slotOf(me.id);
+  if (si >= 0 && fleet.length) {
+    const q = [[0, 0], [8, 8], [8, 0], [0, 8]][si];
+    cx.fillStyle = "rgba(240,122,26,.05)"; cx.fillRect(pad + q[0] * cell, pad + q[1] * cell, cell * 8, cell * 8);
+  }
+  cx.strokeStyle = "#d3e3ee"; cx.lineWidth = 1;
+  for (let i = 0; i <= N; i++) {
+    cx.beginPath(); cx.moveTo(pad + i * cell, pad); cx.lineTo(pad + i * cell, px); cx.stroke();
+    cx.beginPath(); cx.moveTo(pad, pad + i * cell); cx.lineTo(px, pad + i * cell); cx.stroke();
+  }
+  const col = si >= 0 ? PCOL[si] : "#f07a1a";
+  fleet.forEach(s => {
+    const cs = cells(s), x0 = pad + s.x * cell + 2, y0 = pad + s.y * cell + 2;
+    const w = (s.dir === "h" ? s.len : 1) * cell - 4, h = (s.dir === "h" ? 1 : s.len) * cell - 4;
+    cx.fillStyle = alive(s) ? col : "#b9aea6"; cx.globalAlpha = alive(s) ? .85 : .6;
+    roundRect(x0, y0, w, h, cell * .35); cx.fill(); cx.globalAlpha = 1;
+    cs.forEach(([x, y], i) => {
+      if (s.hits[i]) { cx.fillStyle = "#c62828"; cx.beginPath(); cx.arc(pad + x * cell + cell / 2, pad + y * cell + cell / 2, cell * .22, 0, 7); cx.fill(); }
+    });
+    cx.fillStyle = "#fff"; cx.font = Math.floor(cell * .55) + "px ui-monospace,monospace";
+    cx.fillText(s.k.toUpperCase(), pad + s.x * cell + cell / 2, pad + s.y * cell + cell / 2 + 1);
+  });
+  for (const k in incoming) {
+    if (incoming[k] !== 2) continue;
+    const [x, y] = k.split(",").map(Number);
+    cx.strokeStyle = "#9fb4c4"; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.arc(pad + x * cell + cell / 2, pad + y * cell + cell / 2, cell * .18, 0, 7); cx.stroke();
+  }
+  for (const k in shots) {
+    const [x, y] = k.split(",").map(Number), cxp = pad + x * cell + cell / 2, cyp = pad + y * cell + cell / 2;
+    if (shots[k] === "miss") { cx.fillStyle = "#6f9cc2"; cx.beginPath(); cx.arc(cxp, cyp, cell * .13, 0, 7); cx.fill(); }
+    else {
+      cx.strokeStyle = shots[k] === "sunk" ? "#6d1010" : "#d32f2f"; cx.lineWidth = 2.5; const r = cell * .3;
+      cx.beginPath(); cx.moveTo(cxp - r, cyp - r); cx.lineTo(cxp + r, cyp + r); cx.moveTo(cxp + r, cyp - r); cx.lineTo(cxp - r, cyp + r); cx.stroke();
+    }
+  }
+  for (const p of Object.values(pending)) {
+    cx.strokeStyle = "#f07a1a"; cx.lineWidth = 2;
+    cx.beginPath(); cx.arc(pad + p.x * cell + cell / 2, pad + p.y * cell + cell / 2, cell * .4, 0, 7); cx.stroke();
+  }
+  contacts = contacts.filter(c => c.until > now);
+  contacts.forEach(c => {
+    if (c.sweep) {
+      const a = (c.until - now) / 1500;
+      cx.strokeStyle = "rgba(47,127,209," + a + ")"; cx.lineWidth = 2;
+      cx.strokeRect(pad + (c.x - c.r) * cell, pad + (c.y - c.r) * cell, (c.r * 2 + 1) * cell, (c.r * 2 + 1) * cell);
+    } else {
+      const a = Math.min(1, (c.until - now) / 3000);
+      const oc = PCOL[Math.max(0, slotOf(c.owner))];
+      cx.globalAlpha = a; cx.strokeStyle = oc; cx.lineWidth = 2;
+      cx.strokeRect(pad + c.x * cell + 3, pad + c.y * cell + 3, cell - 6, cell - 6);
+      cx.globalAlpha = 1;
+    }
+  });
+  drawShips();
+}
+function roundRect(x, y, w, h, r) {
+  cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r);
+  cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath();
+}
+function drawShips() {
+  const box = $("ships"), now = Date.now();
+  box.innerHTML = "";
+  fleet.forEach(s => {
+    const d = document.createElement("span");
+    const rd = now >= s.fReady;
+    d.className = "chip" + (!alive(s) ? " dead" : rd ? " ready" : "");
+    d.textContent = s.k.toUpperCase() + " " + coord(s.x, s.y) + " " + (rd ? "ready" : Math.ceil((s.fReady - now) / 1000) + "s");
+    box.appendChild(d);
+  });
+  if (fleet.find(s => s.k === "s" && alive(s))) {
+    const d = document.createElement("span");
+    d.className = "chip" + (now >= sonarReady ? " ready" : "");
+    d.textContent = "SONAR " + (now >= sonarReady ? "ready" : Math.ceil((sonarReady - now) / 1000) + "s");
+    box.appendChild(d);
+  }
+}
+setInterval(() => { if (game.started) draw(); }, 400);
+</script>
+</body>
+</html>

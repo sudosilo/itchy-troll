@@ -1,0 +1,1 @@
+2026-12-17, v2026.12.17. Created the Hit Board soundboard with 48 weapon and action sounds, then renamed the app Fight Sound Beat Maker. Added ten jungle and drum and bass beats with four bar patterns, ghost hits, rolls and tuned steps. Added ten build and drop beats, shuffle, and saves numbered under the beat they came from.

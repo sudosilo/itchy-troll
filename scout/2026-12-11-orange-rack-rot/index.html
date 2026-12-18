@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Rack Rot</title>
+<style>
+  :root { --ink:#2b2f36; --rail:#c9ced6; --panel:#eef1f5; --accent:#e8742a; --bad:#d8342c; --good:#2f9e4f; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#f6f4ef; color:var(--ink); font-family:"Courier New", ui-monospace, monospace; overflow:hidden; touch-action:none; user-select:none; }
+  #hud { position:fixed; top:0; left:0; right:0; height:58px; display:flex; align-items:center; justify-content:space-between; padding:6px 12px; background:#fffdf8; border-bottom:3px solid var(--rail); z-index:2; }
+  #hud .lvl { font-weight:bold; font-size:14px; line-height:1.2; max-width:45%; }
+  #hud .lvl small { display:block; font-weight:normal; font-size:11px; color:#6b717c; }
+  #hud .stat { text-align:center; font-size:11px; color:#6b717c; }
+  #hud .stat b { display:block; font-size:20px; color:var(--ink); }
+  #hud .stat b.bad { color:var(--bad); }
+  #hud .stat b.good { color:var(--good); }
+  canvas { position:fixed; top:58px; left:0; display:block; }
+  .overlay { position:fixed; inset:0; background:rgba(246,244,239,0.97); z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; overflow-y:auto; padding:28px 20px 20px; text-align:center; }
+  .overlay.hidden { display:none; }
+  h1 { font-size:40px; margin:6px 0 2px; letter-spacing:2px; color:var(--accent); text-shadow:3px 3px 0 #2b2f36; }
+  .tag { font-size:13px; color:#6b717c; margin-bottom:18px; }
+  .card { background:#fffdf8; border:3px solid var(--ink); box-shadow:5px 5px 0 var(--ink); padding:16px; max-width:380px; width:100%; margin-bottom:18px; font-size:14px; line-height:1.45; }
+  .btn { font-family:inherit; font-size:18px; font-weight:bold; background:var(--accent); color:#fff; border:3px solid var(--ink); box-shadow:4px 4px 0 var(--ink); padding:12px 26px; margin:6px; cursor:pointer; }
+  .btn:active { transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
+  .btn.alt { background:#fff; color:var(--ink); }
+  .cups { font-size:30px; letter-spacing:4px; margin:8px 0; }
+  .mgr { font-style:italic; margin:10px 0; }
+  .shame { font-size:12px; color:var(--bad); margin-top:8px; }
+  footer { margin-top:16px; padding-top:14px; border-top:2px dashed #b9bec6; max-width:380px; width:100%; font-size:12px; color:#6b717c; }
+  footer .seals { display:flex; justify-content:center; gap:14px; margin-bottom:6px; }
+  footer img { height:44px; }
+  footer .donate { display:inline-block; margin-top:8px; padding:8px 16px; background:var(--good); color:#fff; text-decoration:none; font-weight:bold; border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink); }
+  footer .quip { margin-top:8px; font-style:italic; }
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+
+<div id="hud">
+  <div class="lvl" id="hudLevel">Level 1<small>Tidy Closet</small></div>
+  <div class="stat">CROSSINGS<b id="hudCross">0</b></div>
+  <div class="stat">TIME<b id="hudTime">0</b></div>
+  <div class="stat">MOVES<b id="hudMoves">0</b></div>
+</div>
+<canvas id="c"></canvas>
+
+<div class="overlay" id="start">
+  <h1>RACK ROT</h1>
+  <div class="tag">Someone else "organized" this. Now it's your problem.</div>
+  <div class="card">
+    Drag the jacks around until no two cables cross. Beat the clock. The manager is watching, holding a coffee, judging everything.<br><br>
+    Every level is a worse rack than the last, ending at the 2009 Dell nobody is allowed to reboot.
+  </div>
+  <button class="btn" id="startBtn">CLOCK IN</button>
+  <div id="bestLine" style="font-size:12px;margin-top:10px;color:#6b717c"></div>
+  <footer>
+    <div class="seals">
+      <img src="x" alt="Pajamastan flag" onerror="this.style.display='none'">
+      <img src="x" alt="Mohave Technology Group seal" onerror="this.style.display='none'">
+    </div>
+    Official export of Pajamastan<br>Mohave Technology Group
+    <br><a class="donate" href="x" target="_blank" rel="noopener">Donate one money</a>
+    <div class="quip">One money buys a zip tie. Two money buys a label maker. Nobody has ever bought the label maker.</div>
+  </footer>
+</div>
+
+<div class="overlay hidden" id="between">
+  <h1 id="bTitle">RACK CLEARED</h1>
+  <div class="card">
+    <div id="bStats"></div>
+    <div class="cups" id="bCups"></div>
+    <div class="mgr" id="bMgr"></div>
+  </div>
+  <button class="btn" id="nextBtn">NEXT RACK</button>
+</div>
+
+<div class="overlay hidden" id="over">
+  <h1>TIME'S UP</h1>
+  <div class="card">
+    <div id="oStats"></div>
+    <div class="cups" id="oCups">☕</div>
+    <div class="mgr" id="oMgr"></div>
+    <div class="shame" id="oShame"></div>
+  </div>
+  <button class="btn" id="retryBtn">TRY THIS RACK AGAIN</button>
+  <button class="btn alt" id="menuBtn">CLOCK OUT</button>
+</div>
+
+<script>
+(function(){
+  const LEVELS = [
+    { name:"Tidy Closet", sub:"Somebody labeled things once.", n:6 },
+    { name:"Break Room Switch", sub:"Smells like burnt popcorn.", n:8 },
+    { name:"The Intern's First Rack", sub:"He used every color. Proudly.", n:10 },
+    { name:"Accounting's Mystery Box", sub:"It hums. Nobody knows why.", n:12 },
+    { name:"Loading Dock Kiosk", sub:"Forklift adjacent.", n:14 },
+    { name:"The Vendor Said It Was Fine", sub:"The vendor has left the building.", n:16 },
+    { name:"Midnight Cage", sub:"Badge reader beeps at you personally.", n:18 },
+    { name:"Legacy Dell, 2009", sub:"Do not reboot. Do not breathe on it.", n:21 }
+  ];
+  const CABLE_COLORS = ["#2f7fd8","#f2c12e","#e8742a","#2f9e4f","#c94fb0","#7a5bd8","#1fb3b3","#8a6a45"];
+  const MGR_GOOD = [
+    "\"Looks great. Anyway, can you also fix the printer?\"",
+    "\"Wow. Did you use a ruler? Don't answer, I don't care.\"",
+    "\"This is the cleanest rack I've ever seen. I'm taking credit.\"",
+    "\"Beautiful. I'll mention it in your review, which is in 11 months.\""
+  ];
+  const MGR_MID = [
+    "\"It works. That's the bar and you stepped over it. Barely.\"",
+    "\"Fine. Very fine. Aggressively fine.\"",
+    "\"I've seen worse. I've also seen better. Mostly better.\"",
+    "\"Okay but why is there a sandwich in there.\""
+  ];
+  const MGR_BAD = [
+    "\"Did you untangle it or just negotiate with it?\"",
+    "\"I'm going to pretend I didn't see that.\"",
+    "\"The cables filed a complaint.\"",
+    "\"Was the clock part of the challenge or a suggestion to you?\""
+  ];
+  const MGR_FAIL = [
+    "\"So we're just leaving it like that. Cool. Cool cool cool.\"",
+    "\"I'll tell the customer it's an art installation.\"",
+    "\"Somebody call the vendor. Oh wait.\"",
+    "\"Do you need a minute or a career change?\""
+  ];
+  const pick = a => a[Math.floor(Math.random()*a.length)];
+
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  let W=0, H=0, DPR=1;
+  const HUD_H = 58;
+
+  let level = 0, nodes = [], edges = [], dragging = null, dragOff = {x:0,y:0};
+  let timeLeft = 0, timeLimit = 0, moves = 0, running = false, lastTs = 0;
+  let crossings = 0, crossingsCreated = 0, totalCreated = 0, worstSeen = 0;
+  let crossSet = new Set(), flash = 0, totalCups = 0;
+
+  function store(k, v){ try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } }
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight - HUD_H;
+    cv.width = W*DPR; cv.height = H*DPR;
+    cv.style.width = W+'px'; cv.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    for (const n of nodes){ clampNode(n); }
+  }
+  window.addEventListener('resize', resize);
+
+  function margin(){ return Math.max(26, Math.min(W,H)*0.07); }
+  function clampNode(n){ const m = margin(); n.x = Math.max(m, Math.min(W-m, n.x)); n.y = Math.max(m, Math.min(H-m, n.y)); }
+
+  // geometry
+  function orient(ax,ay,bx,by,cx,cy){ const v=(by-ay)*(cx-bx)-(bx-ax)*(cy-by); return v>1e-9?1:(v<-1e-9?2:0); }
+  function segCross(a,b,c,d){
+    if (a===c||a===d||b===c||b===d) return false;
+    const o1=orient(a.x,a.y,b.x,b.y,c.x,c.y), o2=orient(a.x,a.y,b.x,b.y,d.x,d.y);
+    const o3=orient(c.x,c.y,d.x,d.y,a.x,a.y), o4=orient(c.x,c.y,d.x,d.y,b.x,b.y);
+    if (o1!==o2 && o3!==o4) return true;
+    return false;
+  }
+
+  // build a planar graph from random points, then scramble
+  function buildLevel(idx){
+    const spec = idx < LEVELS.length ? LEVELS[idx] : { name:"Legacy Dell, Again", sub:"It came back. They always come back.", n: 21 + (idx-LEVELS.length+1)*2 };
+    const N = spec.n;
+    const m = margin();
+    let pts = [];
+    let tries = 0;
+    const minD = Math.min(W,H) / Math.sqrt(N) * 0.55;
+    while (pts.length < N && tries < 5000){
+      tries++;
+      const p = { x: m + Math.random()*(W-2*m), y: m + Math.random()*(H-2*m) };
+      if (pts.every(q => Math.hypot(q.x-p.x,q.y-p.y) > minD)) pts.push(p);
+    }
+    while (pts.length < N) pts.push({ x: m + Math.random()*(W-2*m), y: m + Math.random()*(H-2*m) });
+    const sol = pts.map((p,i)=>({ id:i, x:p.x, y:p.y }));
+    // candidate edges sorted by length
+    let cand = [];
+    for (let i=0;i<N;i++) for (let j=i+1;j<N;j++) cand.push([i,j,Math.hypot(sol[i].x-sol[j].x, sol[i].y-sol[j].y)]);
+    cand.sort((a,b)=>a[2]-b[2]);
+    const target = Math.floor(N*1.55);
+    let es = [];
+    const deg = new Array(N).fill(0);
+    for (const [i,j] of cand){
+      if (es.length >= target) break;
+      if (deg[i] >= 4 || deg[j] >= 4) continue;
+      let ok = true;
+      for (const [a,b] of es){ if (segCross(sol[i],sol[j],sol[a],sol[b])) { ok=false; break; } }
+      if (ok){ es.push([i,j]); deg[i]++; deg[j]++; }
+    }
+    // make sure nobody is lonely
+    for (let i=0;i<N;i++){
+      if (deg[i] >= 2) continue;
+      for (const [a,b] of cand){
+        if (a!==i && b!==i) continue;
+        if (es.some(e => (e[0]===a&&e[1]===b))) continue;
+        let ok = true;
+        for (const [c,d] of es){ if (segCross(sol[a],sol[b],sol[c],sol[d])) { ok=false; break; } }
+        if (ok){ es.push([a,b]); deg[a]++; deg[b]++; if (deg[i]>=2) break; }
+      }
+    }
+    // scramble: shuffled positions on a messy circle until it's properly tangled
+    let best = null, bestX = -1;
+    for (let attempt=0; attempt<30; attempt++){
+      const order = [...Array(N).keys()].sort(()=>Math.random()-0.5);
+      const cx=W/2, cy=H/2, rx=W/2 - m, ry=H/2 - m;
+      const pos = order.map((k,i)=>{ const a = i/N*Math.PI*2 + Math.random()*0.15; const f = 0.75+Math.random()*0.25; return { x: cx+Math.cos(a)*rx*f, y: cy+Math.sin(a)*ry*f }; });
+      const ns = sol.map((s,i)=>({ id:i, x:pos[i].x, y:pos[i].y, color: CABLE_COLORS[i%CABLE_COLORS.length] }));
+      const x = countCross(ns, es).count;
+      if (x > bestX){ bestX = x; best = ns; }
+      if (x >= Math.max(3, Math.floor(N*0.9))) break;
+    }
+    nodes = best;
+    edges = es.map((e,k)=>({ a:e[0], b:e[1], color: CABLE_COLORS[k%CABLE_COLORS.length] }));
+    nodes.forEach(clampNode);
+    timeLimit = Math.round(20 + N*6.5);
+    timeLeft = timeLimit;
+    moves = 0; crossingsCreated = 0;
+    recount();
+    worstSeen = crossings;
+    document.getElementById('hudLevel').innerHTML = 'Level '+(idx+1)+'<small>'+spec.name+' · '+spec.sub+'</small>';
+    updateHud();
+  }
+
+  function countCross(ns, es){
+    let count = 0; const set = new Set();
+    for (let i=0;i<es.length;i++){
+      const e1 = es[i]; const a = ns[e1[0]!==undefined?e1[0]:e1.a], b = ns[e1[1]!==undefined?e1[1]:e1.b];
+      for (let j=i+1;j<es.length;j++){
+        const e2 = es[j]; const c = ns[e2[0]!==undefined?e2[0]:e2.a], d = ns[e2[1]!==undefined?e2[1]:e2.b];
+        if (segCross(a,b,c,d)){ count++; set.add(i); set.add(j); }
+      }
+    }
+    return { count, set };
+  }
+  function recount(){ const r = countCross(nodes, edges); crossings = r.count; crossSet = r.set; }
+
+  function updateHud(){
+    const c = document.getElementById('hudCross');
+    c.textContent = crossings; c.className = crossings===0 ? 'good' : 'bad';
+    const t = document.getElementById('hudTime');
+    t.textContent = Math.max(0, Math.ceil(timeLeft)); t.className = timeLeft < 10 ? 'bad' : '';
+    document.getElementById('hudMoves').textContent = moves;
+  }
+
+  // drawing
+  function drawRack(){
+    ctx.fillStyle = '#eef1f5'; ctx.fillRect(0,0,W,H);
+    // rack rails
+    const railW = 16;
+    ctx.fillStyle = '#c9ced6';
+    ctx.fillRect(0,0,railW,H); ctx.fillRect(W-railW,0,railW,H);
+    ctx.fillStyle = '#9aa1ab';
+    for (let y=10; y<H; y+=22){ ctx.fillRect(5,y,6,6); ctx.fillRect(W-11,y,6,6); }
+    // faint U lines
+    ctx.strokeStyle = 'rgba(43,47,54,0.06)'; ctx.lineWidth = 1;
+    for (let y=0; y<H; y+=44){ ctx.beginPath(); ctx.moveTo(railW,y+0.5); ctx.lineTo(W-railW,y+0.5); ctx.stroke(); }
+  }
+
+  function drawCables(t){
+    for (let k=0;k<edges.length;k++){
+      const e = edges[k]; const a = nodes[e.a], b = nodes[e.b];
+      const bad = crossSet.has(k);
+      ctx.lineCap = 'round';
+      // shadow
+      ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(a.x+2,a.y+3); ctx.lineTo(b.x+2,b.y+3); ctx.stroke();
+      if (bad){
+        const pulse = 0.45 + 0.35*Math.sin(t/140);
+        ctx.strokeStyle = 'rgba(216,52,44,'+pulse+')'; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      }
+      ctx.strokeStyle = e.color; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y-1.5); ctx.lineTo(b.x,b.y-1.5); ctx.stroke();
+    }
+  }
+
+  function nodeHappy(i){
+    for (let k=0;k<edges.length;k++){ const e = edges[k]; if ((e.a===i||e.b===i) && crossSet.has(k)) return false; }
+    return true;
+  }
+
+  function drawNodes(){
+    for (let i=0;i<nodes.length;i++){
+      const n = nodes[i]; const s = (dragging===n) ? 1.25 : 1;
+      const w = 30*s, h = 24*s;
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(n.x-w/2+3, n.y-h/2+4, w, h);
+      ctx.fillStyle = '#fbfbfa'; ctx.strokeStyle = '#2b2f36'; ctx.lineWidth = 2.5;
+      ctx.fillRect(n.x-w/2, n.y-h/2, w, h); ctx.strokeRect(n.x-w/2, n.y-h/2, w, h);
+      // jack hole
+      ctx.fillStyle = '#2b2f36';
+      ctx.fillRect(n.x-8*s, n.y-4*s, 16*s, 10*s);
+      ctx.fillStyle = '#fbfbfa';
+      ctx.fillRect(n.x-3*s, n.y+3*s, 6*s, 3*s);
+      // LED
+      ctx.fillStyle = nodeHappy(i) ? '#2fd65a' : ((Math.floor(performance.now()/250)%2) ? '#ff9a1f' : '#7a4a10');
+      ctx.beginPath(); ctx.arc(n.x+w/2-5*s, n.y-h/2+5*s, 2.6*s, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  function frame(ts){
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.1, (ts-lastTs)/1000); lastTs = ts;
+    if (running){
+      timeLeft -= dt;
+      if (timeLeft <= 0){ timeLeft = 0; running = false; fail(); }
+      updateHud();
+    }
+    drawRack();
+    drawCables(ts);
+    drawNodes();
+    if (flash > 0){ ctx.fillStyle = 'rgba(47,158,79,'+(flash*0.35)+')'; ctx.fillRect(0,0,W,H); flash -= dt*1.5; }
+    requestAnimationFrame(frame);
+  }
+
+  // input
+  function pt(e){ const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  cv.addEventListener('pointerdown', e=>{
+    if (!running) return;
+    const p = pt(e); let best = null, bd = 34;
+    for (const n of nodes){ const d = Math.hypot(n.x-p.x, n.y-p.y); if (d < bd){ bd = d; best = n; } }
+    if (best){ dragging = best; dragOff = { x: best.x-p.x, y: best.y-p.y }; cv.setPointerCapture(e.pointerId); dragging._before = crossings; }
+  });
+  cv.addEventListener('pointermove', e=>{
+    if (!dragging) return;
+    const p = pt(e); dragging.x = p.x + dragOff.x; dragging.y = p.y + dragOff.y; clampNode(dragging);
+    recount(); if (crossings > worstSeen) worstSeen = crossings;
+  });
+  function endDrag(){
+    if (!dragging) return;
+    const before = dragging._before; dragging = null; moves++;
+    recount();
+    if (crossings > before){ crossingsCreated += crossings - before; totalCreated += crossings - before; }
+    updateHud();
+    if (crossings === 0 && running) win();
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  function cupsFor(){
+    const frac = timeLeft / timeLimit;
+    const N = nodes.length;
+    const effort = moves / N;
+    let c = 1;
+    if (frac > 0.15) c++;
+    if (frac > 0.35) c++;
+    if (frac > 0.55) c++;
+    if (effort < 1.6) c++;
+    return Math.min(5, c);
+  }
+  function cupString(n){ return '☕'.repeat(n) + '<span style="opacity:.2">' + '☕'.repeat(5-n) + '</span>'; }
+
+  function win(){
+    running = false; flash = 1;
+    const cups = cupsFor(); totalCups += cups;
+    const used = Math.round(timeLimit - timeLeft);
+    const spec = level < LEVELS.length ? LEVELS[level].name : 'Legacy Dell, Again';
+    document.getElementById('bTitle').textContent = level === LEVELS.length-1 ? 'THE DELL IS FREE' : 'RACK CLEARED';
+    document.getElementById('bStats').innerHTML = spec + '<br>' + used + 's · ' + moves + ' moves · ' + nodes.length + ' jacks';
+    document.getElementById('bCups').innerHTML = cupString(cups);
+    document.getElementById('bMgr').textContent = cups >= 4 ? pick(MGR_GOOD) : (cups >= 3 ? pick(MGR_MID) : pick(MGR_BAD));
+    const reached = level + 1;
+    const best = parseInt(store('rackrot_best') || '0', 10);
+    if (reached > best) store('rackrot_best', String(reached));
+    document.getElementById('nextBtn').textContent = level === LEVELS.length-1 ? 'IT CAME BACK' : 'NEXT RACK';
+    setTimeout(()=>document.getElementById('between').classList.remove('hidden'), 650);
+  }
+
+  function fail(){
+    dragging = null;
+    document.getElementById('oStats').innerHTML = 'Level ' + (level+1) + ' · ' + crossings + ' crossings left · ' + moves + ' moves';
+    document.getElementById('oMgr').textContent = pick(MGR_FAIL);
+    document.getElementById('oShame').textContent = 'Hidden counter: you personally created ' + totalCreated + ' new crossings this shift. Worst tangle on this rack: ' + worstSeen + '.';
+    document.getElementById('over').classList.remove('hidden');
+  }
+
+  function startLevel(){
+    ['start','between','over'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+    resize();
+    buildLevel(level);
+    lastTs = 0; running = true;
+  }
+
+  document.getElementById('startBtn').onclick = ()=>{ level = 0; totalCreated = 0; totalCups = 0; startLevel(); };
+  document.getElementById('nextBtn').onclick = ()=>{ level++; startLevel(); };
+  document.getElementById('retryBtn').onclick = ()=>{ startLevel(); };
+  document.getElementById('menuBtn').onclick = ()=>{
+    document.getElementById('over').classList.add('hidden');
+    showBest();
+    document.getElementById('start').classList.remove('hidden');
+  };
+
+  function showBest(){
+    const b = parseInt(store('rackrot_best') || '0', 10);
+    document.getElementById('bestLine').textContent = b ? ('Furthest rack cleared: level ' + b) : '';
+  }
+
+  resize(); showBest();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
