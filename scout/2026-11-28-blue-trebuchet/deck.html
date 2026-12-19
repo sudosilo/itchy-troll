@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trebuchet Mini</title>
+<style>
+html,body{margin:0;height:100%;background:#eceae3;color:#2e3338;font-family:ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
+#wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;gap:10px;padding:10px;box-sizing:border-box}
+#deck{background:#2e3338;border-radius:18px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;border-radius:6px;background:#eaf2fb}
+#bar{display:flex;gap:10px}
+#bar a{color:#2a62b0;font-weight:700;text-decoration:none;border:2px solid #2a62b0;border-radius:8px;padding:6px 12px;background:#fff;font-size:14px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="deck"><canvas id="c" width="320" height="172"></canvas></div>
+  <div id="bar"><a href="./2026-11-28-blue-trebuchet-v1.html">Full game</a></div>
+</div>
+<script>
+// Trebuchet Mini, the same game that runs on the Dick Deck, sized to the deck's 320 by 172 screen.
+// Touch anywhere, drag back to set the angle and power, let go to fire. Wind changes every shot.
+// Knock down every red flag to take the castle. A flag falls when hit or when its tower loses half its height.
+const SW = 320, SH = 172, HUD = 14, BASE_Y = 150, BLK = 8, MAXCOL = 10, MAXROW = 10, MAXFLAG = 3;
+const GRAV = 0.12, VMAX = 7.4, PULL_MAX = 80, TX = 26, PIVOT_Y = 124, ARM = 22, STONES_PER_LEVEL = 6;
+const C = { sky: '#eaf2fb', sky2: '#d6e6f7', dirt: '#d9c59a', dirt2: '#b89c68', ink: '#2e3338', soft: '#6b6f75',
+  blue: '#2a62b0', red: '#c8362b', wood: '#8a5a2b', white: '#ffffff' };
+const cvs = document.getElementById('c'), g = cvs.getContext('2d');
+
+let blk, colH, ncol, cx0, flags, nflag, groundY = new Int16Array(SW), hillX, hillH;
+let stone = { on: false, x: 0, y: 0, vx: 0, vy: 0 }, parts = [];
+let level, score, stonesLeft, levelScore, wind, armA = 2.4, throwT = 0;
+let aiming = false, aimAng = 45, aimPow = 0, waitT = 0, state = 0, overT = 0, clearT = 0, newRank = -1, shakeT = 0, frameN = 0;
+
+const frand = (a, b) => a + (b - a) * Math.random();
+const irand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+// top five scores kept in this browser
+const HS_KEY = 'trebuchet-mini-hs';
+let hs = [];
+try { hs = JSON.parse(localStorage.getItem(HS_KEY) || '[]'); } catch (e) { hs = []; }
+function addScore(s) {
+  if (s <= 0) return -1;
+  let at = hs.length;
+  for (let i = 0; i < hs.length; i++) if (s > hs[i]) { at = i; break; }
+  if (at >= 5) return -1;
+  hs.splice(at, 0, s); hs = hs.slice(0, 5);
+  try { localStorage.setItem(HS_KEY, JSON.stringify(hs)); } catch (e) {}
+  return at;
+}
+
+function buildGround() {
+  hillX = frand(120, 170);
+  hillH = Math.min(46, 6 + level * 4) * frand(0.7, 1.0);
+  for (let x = 0; x < SW; x++) { const d = (x - hillX) / 30; groundY[x] = Math.trunc(BASE_Y - hillH * Math.exp(-d * d)); }
+}
+
+function buildCastle() {
+  blk = []; for (let c = 0; c < MAXCOL; c++) blk.push(new Uint8Array(MAXROW));
+  colH = new Uint8Array(MAXCOL);
+  ncol = Math.min(MAXCOL, 4 + Math.floor(level / 2));
+  cx0 = SW - 10 - ncol * BLK;
+  const maxH = Math.min(MAXROW - 1, 3 + level), stonePct = Math.min(70, 15 + level * 6);
+  for (let c = 0; c < ncol; c++) {
+    let h = irand(2, maxH);
+    if (c === 0 || c === ncol - 1) h = Math.min(MAXROW - 1, h + 1);
+    colH[c] = h;
+    for (let r = 0; r < h; r++) blk[c][r] = irand(0, 99) < stonePct ? 2 : 1;
+  }
+  nflag = Math.min(MAXFLAG, 1 + Math.floor(level / 3));
+  flags = [];
+  for (let i = 0; i < nflag; i++) {
+    let best = -1;
+    for (let c = 0; c < ncol; c++) {
+      if (flags.some(f => f.col === c)) continue;
+      if (best < 0 || colH[c] > colH[best]) best = c;
+    }
+    flags.push({ up: true, col: best, startH: colH[best] });
+  }
+}
+
+function newWind() { const span = Math.min(6, 1 + level * 0.6); wind = Math.round(frand(-span, span) * 2) / 2 + 0; }
+function startLevel() { buildGround(); buildCastle(); newWind(); stonesLeft = STONES_PER_LEVEL; stone.on = false; armA = 2.4; throwT = 0; waitT = 0; aiming = false; levelScore = 0; }
+function newGame() { level = 1; score = 0; newRank = -1; startLevel(); }
+function endGame() { state = 2; overT = 0; newRank = addScore(score); }
+
+function burst(x, y, col, n) {
+  for (let i = 0; i < n && parts.length < 48; i++) parts.push({ x, y, vx: frand(-1.8, 1.8), vy: frand(-2.4, 0.2), life: 14 + irand(0, 11), col });
+}
+const flagsUp = () => flags.filter(f => f.up).length;
+function checkFlags() {
+  for (const f of flags) if (f.up && colH[f.col] * 2 <= f.startH) { f.up = false; score += 100; levelScore += 100; shakeT = 8; }
+}
+function removeBlock(c, r) {
+  for (let k = r; k < MAXROW - 1; k++) blk[c][k] = blk[c][k + 1];
+  blk[c][MAXROW - 1] = 0;
+  if (colH[c] > 0) colH[c]--;
+  score += 10; levelScore += 10;
+}
+const blockColor = v => v === 1 ? '#b07a40' : v === 2 ? '#9aa0a8' : '#7e848c';
+function hitBlock(c, r, spd) {
+  burst(cx0 + c * BLK + BLK / 2, BASE_Y - r * BLK - BLK / 2, blockColor(blk[c][r]), 6);
+  if (blk[c][r] === 2) blk[c][r] = 3; else removeBlock(c, r);
+  if (spd > 5.2 && c + 1 < ncol && r < colH[c + 1]) { if (blk[c + 1][r] === 2) blk[c + 1][r] = 3; else removeBlock(c + 1, r); }
+  checkFlags();
+  shakeT = Math.max(shakeT, 4);
+}
+function fire() {
+  const a = aimAng * Math.PI / 180, v = aimPow * VMAX;
+  stone = { on: true, x: TX + 2, y: PIVOT_Y - ARM, vx: Math.cos(a) * v, vy: -Math.sin(a) * v };
+  stonesLeft--; throwT = 8;
+}
+function endShot() { stone.on = false; waitT = 40; }
+function stepStone() {
+  stone.vx += wind * 0.003; stone.vy += GRAV;
+  const spd = Math.hypot(stone.vx, stone.vy);
+  const steps = Math.max(1, Math.ceil(spd / 1.5)), sx = stone.vx / steps, sy = stone.vy / steps;
+  for (let s = 0; s < steps; s++) {
+    stone.x += sx; stone.y += sy;
+    const ix = Math.trunc(stone.x);
+    if (ix < -10 || ix > SW + 10 || stone.y > SH + 10) { endShot(); return; }
+    for (const f of flags) if (f.up) {
+      const fx = cx0 + f.col * BLK + 2, fy = BASE_Y - colH[f.col] * BLK - 11;
+      if (stone.x >= fx - 1 && stone.x <= fx + 7 && stone.y >= fy && stone.y <= fy + 11) {
+        f.up = false; score += 150; levelScore += 150; shakeT = 8; burst(stone.x, stone.y, C.red, 10); endShot(); return;
+      }
+    }
+    const c = Math.floor((stone.x - cx0) / BLK), r = Math.floor((BASE_Y - stone.y) / BLK);
+    if (c >= 0 && c < ncol && r >= 0 && r < colH[c] && blk[c][r]) { hitBlock(c, r, spd); endShot(); return; }
+    if (ix >= 0 && ix < SW && stone.y >= groundY[ix]) { burst(stone.x, groundY[ix], '#a8895a', 8); endShot(); return; }
+  }
+}
+function stepParts() { for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life--; } parts = parts.filter(p => p.life > 0); }
+function update() {
+  frameN++;
+  if (shakeT > 0) shakeT--;
+  if (throwT > 0) { throwT--; armA += (-1.1 - armA) * 0.55; }
+  else if (!stone.on) armA += (2.4 - armA) * 0.08;
+  if (stone.on) stepStone();
+  else if (waitT > 0) {
+    waitT--;
+    if (waitT === 0) {
+      if (flagsUp() === 0) { state = 3; clearT = 0; const bonus = stonesLeft * 50 + level * 100; score += bonus; levelScore += bonus; }
+      else if (stonesLeft <= 0) endGame();
+      else newWind();
+    }
+  }
+  stepParts();
+}
+
+// ---------- drawing ----------
+function rect(x, y, w, h, col) { g.fillStyle = col; g.fillRect(x, y, w, h); }
+function srect(x, y, w, h, col) { g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+function rrect(x, y, w, h, r, fill, stroke) {
+  g.beginPath(); g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
+}
+function line(x0, y0, x1, y1, col) { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + 0.5, y0 + 0.5); g.lineTo(x1 + 0.5, y1 + 0.5); g.stroke(); }
+function circ(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x + 0.5, y + 0.5, r + 0.3, 0, 7); g.fill(); }
+function text(s, x, y, size, col) { g.fillStyle = col; g.font = `bold ${8 * size}px ui-monospace,Menlo,Consolas,monospace`; g.textBaseline = 'top'; g.fillText(s, x, y); }
+function textC(s, y, size, col) { g.font = `bold ${8 * size}px ui-monospace,Menlo,Consolas,monospace`; text(s, Math.round((SW - g.measureText(s).width) / 2), y, size, col); }
+
+function drawField() {
+  rect(0, 0, SW, 70, C.sky2); rect(0, 70, SW, SH - 70, C.sky);
+  const c1 = Math.floor(frameN / 6) % (SW + 60) - 30, c2 = Math.floor(frameN / 9 + 170) % (SW + 60) - 30;
+  rrect(c1, 28, 30, 9, 4, C.white); rrect(c2, 46, 24, 8, 4, C.white);
+  for (let x = 0; x < SW; x++) { rect(x, groundY[x], 1, SH - groundY[x], C.dirt); rect(x, groundY[x], 1, 1, C.dirt2); }
+}
+function drawTrebuchet() {
+  const bx = TX;
+  rect(bx - 12, BASE_Y - 3, 24, 3, C.wood);
+  line(bx - 9, BASE_Y - 3, bx, PIVOT_Y, C.wood); line(bx + 9, BASE_Y - 3, bx, PIVOT_Y, C.wood); line(bx - 8, BASE_Y - 3, bx + 1, PIVOT_Y, C.wood);
+  const sx = Math.sin(armA), sy = -Math.cos(armA);
+  const tx = bx - Math.trunc(sx * ARM), ty = PIVOT_Y + Math.trunc(sy * ARM), wx = bx + Math.trunc(sx * 9), wy = PIVOT_Y - Math.trunc(sy * 9);
+  line(tx, ty, wx, wy, C.wood); line(tx + 1, ty, wx + 1, wy, C.wood);
+  rect(wx - 4, wy, 8, 7, C.ink); circ(bx, PIVOT_Y, 2, C.ink);
+  if (!stone.on && waitT === 0 && throwT === 0 && state === 1 && stonesLeft > 0) circ(tx, ty + 3, 2, C.ink);
+}
+function drawCastle(ox) {
+  for (let c = 0; c < ncol; c++) for (let r = 0; r < colH[c]; r++) {
+    const x = cx0 + c * BLK + ox, y = BASE_Y - (r + 1) * BLK, v = blk[c][r];
+    rect(x, y, BLK, BLK, blockColor(v)); srect(x, y, BLK, BLK, C.ink);
+    if (v === 1) rect(x + 2, y + 4, BLK - 4, 1, C.wood);
+    if (v === 3) line(x + 2, y + 2, x + 5, y + 6, C.ink);
+  }
+  flags.forEach((f, i) => {
+    if (!f.up) return;
+    const fx = cx0 + f.col * BLK + 2 + ox, fy = BASE_Y - colH[f.col] * BLK - 11, wave = (Math.floor(frameN / 8) + i) % 2;
+    rect(fx, fy, 1, 11, C.ink);
+    g.fillStyle = C.red; g.beginPath(); g.moveTo(fx + 1, fy); g.lineTo(fx + 1, fy + 6); g.lineTo(fx + 7, fy + 2 + wave); g.fill();
+  });
+}
+function drawHud() {
+  rect(0, 0, SW, HUD, C.white); rect(0, HUD, SW, 1, C.blue);
+  text(String(score), 4, 3, 1, C.ink);
+  text('LV ' + level, 64, 3, 1, C.soft);
+  for (let i = 0; i < stonesLeft; i++) circ(112 + i * 8, 7, 2, C.ink);
+  const w = 'WIND ' + (wind > 0 ? '+' : '') + wind.toFixed(1);
+  g.font = 'bold 8px ui-monospace,Menlo,Consolas,monospace';
+  text(w, SW - g.measureText(w).width - 22, 3, 1, C.blue);
+  const ax = SW - 12, len = Math.trunc(Math.abs(wind) * 1.6) + 2;
+  g.fillStyle = C.blue;
+  if (wind > 0.01) { rect(ax - len / 2, 7, len, 1, C.blue); g.beginPath(); g.moveTo(ax + len / 2, 7.5); g.lineTo(ax + len / 2 - 3, 4); g.lineTo(ax + len / 2 - 3, 11); g.fill(); }
+  else if (wind < -0.01) { rect(ax - len / 2, 7, len, 1, C.blue); g.beginPath(); g.moveTo(ax - len / 2, 7.5); g.lineTo(ax - len / 2 + 3, 4); g.lineTo(ax - len / 2 + 3, 11); g.fill(); }
+  else circ(ax, 7, 2, C.blue);
+}
+function drawAim() {
+  if (!aiming) return;
+  const a = aimAng * Math.PI / 180, v = aimPow * VMAX;
+  let x = TX + 2, y = PIVOT_Y - ARM, vx = Math.cos(a) * v, vy = -Math.sin(a) * v;
+  for (let i = 0; i < 26; i++) { vy += GRAV; x += vx; y += vy; if (i % 4 === 3) circ(Math.trunc(x), Math.trunc(y), 1, C.blue); }
+  text(`${Math.round(aimAng)} DEG  ${Math.round(aimPow * 100)}%`, 6, SH - 12, 1, C.ink);
+}
+function drawGame() {
+  const ox = shakeT > 0 ? (shakeT % 2 ? 2 : -2) : 0;
+  drawField(); drawCastle(ox); drawTrebuchet();
+  if (stone.on) circ(Math.trunc(stone.x), Math.trunc(stone.y), 2, C.ink);
+  for (const p of parts) rect(Math.trunc(p.x), Math.trunc(p.y), 2, 2, p.col);
+  drawAim(); drawHud();
+  if (state === 1 && !aiming && !stone.on && waitT === 0 && stonesLeft === STONES_PER_LEVEL && level === 1 && Math.floor(performance.now() / 500) % 2)
+    textC('DRAG BACK, LET GO', 30, 1, C.blue);
+}
+function drawTitle() {
+  frameN++;
+  drawField();
+  armA = 2.4 - Math.abs(Math.sin(frameN * 0.03)) * 3.4;
+  drawTrebuchet(); drawCastle(0);
+  textC('TREBUCHET', 26, 3, C.blue);
+  textC('MINI', 54, 2, C.ink);
+  textC('BEST ' + (hs[0] || 0), 80, 1, C.ink);
+  if (Math.floor(performance.now() / 500) % 2) textC('TAP TO PLAY', 96, 1, C.blue);
+  textC('DRAG BACK TO AIM, LET GO TO FIRE', 160, 1, C.soft);
+}
+function drawClear() {
+  drawGame();
+  rrect(70, 44, SW - 140, 64, 10, C.white, C.ink);
+  textC('CASTLE', 52, 2, C.ink); textC('TAKEN', 72, 2, C.blue);
+  textC('LEVEL +' + levelScore, 94, 1, C.soft);
+}
+function drawResults() {
+  drawGame();
+  rrect(40, 18, SW - 80, 148, 10, C.white, C.ink);
+  textC('OUT OF STONES', 26, 2, C.blue);
+  textC(`${score}  LEVEL ${level}`, 46, 1, C.ink);
+  textC(newRank === 0 ? 'NEW BEST' : newRank > 0 ? 'NEW HIGH SCORE' : '', 58, 1, C.blue);
+  textC('HIGH SCORES', 72, 1, C.soft);
+  rect(70, 82, SW - 140, 1, C.soft);
+  g.font = 'bold 8px ui-monospace,Menlo,Consolas,monospace';
+  hs.forEach((s, i) => {
+    const col = i === newRank ? C.blue : C.ink;
+    text('PLAYER', 72, 88 + i * 12, 1, col);
+    text(String(s), SW - 72 - g.measureText(String(s)).width, 88 + i * 12, 1, col);
+  });
+  if (!hs.length) textC('NONE YET', 92, 1, C.soft);
+  if (overT > 40 && Math.floor(performance.now() / 500) % 2) textC('TAP TO PLAY AGAIN', 152, 1, C.ink);
+}
+
+// ---------- input: one finger or the mouse, mapped to the 320 by 172 screen ----------
+let touchDown = false, pressed = false, touchX = 0, touchY = 0, wasDown = false, downX = 0, downY = 0;
+function toCanvas(e) { const r = cvs.getBoundingClientRect(); touchX = (e.clientX - r.left) * SW / r.width; touchY = (e.clientY - r.top) * SH / r.height; }
+// the drag can run past the screen edge, so the page listens once the press starts on the canvas
+cvs.addEventListener('pointerdown', e => { e.preventDefault(); toCanvas(e); touchDown = true; pressed = true; });
+window.addEventListener('pointermove', e => { if (touchDown) toCanvas(e); });
+window.addEventListener('pointerup', () => { touchDown = false; });
+window.addEventListener('pointercancel', () => { touchDown = false; });
+
+function fit() {
+  const w = Math.min(window.innerWidth - 44, (window.innerHeight - 90) * SW / SH, SW * 4);
+  cvs.style.width = Math.max(SW, Math.floor(w)) + 'px';
+  cvs.style.height = Math.floor(Math.max(SW, Math.floor(w)) * SH / SW) + 'px';
+}
+window.addEventListener('resize', fit); fit();
+
+newGame();
+let last = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (t - last < 19) return;
+  last = t;
+  // a press is latched so a quick click between two frames still counts
+  const tap = pressed || (touchDown && !wasDown), release = !touchDown && (wasDown || pressed);
+  pressed = false;
+  if (state === 0) {
+    if (tap) { newGame(); state = 1; wasDown = true; return; }
+    drawTitle();
+  } else if (state === 1) {
+    const ready = !stone.on && waitT === 0 && throwT === 0 && stonesLeft > 0;
+    if (tap && ready) { aiming = true; downX = touchX; downY = touchY; aimPow = 0; }
+    if (aiming && touchDown) {
+      const dx = downX - touchX, dy = downY - touchY, len = Math.hypot(dx, dy);
+      aimPow = Math.min(len, PULL_MAX) / PULL_MAX;
+      if (len > 4) aimAng = Math.max(5, Math.min(85, Math.atan2(-dy, dx) * 180 / Math.PI));
+    }
+    if (aiming && release) { aiming = false; if (aimPow > 0.08) fire(); }
+    update();
+    if (state === 2) drawResults(); else drawGame();
+  } else if (state === 3) {
+    clearT++; stepParts(); drawClear();
+    if (clearT > 80) { level++; startLevel(); state = 1; }
+  } else {
+    overT++;
+    if (tap && overT > 40) state = 0;
+    drawResults();
+  }
+  wasDown = touchDown;
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

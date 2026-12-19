@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lob Hill Mini</title>
+<style>
+html,body{margin:0;height:100%;background:#eceae3;color:#2e3338;font-family:ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
+#wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;gap:10px;padding:10px;box-sizing:border-box}
+#deck{background:#2e3338;border-radius:18px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;border-radius:6px;background:#eaf2fb}
+#bar a{color:#2a62b0;font-weight:700;text-decoration:none;border:2px solid #2a62b0;border-radius:8px;padding:6px 12px;background:#fff;font-size:14px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="deck"><canvas id="c" width="320" height="172"></canvas></div>
+  <div id="bar"><a href="./">Full game</a></div>
+</div>
+<script>
+// Lob Hill Mini, the same game that runs on the Dick Deck, sized to the deck's 320 by 172 screen.
+// Two tanks on a dirt hill, you against the computer. Set angle and power with the bar buttons,
+// or touch the sky to point the barrel at your finger, then FIRE. The dirt is cut out pixel by pixel.
+// Weapons: SHOT, BIG ONE, DIGGER (tunnels through the dirt and goes off underground), TRIPLE, DIRT BALL.
+const SW = 320, SH = 172, FH = 152, HUD = 12, GRAV = 0.12, VMAX = 8, MAXSHELL = 3, NW = 5;
+const W_NAME = ['SHOT', 'BIG ONE', 'DIGGER', 'TRIPLE', 'DIRT BALL'];
+const W_RAD = [10, 18, 10, 8, 16], W_DMG = [30, 45, 34, 20, 0], W_START = [255, 3, 4, 2, 2];
+const W_SHOT = 0, W_BIG = 1, W_DIG = 2, W_TRI = 3, W_DIRT = 4;
+const C = { sky: '#eaf2fb', sky2: '#d6e6f7', dirt: '#c9a46a', dirt2: '#8a6a3a', ink: '#2e3338', soft: '#6b6f75',
+  blue: '#2a62b0', red: '#c8362b', fire: '#f2a230', white: '#ffffff', bar: '#f4f2ec', off: '#d8d4ca' };
+const cvs = document.getElementById('c'), g = cvs.getContext('2d');
+
+// one byte per pixel of dirt, so tunnels and overhangs stay where they are cut
+const dirt = new Uint8Array(SW * FH);
+const isDirt = (x, y) => { x |= 0; y |= 0; if (x < 0 || x >= SW || y < 0) return false; if (y >= FH) return true; return dirt[y * SW + x] === 1; };
+const putDirt = (x, y, on) => { if (x < 0 || x >= SW || y < 0 || y >= FH) return; dirt[y * SW + x] = on ? 1 : 0; };
+function dirtCircle(cx, cy, r, on) {
+  cx |= 0; cy |= 0;
+  for (let dy = -r; dy <= r; dy++) { const w = Math.trunc(Math.sqrt(r * r - dy * dy)); for (let dx = -w; dx <= w; dx++) putDirt(cx + dx, cy + dy, on); }
+}
+
+let tanks = [], shells = [], parts = [], blast = { x: 0, y: 0, r: 0, t: 0 };
+let wind = 0, round = 1, score = 0, newRank = -1, turn = 0, phase = 0, phaseT = 0;
+let npcAng = 135, npcPow = 60, npcW = 0, state = 0, overT = 0, wonT = 0, wonBonus = 0, shakeT = 0, frameN = 0;
+const frand = (a, b) => a + (b - a) * Math.random();
+const irand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const HS_KEY = 'lobhill-mini-hs';
+let hs = [];
+try { hs = JSON.parse(localStorage.getItem(HS_KEY) || '[]'); } catch (e) { hs = []; }
+function addScore(s) {
+  if (s <= 0) return -1;
+  let at = hs.length;
+  for (let i = 0; i < hs.length; i++) if (s > hs[i]) { at = i; break; }
+  if (at >= 5) return -1;
+  hs.splice(at, 0, s); hs = hs.slice(0, 5);
+  try { localStorage.setItem(HS_KEY, JSON.stringify(hs)); } catch (e) {}
+  return at;
+}
+
+function surfaceAt(x) { for (let y = HUD + 2; y < FH; y++) if (isDirt(x, y)) return y; return FH; }
+function buildDirt() {
+  dirt.fill(0);
+  const p1 = frand(0, 6.28), p2 = frand(0, 6.28), p3 = frand(0, 6.28), a = frand(0.012, 0.022), b = frand(0.03, 0.05);
+  const amp = Math.min(38, 18 + round * 3), h = new Int16Array(SW);
+  for (let x = 0; x < SW; x++) {
+    let v = 104 + amp * Math.sin(x * a + p1) * 0.7 + 10 * Math.sin(x * b + p2) + 4 * Math.sin(x * 0.11 + p3);
+    const d = (x - SW / 2) / 50;
+    v -= amp * 0.8 * Math.exp(-d * d);
+    h[x] = clamp(Math.trunc(v), 46, FH - 10);
+  }
+  for (const c of [30, SW - 30]) {
+    let s = 0; for (let x = c - 8; x <= c + 8; x++) s += h[x];
+    s = Math.trunc(s / 17); for (let x = c - 8; x <= c + 8; x++) h[x] = s;
+  }
+  for (let x = 0; x < SW; x++) for (let y = h[x]; y < FH; y++) putDirt(x, y, true);
+}
+function makeTank(x, npc) { return { x, y: surfaceAt(x) - 1, npc, hp: 100, wpn: 0, ang: npc ? 135 : 45, pow: 60, ammo: W_START.slice(), fall: 0 }; }
+function newWind() { const span = Math.min(5, 1 + round * 0.5); wind = Math.round(frand(-span, span) * 2) / 2 + 0; }
+function startRound() { buildDirt(); tanks = [makeTank(30, false), makeTank(SW - 30, true)]; shells = []; blast.t = 0; turn = 0; phase = 0; phaseT = 0; newWind(); }
+function newGame() { round = 1; score = 0; newRank = -1; startRound(); }
+function endGame() { state = 2; overT = 0; newRank = addScore(score); }
+function burst(x, y, col, n) { for (let i = 0; i < n && parts.length < 48; i++) parts.push({ x, y, vx: frand(-2, 2), vy: frand(-2.6, 0.2), life: 12 + irand(0, 13), col }); }
+
+function explode(x, y, w, shooter) {
+  const r = W_RAD[w];
+  if (w === W_DIRT) { dirtCircle(x, y, r, true); burst(x, y, C.dirt, 10); return; }
+  dirtCircle(x, y, r, false);
+  blast = { x, y, r, t: 14 };
+  burst(x, y, C.dirt2, 10); burst(x, y, C.fire, 6);
+  shakeT = Math.max(shakeT, r > 12 ? 10 : 6);
+  tanks.forEach((t, i) => {
+    if (t.hp <= 0) return;
+    const d = Math.hypot(t.x - x, (t.y - 3) - y), reach = r + 6;
+    if (d < reach) {
+      const dmg = Math.round(W_DMG[w] * (1 - d / reach));
+      if (dmg < 1) return;
+      t.hp = Math.max(0, t.hp - dmg);
+      if (shooter === 0 && i === 1) score += dmg;
+    }
+  });
+}
+function fireFrom(who) {
+  const t = tanks[who], w = t.wpn;
+  if (t.ammo[w] !== 255) t.ammo[w]--;
+  const a0 = t.ang * Math.PI / 180, sx = t.x + Math.cos(a0) * 8, sy = (t.y - 6) - Math.sin(a0) * 8, n = w === W_TRI ? 3 : 1;
+  shells = [];
+  for (let k = 0; k < n; k++) {
+    const a = (t.ang + (n === 3 ? (k - 1) * 4 : 0)) * Math.PI / 180, v = t.pow / 100 * VMAX;
+    shells.push({ on: true, x: sx, y: sy, vx: Math.cos(a) * v, vy: -Math.sin(a) * v, kind: w, who, digging: false, dug: 0, dx: 0, dy: 0 });
+  }
+  if (t.ammo[w] === 0) t.wpn = W_SHOT;
+  phase = 1; phaseT = 0;
+}
+function hitTank(x, y, skipWho, armed) {
+  return tanks.some((t, i) => t.hp > 0 && !(i === skipWho && !armed) && Math.abs(x - t.x) <= 5 && y >= t.y - 7 && y <= t.y + 1);
+}
+function stepShell(s) {
+  if (s.digging) {
+    for (let k = 0; k < 2; k++) {
+      s.x += s.dx; s.y += s.dy; s.dug += 1;
+      dirtCircle(s.x, s.y, 3, false);
+      if (frameN % 2 === 0) burst(s.x, s.y, C.dirt2, 1);
+      if (hitTank(s.x, s.y, s.who, true) || s.dug >= 72 || s.y >= FH - 2 || s.x < 2 || s.x > SW - 3) { explode(s.x, s.y, W_DIG, s.who); s.on = false; return; }
+    }
+    return;
+  }
+  s.vx += wind * 0.003; s.vy += GRAV;
+  const spd = Math.hypot(s.vx, s.vy), steps = Math.max(1, Math.ceil(spd / 1.5)), sx = s.vx / steps, sy = s.vy / steps;
+  for (let k = 0; k < steps; k++) {
+    s.x += sx; s.y += sy;
+    if (s.x < -4 || s.x > SW + 4) { s.on = false; return; }
+    const armed = s.dug > 10; s.dug += 1.5;
+    if (hitTank(s.x, s.y, s.who, armed)) { explode(s.x, s.y, s.kind === W_DIG ? W_SHOT : s.kind, s.who); s.on = false; return; }
+    if (isDirt(s.x, s.y)) {
+      if (s.kind === W_DIG) {
+        let len = Math.hypot(s.vx, s.vy); s.dx = s.vx / len; s.dy = Math.max(s.vy / len, 0.35);
+        len = Math.hypot(s.dx, s.dy); s.dx /= len; s.dy /= len; s.digging = true; s.dug = 0; return;
+      }
+      explode(s.x, s.y, s.kind, s.who); s.on = false; return;
+    }
+  }
+}
+function settleTanks() {
+  let moving = false;
+  for (const t of tanks) {
+    for (let k = 0; k < 2; k++) {
+      let held = false;
+      for (let dx = -4; dx <= 4; dx++) if (isDirt(t.x + dx, t.y + 1)) { held = true; break; }
+      if (held) break;
+      t.y += 1; t.fall++; moving = true;
+      if (t.y >= FH - 1) { t.y = FH - 1; break; }
+    }
+    if (!moving && t.fall > 0) {
+      if (t.fall > 8 && t.hp > 0) t.hp = Math.max(0, t.hp - Math.min(30, Math.trunc((t.fall - 8) / 2)));
+      t.fall = 0;
+    }
+  }
+  return moving;
+}
+function simLand(ang, pow) {
+  const t = tanks[1], me = tanks[0], a = ang * Math.PI / 180, v = pow / 100 * VMAX;
+  let x = t.x + Math.cos(a) * 8, y = (t.y - 6) - Math.sin(a) * 8, vx = Math.cos(a) * v, vy = -Math.sin(a) * v, dug = 0;
+  for (let i = 0; i < 600; i++) {
+    vx += wind * 0.003; vy += GRAV; x += vx; y += vy; dug += 1.5;
+    if (x < -4 || x > SW + 4) return 9999;
+    if (Math.abs(x - me.x) <= 5 && y >= me.y - 7 && y <= me.y + 1) return 0;
+    if (dug > 10 && Math.abs(x - t.x) <= 5 && y >= t.y - 7 && y <= t.y + 1) return 9999;
+    if (isDirt(x, y)) return Math.abs(x - me.x) + Math.abs(y - me.y) * 0.5;
+  }
+  return 9999;
+}
+function npcPlan() {
+  let bestD = 1e9, bestA = 135, bestP = 60;
+  for (let a = 95; a <= 170; a += 5) for (let p = 25; p <= 100; p += 5) { const d = simLand(a, p); if (d < bestD) { bestD = d; bestA = a; bestP = p; } }
+  const err = Math.max(1, 7 - round * 1.2), t = tanks[1];
+  npcAng = clamp(bestA + frand(-err, err), 91, 179);
+  npcPow = clamp(bestP + frand(-err, err) * 1.4, 10, 100);
+  let cover = 0;
+  for (let y = tanks[0].y - 8; y > HUD; y--) if (isDirt(tanks[0].x, y)) cover++;
+  const roll = irand(0, 99);
+  npcW = W_SHOT;
+  if (cover > 6 && t.ammo[W_DIG]) npcW = W_DIG;
+  else if (roll < 35 && t.ammo[W_BIG]) npcW = W_BIG;
+  else if (roll < 55 && t.ammo[W_TRI]) npcW = W_TRI;
+  else if (roll < 68 && t.ammo[W_DIG]) npcW = W_DIG;
+  else if (roll < 76 && t.ammo[W_DIRT]) npcW = W_DIRT;
+}
+function endTurn() {
+  if (tanks[0].hp <= 0) { endGame(); return; }
+  if (tanks[1].hp <= 0) { wonBonus = 200 + tanks[0].hp * 2; score += wonBonus; state = 3; wonT = 0; return; }
+  turn = 1 - turn; newWind();
+  if (turn === 1) { phase = 3; phaseT = 0; npcPlan(); } else { phase = 0; phaseT = 0; }
+}
+function stepParts() { for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life--; } parts = parts.filter(p => p.life > 0); }
+function update() {
+  frameN++;
+  if (shakeT > 0) shakeT--;
+  if (blast.t > 0) blast.t--;
+  phaseT++;
+  if (phase === 1) {
+    let any = false;
+    for (const s of shells) if (s.on) { stepShell(s); any = any || s.on; }
+    settleTanks();
+    if (!any && blast.t === 0) { phase = 2; phaseT = 0; }
+  } else if (phase === 2) {
+    if (!settleTanks() && phaseT > 12) endTurn();
+  } else if (phase === 3) {
+    const t = tanks[1];
+    if (phaseT > 30) {
+      t.ang += clamp(npcAng - t.ang, -2, 2);
+      t.pow += Math.trunc(clamp(npcPow - t.pow, -2, 2));
+      if (Math.abs(npcAng - t.ang) < 0.5 && Math.abs(Math.trunc(npcPow) - t.pow) < 2) { t.ang = npcAng; t.pow = Math.trunc(npcPow); t.wpn = npcW; fireFrom(1); }
+    }
+  }
+  stepParts();
+}
+
+// ---------- drawing ----------
+const FONT = s => `bold ${8 * s}px ui-monospace,Menlo,Consolas,monospace`;
+function rect(x, y, w, h, col) { g.fillStyle = col; g.fillRect(x, y, w, h); }
+function rrect(x, y, w, h, r, fill, stroke) { g.beginPath(); g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); } }
+function line(x0, y0, x1, y1, col) { g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x0 + 0.5, y0 + 0.5); g.lineTo(x1 + 0.5, y1 + 0.5); g.stroke(); }
+function circ(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x + 0.5, y + 0.5, r + 0.3, 0, 7); g.fill(); }
+function ring(x, y, r, col) { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.arc(x + 0.5, y + 0.5, r, 0, 7); g.stroke(); }
+function text(s, x, y, size, col) { g.fillStyle = col; g.font = FONT(size); g.textBaseline = 'top'; g.fillText(s, x, y); }
+function textC(s, y, size, col) { g.font = FONT(size); text(s, Math.round((SW - g.measureText(s).width) / 2), y, size, col); }
+
+// the dirt is painted into an offscreen image once per frame from the pixel map
+const img = g.createImageData(SW, FH);
+const SKY2 = [0xd6, 0xe6, 0xf7], SKY = [0xea, 0xf2, 0xfb], D1 = [0xc9, 0xa4, 0x6a], D2 = [0x8a, 0x6a, 0x3a];
+const off = document.createElement('canvas'); off.width = SW; off.height = FH; const og = off.getContext('2d');
+function drawDirt(ox) {
+  const d = img.data;
+  for (let y = 0; y < FH; y++) for (let x = 0; x < SW; x++) {
+    const i = y * SW + x, o = i * 4, on = dirt[i] === 1;
+    const c = on ? ((y === 0 || dirt[i - SW] !== 1) ? D2 : D1) : (y < 60 ? SKY2 : SKY);
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  og.putImageData(img, 0, 0);
+  rect(0, 0, SW, FH, C.sky);
+  g.drawImage(off, ox, 0);
+  const c1 = Math.floor(frameN / 7) % (SW + 60) - 30;
+  rrect(c1, 30, 28, 8, 4, C.white);
+}
+function drawTank(t, col, ox) {
+  const x = Math.trunc(t.x) + ox, y = Math.trunc(t.y);
+  if (t.hp <= 0) { rect(x - 5, y - 3, 10, 4, C.ink); return; }
+  rrect(x - 5, y - 3, 11, 4, 2, C.ink); rrect(x - 4, y - 6, 9, 4, 2, col);
+  const a = t.ang * Math.PI / 180;
+  line(x, y - 6, x + Math.trunc(Math.cos(a) * 8), y - 6 - Math.trunc(Math.sin(a) * 8), C.ink);
+}
+function drawHpBar(x, hp, col) { g.strokeStyle = C.ink; g.lineWidth = 1; g.strokeRect(x + 0.5, 3.5, 61, 5); rect(x + 1, 4, Math.trunc(hp * 60 / 100), 4, col); }
+function drawHud() {
+  rect(0, 0, SW, HUD, C.white); rect(0, HUD, SW, 1, C.blue);
+  drawHpBar(2, tanks[0].hp, C.blue); drawHpBar(SW - 64, tanks[1].hp, C.red);
+  text(String(score), 68, 2, 1, C.ink);
+  text('R' + round, 112, 2, 1, C.soft);
+  text('WIND ' + (wind > 0 ? '+' : '') + wind.toFixed(1), 160, 2, 1, C.blue);
+  const ax = 234, len = Math.trunc(Math.abs(wind) * 2) + 2;
+  g.fillStyle = C.blue;
+  if (wind > 0.01) { rect(ax - len / 2, 6, len, 1, C.blue); g.beginPath(); g.moveTo(ax + len / 2 + 2, 6.5); g.lineTo(ax + len / 2 - 1, 3); g.lineTo(ax + len / 2 - 1, 10); g.fill(); }
+  else if (wind < -0.01) { rect(ax - len / 2, 6, len, 1, C.blue); g.beginPath(); g.moveTo(ax - len / 2 - 2, 6.5); g.lineTo(ax - len / 2 + 1, 3); g.lineTo(ax - len / 2 + 1, 10); g.fill(); }
+}
+const B = (x, y, w, h) => ({ x, y, w, h });
+const bW = B(0, FH + 1, 68, 19), bAm = B(70, FH + 1, 22, 19), bAp = B(128, FH + 1, 22, 19), bPm = B(152, FH + 1, 22, 19), bPp = B(210, FH + 1, 22, 19), bFire = B(236, FH + 1, 84, 19);
+const inBtn = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+function drawBtn(b, s, fill, ink) { rrect(b.x, b.y, b.w, b.h, 4, fill, C.ink); g.font = FONT(1); text(s, b.x + Math.round((b.w - g.measureText(s).width) / 2), b.y + (b.h - 8) / 2, 1, ink); }
+function drawBar() {
+  rect(0, FH, SW, SH - FH, C.bar);
+  const t = tanks[0], mine = turn === 0 && phase === 0;
+  drawBtn(bW, t.ammo[t.wpn] === 255 ? W_NAME[t.wpn] : W_NAME[t.wpn] + ' ' + t.ammo[t.wpn], C.white, C.ink);
+  drawBtn(bAm, '<', C.white, C.ink); drawBtn(bAp, '>', C.white, C.ink); drawBtn(bPm, '-', C.white, C.ink); drawBtn(bPp, '+', C.white, C.ink);
+  text('A' + Math.round(t.ang), 96, FH + 7, 1, C.ink);
+  text('P' + t.pow, 178, FH + 7, 1, C.ink);
+  drawBtn(bFire, mine ? 'FIRE' : turn === 1 ? 'THEIR TURN' : '...', mine ? C.red : C.off, mine ? C.white : C.soft);
+}
+function drawGame() {
+  const ox = shakeT > 0 ? (shakeT % 2 ? 2 : -2) : 0;
+  drawDirt(ox);
+  drawTank(tanks[0], C.blue, ox); drawTank(tanks[1], C.red, ox);
+  for (const s of shells) if (s.on) circ(Math.trunc(s.x), Math.trunc(s.y), s.digging ? 2 : 1, s.digging ? C.fire : C.ink);
+  if (blast.t > 0) {
+    const r = Math.trunc(blast.r * (14 - blast.t + 4) / 14);
+    ring(Math.trunc(blast.x) + ox, Math.trunc(blast.y), r, C.fire);
+    if (blast.t > 7) circ(Math.trunc(blast.x) + ox, Math.trunc(blast.y), Math.trunc(r / 2), C.fire);
+  }
+  for (const p of parts) rect(Math.trunc(p.x), Math.trunc(p.y), 2, 2, p.col);
+  drawHud(); drawBar();
+  if (state === 1 && phase === 3 && phaseT <= 30) textC('THINKING', 22, 1, C.red);
+  if (state === 1 && phase === 0 && round === 1 && score === 0 && tanks[1].hp === 100 && Math.floor(performance.now() / 500) % 2)
+    textC('TOUCH THE SKY TO AIM, THEN FIRE', 22, 1, C.blue);
+}
+function drawTitle() {
+  frameN++;
+  drawDirt(0);
+  tanks[0].ang = 45 + Math.sin(frameN * 0.04) * 30; tanks[1].ang = 135 - Math.sin(frameN * 0.05) * 30;
+  drawTank(tanks[0], C.blue, 0); drawTank(tanks[1], C.red, 0);
+  textC('LOB HILL', 26, 3, C.blue); textC('MINI', 54, 2, C.ink);
+  textC('BEST ' + (hs[0] || 0), 76, 1, C.ink);
+  if (Math.floor(performance.now() / 500) % 2) textC('TAP TO PLAY', 90, 1, C.blue);
+  textC('YOU VS THE COMPUTER, DIGGERS DIG', 160, 1, C.soft);
+}
+function drawWon() {
+  drawGame();
+  rrect(70, 40, SW - 140, 64, 10, C.white, C.ink);
+  textC('ROUND', 48, 2, C.ink); textC('WON', 68, 2, C.blue); textC('BONUS ' + wonBonus, 90, 1, C.soft);
+}
+function drawResults() {
+  drawGame();
+  rrect(40, 16, SW - 80, 132, 10, C.white, C.ink);
+  textC('KNOCKED OUT', 22, 2, C.red);
+  textC(`${score}  ROUND ${round}`, 42, 1, C.ink);
+  textC(newRank === 0 ? 'NEW BEST' : newRank > 0 ? 'NEW HIGH SCORE' : '', 54, 1, C.blue);
+  textC('HIGH SCORES', 66, 1, C.soft);
+  rect(70, 76, SW - 140, 1, C.soft);
+  g.font = FONT(1);
+  hs.forEach((s, i) => { const col = i === newRank ? C.blue : C.ink; text('PLAYER', 72, 81 + i * 11, 1, col); text(String(s), SW - 72 - g.measureText(String(s)).width, 81 + i * 11, 1, col); });
+  if (!hs.length) textC('NONE YET', 84, 1, C.soft);
+  if (overT > 40 && Math.floor(performance.now() / 500) % 2) textC('TAP TO PLAY AGAIN', 136, 1, C.ink);
+}
+
+// ---------- input: one finger or the mouse, mapped to the 320 by 172 screen ----------
+let touchDown = false, pressed = false, touchX = 0, touchY = 0, wasDown = false, holdT = 0;
+function toCanvas(e) { const r = cvs.getBoundingClientRect(); touchX = (e.clientX - r.left) * SW / r.width; touchY = (e.clientY - r.top) * SH / r.height; }
+cvs.addEventListener('pointerdown', e => { e.preventDefault(); toCanvas(e); touchDown = true; pressed = true; });
+window.addEventListener('pointermove', e => { if (touchDown) toCanvas(e); });
+window.addEventListener('pointerup', () => { touchDown = false; });
+window.addEventListener('pointercancel', () => { touchDown = false; });
+
+function humanInput(tap) {
+  const t = tanks[0];
+  if (!(turn === 0 && phase === 0)) return;
+  if (!touchDown && !tap) { holdT = 0; return; }
+  const x = touchX, y = touchY;
+  if (y < FH && y > HUD) {
+    const dx = x - t.x, dy = (t.y - 6) - y;
+    t.ang = clamp(Math.atan2(dy, dx) * 180 / Math.PI, 0, 180);
+    t.pow = clamp(Math.trunc(Math.hypot(dx, dy) / 1.4), 5, 100);
+    return;
+  }
+  holdT++;
+  const step = tap || (holdT > 12 && holdT % 3 === 0);
+  if (tap && inBtn(bW, x, y)) { for (let k = 1; k <= NW; k++) { const w = (t.wpn + k) % NW; if (t.ammo[w] > 0) { t.wpn = w; break; } } }
+  if (tap && inBtn(bFire, x, y)) { fireFrom(0); return; }
+  if (step && inBtn(bAm, x, y)) t.ang = Math.min(180, Math.round(t.ang) + 1);
+  if (step && inBtn(bAp, x, y)) t.ang = Math.max(0, Math.round(t.ang) - 1);
+  if (step && inBtn(bPm, x, y)) t.pow = Math.max(5, t.pow - 1);
+  if (step && inBtn(bPp, x, y)) t.pow = Math.min(100, t.pow + 1);
+}
+
+function fit() {
+  const w = Math.max(SW, Math.floor(Math.min(window.innerWidth - 44, (window.innerHeight - 90) * SW / SH, SW * 4)));
+  cvs.style.width = w + 'px'; cvs.style.height = Math.floor(w * SH / SW) + 'px';
+}
+window.addEventListener('resize', fit); fit();
+
+newGame();
+let last = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (t - last < 19) return;
+  last = t;
+  // a press is latched so a quick click between two frames still counts
+  const tap = pressed || (touchDown && !wasDown);
+  pressed = false;
+  if (state === 0) {
+    if (tap) { newGame(); state = 1; wasDown = true; return; }
+    drawTitle();
+  } else if (state === 1) {
+    humanInput(tap);
+    update();
+    if (state === 2) drawResults(); else if (state === 3) drawWon(); else drawGame();
+  } else if (state === 3) {
+    wonT++; stepParts(); drawWon();
+    if (wonT > 90) { round++; startRound(); state = 1; }
+  } else {
+    overT++;
+    if (tap && overT > 40) state = 0;
+    drawResults();
+  }
+  wasDown = touchDown;
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

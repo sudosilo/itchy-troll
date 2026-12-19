@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Blue Belt</title>
+<style>
+:root{--bg:#eef4fb;--ink:#1d2433;--blue:#2f7de1;--blue2:#1b5fbf;--panel:#ffffff;--muted:#6b7a90}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none}
+#game{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+#menuBtn{position:fixed;left:12px;top:12px;width:46px;height:46px;border-radius:12px;border:2px solid var(--blue);background:var(--panel);z-index:20;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px}
+#menuBtn span{display:block;width:22px;height:3px;background:var(--blue);border-radius:2px}
+#hud{position:fixed;right:12px;top:12px;z-index:10;background:var(--panel);border:2px solid var(--blue);border-radius:12px;padding:6px 12px;font-weight:700;font-size:14px;line-height:1.4;text-align:right;pointer-events:none}
+#hud .lvl{color:var(--blue2)}
+#menu{position:fixed;left:0;top:0;bottom:0;width:min(78vw,320px);background:var(--panel);border-right:4px solid var(--blue);z-index:30;transform:translateX(-105%);transition:transform .2s;padding:70px 16px 16px;overflow-y:auto}
+#menu.open{transform:translateX(0)}
+#menu h2{font-size:22px;color:var(--blue2);margin-bottom:12px}
+details{border:2px solid #d6e3f5;border-radius:10px;margin-bottom:10px;padding:8px 10px}
+summary{font-weight:700;cursor:pointer;color:var(--ink)}
+.mbtn{display:block;width:100%;margin-top:8px;padding:10px;border-radius:8px;border:2px solid var(--blue);background:#f4f8fe;color:var(--blue2);font-weight:700;font-size:15px;text-align:left}
+.mbtn.cur{background:var(--blue);color:#fff}
+details p{font-size:14px;color:var(--muted);margin-top:8px;line-height:1.45}
+#ctrl{position:fixed;left:0;right:0;bottom:0;height:130px;z-index:15;pointer-events:none}
+.pad{position:absolute;touch-action:none;bottom:18px;width:92px;height:92px;border-radius:50%;background:rgba(255,255,255,.88);border:3px solid var(--blue);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:900;color:var(--blue2);pointer-events:auto}
+.pad.on{background:var(--blue);color:#fff}
+#bl{left:16px}#br{left:120px}#bj{right:16px;width:110px;height:110px;bottom:10px;font-size:22px}
+#win{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(238,244,251,.85)}
+#win .card{background:var(--panel);border:3px solid var(--blue);border-radius:16px;padding:24px;text-align:center;width:min(86vw,340px)}
+#win h3{font-size:26px;color:var(--blue2);margin-bottom:8px}
+#win p{color:var(--muted);margin-bottom:16px;line-height:1.5}
+#win button{padding:12px 22px;border-radius:10px;border:none;background:var(--blue);color:#fff;font-size:17px;font-weight:700}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:12;background:var(--blue);color:#fff;padding:8px 14px;border-radius:10px;font-weight:700;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:80vw;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<button id="menuBtn" aria-label="Menu"><span></span><span></span><span></span></button>
+<div id="hud"><div class="lvl" id="hLvl"></div><div id="hGold"></div><div id="hOuch"></div><div id="hShoe"></div></div>
+<div id="toast"></div>
+<div id="menu">
+  <h2>Blue Belt</h2>
+  <details open><summary>Levels</summary><div id="lvlList"></div></details>
+  <details><summary>Run</summary>
+    <button class="mbtn" id="restartBtn">Restart level</button>
+  </details>
+  <details><summary>How to play</summary>
+    <p>Hold jump longer to jump higher. To climb a wall, jump off it and hold toward it to come back. Grab the gold, hit the blue switch to open the door, then get to the door. Hold toward a wall while falling to slide, and press jump on the wall to kick off it. Blue Belt trips, faceplants, and gets shot, but he never dies. His shoes are too big, and sometimes one flies off. Grab it, because the door will not let him leave without it. He just says ouch and gets back up. Turrets only shoot when their light finds you, and you can still dodge the shots.</p>
+  </details>
+</div>
+<div id="win"><div class="card"><h3 id="wTitle">Level clear</h3><p id="wText"></p><button id="wBtn">Next</button></div></div>
+<div id="ctrl">
+  <div class="pad" id="bl">&#9664;</div>
+  <div class="pad" id="br">&#9654;</div>
+  <div class="pad" id="bj">JUMP</div>
+</div>
+<script>
+(()=>{
+const LEVELS=[
+{name:"Long Hallway",map:["########################################################################", "#...................................T..................................#", "#......................................................................#", "#.....................D.......G........................................#", "#...................#####################..............................#", "#...................................................T..................#", "#.............................................############.............#", "#...........######............................##.......................#", "#.............................................##.....................G.#", "#.....G..................................G....##..............########.#", "#...########............................####..##.......................#", "#.............................................##.......................#", "#.............................................##.......................#", "#.................................####........##..................S....#", "#...............G.............................##............##########.#", "#.............#####...........................##.......................#", "#.........................######..............##.......................#", "#.........................######.............G##.......................#", "#.P.....^^^^........^^^^^.######..............##..^^^^^^^^.............#", "########################################################################"]},
+{name:"The Chimney",map:["########################################", "#............T..............T..........#", "#......................................#", "#......................................#", "#......................................#", "#.......D.....................G........#", "#...##################################.#", "#.......................#..............#", "#.................##..##...............#", "#.................##..##...............#", "#.................##..##..........S....#", "#.................##..##..############.#", "#.................##..##...............#", "#........######...##..##...............#", "#.................##..##...............#", "#.................##..##......########.#", "#...G.............##..##...............#", "#.######..........##..##...............#", "#.................##..##..G............#", "#.................##..##########.......#", "#..........G......##.G##..............T#", "#........######...##..##...............#", "#.................##..##...............#", "#.................##..##......########.#", "#.................##..##...............#", "#.######..........##..##...............#", "#.................##..##...............#", "#.................##..##########.......#", "#.................##..##...............#", "#........######...##..##...............#", "#.................##..##............G..#", "#.................##..##......########.#", "#...G.............##..##...............#", "#.######..........##..##...............#", "#.................##..##...............#", "#.................##..##########.......#", "#.................##...................#", "#.................##G..................#", "#..P......^^^^^^..##...................#", "########################################"]},
+{name:"Searchlight Yard",map:["################################################################################", "#...................T........................T...................T.............#", "#..............................................................................#", "#..............................................................................#", "#..............................................................................#", "#..............................................................................#", "#......................................................G................##.....#", "#.......................................##############################..##.....#", "#.......................................................................##.....#", "#.......................D...............................................##..G..#", "#...................####################................................########", "#.............................T...................................G.....##.....#", "#.............................................................########..##.....#", "#.......................................................................##.....#", "#.....................................##................................##.....#", "#.....................................##................................##.....#", "#.....................................##............########............##.....#", "#...................G.................##................................##...S.#", "#...............########..............##................................########", "#.....................................##.....G..........................##.....#", "#.........G...........................############......................##.....#", "#.....########............##########..##................................##.....#", "#.....................................##................................##.....#", "#.....................................##...............................G##.....#", "#.P...........................^^^^^^^^##^^..................^^^^^^^^....##.....#", "################################################################################"]},
+{name:"Crossfire Tower",map:["########################################################", "#..............T........................T..............#", "#......................................................#", "#......................................................#", "#......................................................#", "#...........................G..........................#", "#.........................####.........................#", "#......................................................#", "#...................G.......D..........................#", "#.................####################.................#", "#...........##............................##...........#", "#...........##............................##...........#", "#...........##............................##..........T#", "#....G......##............................##......G....#", "#.########..##............................##..########.#", "#...........##............................##...........#", "#...........##............................##...........#", "#...........##.............S..............##...........#", "#.....................############.....................#", "#.........G............................................#", "#T....##########........................##########.....#", "#......................................................#", "#......................................................#", "#......................................................#", "#...............##....................##...............#", "#...............##..........G.........##...............#", "#...............##..################..##...............#", "#.......G.......##....................##......G........#", "#...##########..##....................##..##########...#", "#...............##....................##...............#", "#...............##....................##...............#", "#...............##....................##...............#", "#.........^^^^^^##.........P..........##^^^^^^.........#", "########################################################"]},
+{name:"Dojo Floor",map:[
+"####################",
+"#..................#",
+"#.G..............D.#",
+"#.####.......#######",
+"#..................#",
+"#.........G........#",
+"#.......#####......#",
+"#..................#",
+"#...G..........S...#",
+"#..#####....########",
+"#..................#",
+"#P.........G.......#",
+"#......^^^.........#",
+"####################"]},
+{name:"Ceiling Eye",map:[
+"####################",
+"#........T.........#",
+"#..................#",
+"#.G..##......##..G.#",
+"#....##......##....#",
+"#..................#",
+"#..................#",
+"#.......#..#.....D.#",
+"#...G...#S.#..######",
+"#...#######........#",
+"#..................#",
+"#P........G........#",
+"#.....^^......^^...#",
+"####################"]},
+{name:"Tall Order",map:[
+"####################",
+"#D.......T.......G.#",
+"###..............###",
+"#.....##....##.....#",
+"#..................#",
+"#G.......S.........#",
+"####...######...####",
+"#..................#",
+"#........T.........#",
+"#...##........##...#",
+"#..............G...#",
+"#P.................#",
+"#....^^^^^^^^......#",
+"####################"]},
+{name:"Crossfire Room",map:[
+"####################",
+"#.G.......T......G.#",
+"#.###..........###.#",
+"#.#..............#.#",
+"#.#....######....#.#",
+"#.#..T.......S...#.#",
+"#......#######.....#",
+"#..................#",
+"#.^^.....D.....^^..#",
+"#...###########....#",
+"#..................#",
+"#P.......G.......T.#",
+"#.....^^....^^.....#",
+"####################"]}
+];
+const LUCK=["Landed on a pile of laundry","A pigeon broke the fall","Pants snagged a nail on the way down","Bounced off a convenient mattress","Fell on his own hat","Rolled it off like he meant it","Somehow landed on a pillow shipment","A cardboard box took the hit","Slipped, spun, and stuck the landing by accident","Belt caught a hook. Lucky"];
+const TRIP=["Tripped on nothing","Stepped on his own belt","These shoes are two sizes too big","Wrong shoes. Needs them later though","Shoe folded under his foot","Ninjas do not carry shoes. So he wears them. Badly","Kicked his own ankle"];
+const cv=document.getElementById('game'),cx=cv.getContext('2d');
+let W,H,DPR,T,OX,OY;
+let COLS=20,ROWS=14,camX=0,camY=0;const CTRL=130;
+function resize(){DPR=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);T=Math.max(24,Math.floor(Math.min((H-CTRL)/15,W/11)));OX=0;OY=0}
+function camera(snap){const vw=W/T,vh=(H-CTRL)/T;let tx=p.x+p.w/2-vw/2,ty=p.y+p.h/2-vh*0.55;tx=COLS<=vw?(COLS-vw)/2:Math.max(0,Math.min(COLS-vw,tx));ty=ROWS<=vh?(ROWS-vh)/2-0.5:Math.max(-1.6,Math.min(ROWS-vh,ty));if(snap){camX=tx;camY=ty}else{camX+=(tx-camX)*.12;camY+=(ty-camY)*.12}}
+addEventListener('resize',resize);resize();
+
+const G=0.022,MAXF=0.5,ACC_G=0.014,ACC_A=0.013,MAXV=0.2,JUMP=0.24,HOLD=16,THRUST=0.02,WJX=0.13,WJY=0.26,SLIDE=0.07,SPLAT=7;
+let lvl=0,grid,p,turrets,bullets,golds,bubbles,parts,switchOn,doorPos,shoe,ouches=0,tick=0,cleared={},won=false;
+try{const s=JSON.parse(localStorage.getItem('bluebelt-v1')||'{}');cleared=s.cleared||{};ouches=s.ouches||0}catch(e){}
+function save(){try{localStorage.setItem('bluebelt-v1',JSON.stringify({cleared,ouches}))}catch(e){}}
+
+function load(i){lvl=i;won=false;const m=LEVELS[i].map;ROWS=m.length;COLS=m[0].length;grid=[];turrets=[];bullets=[];golds=[];bubbles=[];parts=[];switchOn=false;let sx=1,sy=11;
+for(let y=0;y<ROWS;y++){grid[y]=[];for(let x=0;x<COLS;x++){let c=m[y][x];
+if(c==='P'){sx=x;sy=y;c='.'}
+else if(c==='G'){golds.push({x:x+.5,y:y+.5,got:false});c='.'}
+else if(c==='T'){const ceil=y>0&&m[y-1][x]==='#';turrets.push({x:x+.5,y:y+.5,base:Math.PI/2,ph:x*0.7+y,see:0,cd:0,ang:Math.PI/2,lit:false,ceil});c='.'}
+else if(c==='D'){doorPos={x,y};c='D'}
+grid[y][x]=c}}
+shoe=null;p={x:sx+.2,y:sy+.1,w:.6,h:.9,vx:0,vy:0,hold:0,peak:sy,ground:false,wall:0,face:1,down:0,downKind:'',run:0,jumpHeld:false,coyote:0,buf:0};
+document.getElementById('win').style.display='none';camera(true);renderList();hud()}
+function tile(x,y){if(x<0||y<0||x>=COLS||y>=ROWS)return'#';return grid[y][x]}
+function solid(x,y){return tile(x,y)==='#'}
+
+const keys={l:false,r:false,j:false};
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=true;if(e.key==='ArrowRight'||e.key==='d')keys.r=true;if(e.key==='ArrowUp'||e.key===' '||e.key==='w'||e.key==='z'){if(!keys.j)p.buf=8;keys.j=true;e.preventDefault()}});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=false;if(e.key==='ArrowRight'||e.key==='d')keys.r=false;if(e.key==='ArrowUp'||e.key===' '||e.key==='w'||e.key==='z')keys.j=false});
+const padEls={l:document.getElementById('bl'),r:document.getElementById('br'),j:document.getElementById('bj')};
+const ptrs=new Map();
+function padAt(x,y,prev){const L=padEls.l.getBoundingClientRect(),R=padEls.r.getBoundingClientRect(),J=padEls.j.getBoundingClientRect();
+const m=24;
+if(x>=J.left-m&&x<=J.right+m&&y>=J.top-m&&y<=J.bottom+m)return'j';
+const inDpad=x>=L.left-m&&x<=R.right+m&&y>=Math.min(L.top,R.top)-m*2&&y<=Math.max(L.bottom,R.bottom)+m;
+const sticky=(prev==='l'||prev==='r')&&x<=R.right+m*3&&y>=Math.min(L.top,R.top)-m*4;
+if(inDpad||sticky){const mid=(L.right+R.left)/2;return x<mid?'l':'r'}
+return null}
+function syncPads(){const want={l:false,r:false,j:false};ptrs.forEach(v=>{if(v)want[v]=true});
+if(want.j&&!keys.j)p.buf=8;
+['l','r','j'].forEach(k=>{keys[k]=want[k];padEls[k].classList.toggle('on',want[k])})}
+function ptrDown(e){if(e.target.closest&&(e.target.closest('#menu')||e.target.closest('#menuBtn')||e.target.closest('#win')))return;const k=padAt(e.clientX,e.clientY,null);if(k===null&&!e.target.closest('.pad'))return;ptrs.set(e.pointerId,k);syncPads();e.preventDefault()}
+function ptrMove(e){if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,padAt(e.clientX,e.clientY,ptrs.get(e.pointerId)));syncPads();e.preventDefault()}
+function ptrUp(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);syncPads()}
+document.addEventListener('pointerdown',ptrDown,{passive:false});
+document.addEventListener('pointermove',ptrMove,{passive:false});
+document.addEventListener('pointerup',ptrUp);
+document.addEventListener('pointercancel',ptrUp);
+Object.values(padEls).forEach(el=>{el.addEventListener('gotpointercapture',e=>{try{el.releasePointerCapture(e.pointerId)}catch(_){}})});
+
+const menu=document.getElementById('menu');
+document.getElementById('menuBtn').onclick=()=>menu.classList.toggle('open');
+cv.addEventListener('pointerdown',()=>menu.classList.remove('open'));
+document.getElementById('restartBtn').onclick=()=>{load(lvl);menu.classList.remove('open')};
+function renderList(){const L=document.getElementById('lvlList');L.innerHTML='';LEVELS.forEach((l,i)=>{const b=document.createElement('button');b.className='mbtn'+(i===lvl?' cur':'');b.textContent=(cleared[i]?'\u2714 ':'')+l.name;b.onclick=()=>{load(i);menu.classList.remove('open')};L.appendChild(b)})}
+document.getElementById('wBtn').onclick=()=>load((lvl+1)%LEVELS.length);
+
+let toastT;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,1800)}
+function hud(){document.getElementById('hLvl').textContent=LEVELS[lvl].name;document.getElementById('hGold').textContent='Gold '+golds.filter(g=>g.got).length+' of '+golds.length;document.getElementById('hOuch').textContent='Ouches '+ouches;const hs=document.getElementById('hShoe');hs.textContent=shoe?'Shoe missing':'Shoes on';hs.style.color=shoe?'#e0563b':'#1b5fbf'}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+
+function ouch(kind,dur,msg){ouches++;save();p.down=dur;p.downKind=kind;bubbles.push({x:p.x+p.w/2,y:p.y-.2,t:'OUCH!',life:60});
+for(let i=0;i<10;i++)parts.push({x:p.x+p.w/2,y:p.y+p.h,vx:(Math.random()-.5)*.15,vy:-Math.random()*.15,life:30,c:'#9fb4cf'});
+if(msg)toast(msg);
+if(!shoe&&(kind==='trip'||kind==='splat')&&Math.random()<.45){shoe={x:p.x+p.w/2,y:p.y+p.h*.7,vx:(Math.random()<.5?-1:1)*(.08+Math.random()*.08),vy:-.3,rest:false,spin:0};toast('Lost a shoe. He needs that later')}
+hud()}
+
+function moveX(){p.x+=p.vx;const r0=Math.floor(p.y),r1=Math.floor(p.y+p.h-.001);
+if(p.vx>0){const c=Math.floor(p.x+p.w);for(let r=r0;r<=r1;r++)if(solid(c,r)){p.x=c-p.w-.0001;p.vx=0;break}}
+else if(p.vx<0){const c=Math.floor(p.x);for(let r=r0;r<=r1;r++)if(solid(c,r)){p.x=c+1.0001;p.vx=0;break}}}
+function moveY(){const pre=p.vy;if(!p.ground&&p.y<p.peak)p.peak=p.y;p.y+=p.vy;const c0=Math.floor(p.x),c1=Math.floor(p.x+p.w-.001);p.ground=false;
+if(p.vy>0){const r=Math.floor(p.y+p.h);for(let c=c0;c<=c1;c++)if(solid(c,r)){p.y=r-p.h-.0001;p.vy=0;p.ground=true;land(pre,p.y-p.peak);p.peak=p.y;break}}
+else if(p.vy<0){const r=Math.floor(p.y);for(let c=c0;c<=c1;c++)if(solid(c,r)){p.y=r+1.0001;p.vy=0;break}}}
+function land(v,drop){if(drop>SPLAT&&p.down<=0){ouch('splat',55,pick(LUCK));p.vx*=.3}else if(v>0.15){for(let i=0;i<4;i++)parts.push({x:p.x+p.w/2,y:p.y+p.h,vx:(Math.random()-.5)*.1,vy:-Math.random()*.05,life:18,c:'#c4d3e6'})}}
+function touchWall(d){const x=d>0?p.x+p.w+.03:p.x-.03;const c=Math.floor(x);for(let r=Math.floor(p.y+.1);r<=Math.floor(p.y+p.h-.1);r++)if(solid(c,r))return true;return false}
+
+function los(ax,ay,bx,by){const d=Math.hypot(bx-ax,by-ay),n=Math.ceil(d*4);for(let i=1;i<n;i++){const t=i/n;if(solid(Math.floor(ax+(bx-ax)*t),Math.floor(ay+(by-ay)*t)))return false}return true}
+
+function step(){tick++;if(won)return;
+const L=keys.l,R=keys.r;
+if(p.buf>0)p.buf--;
+if(p.down>0){p.down--;p.vx*=p.ground?.9:.99;p.buf=0}
+else{const dir=(R?1:0)-(L?1:0);const acc=p.ground?ACC_G:ACC_A;
+if(dir){p.vx+=dir*acc;p.face=dir}else if(p.ground)p.vx*=.8;
+if(p.vx>MAXV)p.vx=MAXV;if(p.vx<-MAXV)p.vx=-MAXV;
+p.wall=0;if(!p.ground){if(touchWall(1))p.wall=1;else if(touchWall(-1))p.wall=-1}
+if(p.ground)p.coyote=6;else if(p.coyote>0)p.coyote--;
+if(p.buf>0){if(p.coyote>0){p.vy=-JUMP;p.coyote=0;p.buf=0;p.ground=false;p.hold=HOLD}else if(p.wall){const toward=(p.wall===1&&R)||(p.wall===-1&&L);p.vy=-WJY;p.vx=-p.wall*(toward?WJX*.75:WJX*1.5);p.face=-p.wall;p.buf=0;p.hold=Math.floor(HOLD*.6)}}
+if(p.hold>0){if(keys.j||p.hold>HOLD-4){p.vy-=THRUST;p.hold--}else{p.hold=0;if(p.vy<0)p.vy*=.55}}
+if(p.wall&&p.vy>SLIDE&&((p.wall===1&&R)||(p.wall===-1&&L)))p.vy=SLIDE;
+if(p.wall&&p.vy<=SLIDE+.001&&p.vy>0)p.peak=Math.max(p.peak,p.y-2);
+if(p.ground)p.peak=p.y;
+if(p.ground&&Math.abs(p.vx)>.13&&Math.random()<.003){ouch('trip',40,pick(TRIP));p.vx*=1.25;p.vy=-.08}
+if(!p.ground&&p.vy<-.2&&Math.random()<.0015){ouch('flail',25,'Forgot how arms work mid jump')}}
+p.vy+=G;if(p.vy>MAXF)p.vy=MAXF;
+moveX();moveY();
+if(p.ground)p.run+=Math.abs(p.vx)*2.2;
+const pcx=p.x+p.w/2,pcy=p.y+p.h/2;
+const cx0=Math.floor(p.x),cx1=Math.floor(p.x+p.w-.001),cy0=Math.floor(p.y),cy1=Math.floor(p.y+p.h-.001);
+for(let y=cy0;y<=cy1;y++)for(let x=cx0;x<=cx1;x++){const t=tile(x,y);
+if(t==='^'&&p.down<=0){p.vy=-.3;p.vx=-p.face*.08;ouch('spike',35,'Sat on a spike. Somehow fine')}
+if(t==='S'&&!switchOn){switchOn=true;grid[y][x]='s';toast('Door is open');for(let i=0;i<16;i++)parts.push({x:x+.5,y:y+.5,vx:(Math.random()-.5)*.2,vy:(Math.random()-.5)*.2,life:35,c:'#2f7de1'})}
+if(t==='D'&&switchOn&&shoe&&tick%90===0)toast('Not leaving without that shoe');
+if(t==='D'&&switchOn&&!shoe){won=true;cleared[lvl]=true;save();const g=golds.filter(g=>g.got).length;document.getElementById('wText').textContent='Gold '+g+' of '+golds.length+'. He fell down plenty and walked it off every time.';document.getElementById('win').style.display='flex';renderList()}}
+golds.forEach(g=>{if(!g.got&&Math.abs(g.x-pcx)<.6&&Math.abs(g.y-pcy)<.7){g.got=true;hud();for(let i=0;i<8;i++)parts.push({x:g.x,y:g.y,vx:(Math.random()-.5)*.15,vy:(Math.random()-.5)*.15,life:25,c:'#e8b923'})}});
+if(shoe){if(!shoe.rest){shoe.vy+=G;if(shoe.vy>MAXF)shoe.vy=MAXF;const nx=shoe.x+shoe.vx;if(solid(Math.floor(nx),Math.floor(shoe.y)))shoe.vx*=-.5;else shoe.x=nx;const ny=shoe.y+shoe.vy;if(solid(Math.floor(shoe.x),Math.floor(ny+.15))){shoe.vy=0;shoe.vx*=.6;if(Math.abs(shoe.vx)<.01)shoe.rest=true}else if(solid(Math.floor(shoe.x),Math.floor(ny-.15))){shoe.vy=0}else shoe.y=ny;shoe.spin+=shoe.vx*3}
+if(shoe.y>ROWS)shoe={x:p.x+p.w/2,y:1.5,vx:0,vy:0,rest:false,spin:0};
+if(Math.abs(shoe.x-pcx)<.6&&Math.abs(shoe.y-pcy)<.8){shoe=null;toast('Shoe back on');hud()}}
+turrets.forEach(t=>{t.ang=t.base+Math.sin(tick*.018+t.ph)*1.25;const dx=pcx-t.x,dy=pcy-t.y,d=Math.hypot(dx,dy);let a=Math.atan2(dy,dx)-t.ang;while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
+t.lit=d<9&&Math.abs(a)<.33&&los(t.x,t.y,pcx,pcy);
+if(t.lit){t.see++;t.base+=a*.04}else t.see=Math.max(0,t.see-1);
+if(t.cd>0)t.cd--;
+if(t.see>25&&t.cd<=0){t.cd=55;const s=.17;bullets.push({x:t.x,y:t.y,vx:dx/d*s,vy:dy/d*s,life:200})}});
+bullets=bullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;b.life--;if(solid(Math.floor(b.x),Math.floor(b.y))){for(let i=0;i<5;i++)parts.push({x:b.x,y:b.y,vx:(Math.random()-.5)*.1,vy:(Math.random()-.5)*.1,life:15,c:'#e0563b'});return false}
+if(b.x>p.x&&b.x<p.x+p.w&&b.y>p.y&&b.y<p.y+p.h){if(p.down<=0){p.vx=Math.sign(b.vx)*.2;p.vy=-.22;ouch('shot',45,pick(['Shot right in the belt buckle','Bullet bounced off his lucky coin','Took one to the headband. Still here']))}return false}return b.life>0});
+parts=parts.filter(q=>{q.x+=q.vx;q.y+=q.vy;q.vy+=.008;return--q.life>0});
+bubbles=bubbles.filter(b=>{b.y-=.01;return--b.life>0});
+if(p.y>ROWS+2)load(lvl)}
+
+function px(v){return (v-camX)*T}function py(v){return (v-camY)*T}
+function draw(){camera(false);cx.fillStyle='#eef4fb';cx.fillRect(0,0,W,H);
+cx.fillStyle='#e3ecf8';cx.fillRect(px(0),py(0),T*COLS,T*ROWS);
+const x0=Math.max(0,Math.floor(camX)-1),x1=Math.min(COLS-1,Math.ceil(camX+W/T)+1),y0=Math.max(0,Math.floor(camY)-1),y1=Math.min(ROWS-1,Math.ceil(camY+H/T)+1);
+for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const t=grid[y][x],X=px(x),Y=py(y);
+if(t==='#'){cx.fillStyle='#34405a';cx.fillRect(X,Y,T+1,T+1);if(!solid(x,y-1)){cx.fillStyle='#2f7de1';cx.fillRect(X,Y,T+1,Math.max(2,T*.12))}}
+else if(t==='^'){cx.fillStyle='#8a94a6';for(let i=0;i<3;i++){cx.beginPath();cx.moveTo(X+i*T/3,Y+T);cx.lineTo(X+i*T/3+T/6,Y+T*.45);cx.lineTo(X+(i+1)*T/3,Y+T);cx.fill()}}
+else if(t==='S'||t==='s'){cx.fillStyle=t==='s'?'#2f7de1':'#9fc2f0';cx.fillRect(X+T*.25,Y+T*.6,T*.5,T*.4);cx.strokeStyle='#1b5fbf';cx.lineWidth=2;cx.strokeRect(X+T*.25,Y+T*.6,T*.5,T*.4)}
+else if(t==='D'){cx.fillStyle=switchOn?'#2f7de1':'#a9b4c4';cx.fillRect(X+T*.1,Y-T*.1,T*.8,T*1.1);cx.fillStyle=switchOn?'#d8e8fc':'#6b7a90';cx.fillRect(X+T*.25,Y+T*.1,T*.5,T*.8);if(switchOn){cx.fillStyle='#fff';cx.beginPath();cx.arc(X+T*.65,Y+T*.5,T*.06,0,7);cx.fill()}}}
+turrets.forEach(t=>{const X=px(t.x),Y=py(t.y);cx.fillStyle=t.lit?'rgba(224,86,59,.25)':'rgba(240,200,60,.2)';cx.beginPath();cx.moveTo(X,Y);const R=9*T;
+for(let i=0;i<=16;i++){const a=t.ang-.33+.66*i/16;let d=0;while(d<9&&!solid(Math.floor(t.x+Math.cos(a)*d),Math.floor(t.y+Math.sin(a)*d)))d+=.15;cx.lineTo(X+Math.cos(a)*d*T,Y+Math.sin(a)*d*T)}cx.closePath();cx.fill();
+cx.fillStyle='#34405a';cx.beginPath();cx.arc(X,Y,T*.32,0,7);cx.fill();cx.strokeStyle=t.lit?'#e0563b':'#2f7de1';cx.lineWidth=Math.max(2,T*.1);cx.beginPath();cx.moveTo(X,Y);cx.lineTo(X+Math.cos(t.ang)*T*.5,Y+Math.sin(t.ang)*T*.5);cx.stroke();
+cx.fillStyle=t.lit?'#e0563b':'#7fb2f2';cx.beginPath();cx.arc(X,Y,T*.12,0,7);cx.fill()});
+golds.forEach(g=>{if(g.got)return;const X=px(g.x),Y=py(g.y)+Math.sin(tick*.08+g.x)*T*.06;cx.fillStyle='#e8b923';cx.beginPath();cx.ellipse(X,Y,T*.18*Math.abs(Math.cos(tick*.05+g.x))+T*.04,T*.22,0,0,7);cx.fill();cx.strokeStyle='#b88a10';cx.lineWidth=1.5;cx.stroke()});
+if(shoe){const X=px(shoe.x),Y=py(shoe.y);cx.save();cx.translate(X,Y);cx.rotate(shoe.spin);cx.fillStyle='#2f7de1';cx.strokeStyle='#1d2433';cx.lineWidth=2;cx.beginPath();cx.ellipse(0,0,T*.28,T*.13,0,0,7);cx.fill();cx.stroke();cx.restore();if(shoe.rest&&tick%40<20){cx.font='900 '+Math.max(12,T*.4)+'px system-ui';cx.textAlign='center';cx.fillStyle='#1b5fbf';cx.fillText('!',X,Y-T*.35)}}
+bullets.forEach(b=>{cx.fillStyle='#e0563b';cx.beginPath();cx.arc(px(b.x),py(b.y),T*.1,0,7);cx.fill()});
+drawNinja();
+parts.forEach(q=>{cx.globalAlpha=Math.min(1,q.life/15);cx.fillStyle=q.c;cx.fillRect(px(q.x)-2,py(q.y)-2,4,4)});cx.globalAlpha=1;
+bubbles.forEach(b=>{const X=px(b.x),Y=py(b.y);cx.globalAlpha=Math.min(1,b.life/20);cx.font='900 '+Math.max(14,T*.55)+'px system-ui';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle='#fff';cx.strokeText(b.t,X,Y);cx.fillStyle='#1b5fbf';cx.fillText(b.t,X,Y)});cx.globalAlpha=1}
+
+function drawNinja(){const X=px(p.x+p.w/2),Y=py(p.y+p.h),s=T,f=p.face;cx.save();cx.translate(X,Y);
+cx.lineCap='round';cx.strokeStyle='#1d2433';cx.lineWidth=Math.max(3,s*.13);
+if(p.down>0){const k=p.downKind;let rot=k==='splat'?Math.PI/2*f:k==='trip'?Math.PI/2*f*Math.min(1,(40-p.down)/8):k==='shot'?-Math.PI/2*f:Math.sin(tick*.5)*.6;
+if(p.down<12)rot*=p.down/12;cx.rotate(rot)}
+else if(!p.ground&&p.wall){cx.scale(-p.wall,1)}else cx.scale(f,1);
+const run=p.ground?p.run:0,leg=Math.sin(run)*.35*(p.ground&&Math.abs(p.vx)>.02?1:0);
+const hipY=-s*.38,shY=-s*.68;
+cx.beginPath();cx.moveTo(0,hipY);cx.lineTo(Math.sin(leg)*s*.3,0);cx.moveTo(0,hipY);cx.lineTo(Math.sin(-leg)*s*.3,0);
+const air=!p.ground&&p.down<=0;
+if(air){cx.moveTo(0,shY);cx.lineTo(-s*.25,shY-s*.15);cx.moveTo(0,shY);cx.lineTo(s*.28,shY+s*.02)}
+else{cx.moveTo(0,shY);cx.lineTo(Math.sin(-leg)*s*.25,shY+s*.25);cx.moveTo(0,shY);cx.lineTo(Math.sin(leg)*s*.25,shY+s*.25)}
+cx.moveTo(0,hipY);cx.lineTo(0,shY);cx.stroke();
+cx.fillStyle='#2f7de1';cx.strokeStyle='#1d2433';cx.lineWidth=1.5;const feet=p.down>0?[s*.3,-s*.3]:[Math.sin(leg)*s*.3,Math.sin(-leg)*s*.3];feet.forEach((fx,i)=>{if(shoe&&i===1)return;cx.beginPath();cx.ellipse(fx+s*.1,-s*.03,s*.2,s*.08,0,0,7);cx.fill();cx.stroke()});cx.lineWidth=Math.max(3,s*.13);
+cx.fillStyle='#2f7de1';cx.fillRect(-s*.13,hipY-s*.06,s*.26,s*.1);
+cx.strokeStyle='#2f7de1';cx.lineWidth=Math.max(2,s*.06);cx.beginPath();cx.moveTo(-s*.1,hipY-s*.01);cx.lineTo(-s*.3,hipY+s*.08+Math.sin(tick*.2)*s*.04);cx.stroke();
+cx.fillStyle='#1d2433';cx.beginPath();cx.arc(0,shY-s*.17,s*.17,0,7);cx.fill();
+cx.fillStyle='#2f7de1';cx.fillRect(-s*.17,shY-s*.22,s*.34,s*.07);
+cx.strokeStyle='#2f7de1';cx.beginPath();cx.moveTo(-s*.15,shY-s*.19);cx.lineTo(-s*.38,shY-s*.24+Math.sin(tick*.25)*s*.05);cx.stroke();
+cx.fillStyle='#fff';if(p.down>0){cx.font='700 '+s*.14+'px system-ui';cx.textAlign='center';cx.fillText('x x',s*.06,shY-s*.11)}else{cx.fillRect(s*.03,shY-s*.205,s*.09,s*.04)}
+cx.restore()}
+
+let last=performance.now(),acc=0;
+function loop(now){acc+=Math.min(100,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}draw();requestAnimationFrame(loop)}
+window.bbDebug={get p(){return p},load:i=>load(i)};
+load(0);requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

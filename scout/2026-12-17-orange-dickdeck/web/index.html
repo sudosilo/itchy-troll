@@ -39,6 +39,13 @@
   <p class="tag">THE WORLD'S SMALLEST DECK</p>
 </header>
 <main>
+  <!-- GREEN PHONE EDIT: the launcher can be tried here before it goes on the deck -->
+  <div class="card">
+    <h2>Try the new launcher</h2>
+    <p>The same launcher that runs on the deck, running in this browser.</p>
+    <a href="launcher.html" style="display:inline-block;padding:12px 20px;border-radius:10px;border:2px solid #e84828;background:#e84828;color:#fff;text-decoration:none">OPEN IT</a>
+  </div>
+
   <div class="card">
     <h2>Before every write</h2>
     <p>Unplug the deck. Hold BOOT, plug in the USB cable, press and release RESET, then let go of BOOT. Do this before INSTALL and before each SEND TO DECK.</p>
@@ -63,7 +70,7 @@
 
   <div class="card">
     <h2>Games</h2>
-    <p class="soft">Check the games to send and press SEND TO DECK once. Each game goes in the next free slot, or over the same game if it is already on the deck. The deck holds fourteen games. On the deck, tap a game to play it. Tap MENU on the game's title screen, press RESET, or hold BOOT for three seconds to go back to the menu.</p>
+    <p class="soft">Check the games to send and press SEND TO DECK once. Each game goes in the next free slot, or over the same game if it is already on the deck. The memory card holds thousands of games. Send up to twelve at a time, then turn the deck on with a card in and it moves them onto the card, which makes room for the next batch. Press INSTALL once before sending, then send any games again that are missing from the deck. On the deck, swipe to a cartridge and tap it to play. Tap MENU on the game's title screen, press RESET, or hold BOOT for three seconds to go back to the menu.</p>
     <div id="games"></div>
     <div class="row"><button id="sendBtn">SEND TO DECK</button></div>
     <div class="bar" id="sendBar"><i></i></div>
@@ -92,9 +99,12 @@
   ];
   // must match firmware/dickdeck/partitions.csv
   const CAT_ADDR = 0xD0000;
-  const SLOT_BASE = 0xE0000;
-  const SLOT_SIZE = 0x80000;
-  const NSLOT = 14;
+  // eleven normal slots, then one big slot for games with radios in them
+  const SLOTS = [];
+  for (let i = 0; i < 11; i++) SLOTS.push({ address: 0xE0000 + i * 0x80000, size: 0x80000 });
+  SLOTS.push({ address: 0x660000, size: 0x180000, big: true });
+  const NSLOT = SLOTS.length;
+  const BIGGEST = Math.max(...SLOTS.map((s) => s.size));
   const GAMES = [
     { name: "Ascend", letter: "A", color: "#e84828", url: "https://ascend-pearl-ten.vercel.app/mini/ascend-mini-app.bin", blurb: "Endless climbing. Tilt to steer, tap or flick to jump." },
     { name: "Final Victor", letter: "F", color: "#263238", url: "games/final-victor.bin", blurb: "Eat what is smaller, dodge what is bigger. Tilt or drag to steer." },
@@ -108,7 +118,13 @@
     { name: "Finger Lifting Champion", letter: "F", color: "#a3271c", url: "games/fingerlift.bin", blurb: "Hold to curl, let go at the top. Buy heavier weights." },
     { name: "FogWarren", letter: "W", color: "#008080", url: "games/fogwarren.bin", blurb: "Find the flag in a fogged maze full of mines and pits." },
     { name: "Rogue Rail", letter: "R", color: "#ff28c8", url: "games/roguerail.bin", blurb: "Seven lanes, auto fire, dodge the barriers, beat the bosses." },
-    { name: "Brick Breaker", letter: "B", color: "#1e6fe8", url: "games/brickbreaker.bin", blurb: "Drag to slide the paddle, tap to launch. Catch the capsules, clear the board." }
+    { name: "Brick Breaker", letter: "B", color: "#1e6fe8", url: "games/brickbreaker.bin", blurb: "Drag to slide the paddle, tap to launch. Catch the capsules, clear the board." },
+    { name: "Trebuchet", letter: "T", color: "#8a5a2b", url: "games/trebuchet.bin", blurb: "Held sideways. Drag back to aim, let go to fling. Mind the wind, drop every flag." },
+    { name: "Lob Hill", letter: "L", color: "#c9a46a", url: "games/lobhill.bin", blurb: "Held sideways. Two tanks on a dirt hill, you against the computer. Diggers tunnel under the dirt." },
+    { name: "1943", letter: "1", color: "#4a5d73", url: "games/nineteen43.bin", blurb: "Held sideways. The Battle of Midway, by Filmote (MIT license). Drag to fly, FIRE and ROLL on the right. Grab fuel, ammo and health." },
+    { name: "Blue Belt Micro", letter: "B", color: "#2f7de1", url: "games/bluebelt.bin", blurb: "A clumsy ninja who never dies. Tilt to run, hold to jump higher. Grab the gold, hit the switch, find the door, and do not lose a shoe." },
+    { name: "Road Sense", letter: "R", color: "#2f7de1", url: "games/roadsense.bin", blurb: "Clamp the deck to the steering wheel. It sorts road shake into smooth, dips, rough, coarse and bad road, spots the engine and counts hits. TRIP scores a drive." },
+    { name: "Air Hunt", letter: "A", color: "#1b5fbf", url: "games/airhunt.bin", blurb: "A radio scavenger hunt over Wi-Fi, Bluetooth and Zigbee. Words hide in network and device names, fill the gaps on the hunt card, collect brands, makers and Zigbee and Thread networks. Goes in the big slot." }
   ];
 
   // Writes files to the deck over USB with esptool-js, then restarts it.
@@ -256,13 +272,14 @@
     const show = shower("sendBar", "sendLog");
     const picked = [...document.querySelectorAll(".pick")].filter((c) => c.checked).map((c) => GAMES[+c.dataset.gi]);
     if (!picked.length) { show("Check at least one game.", null); return; }
+    if (picked.length > NSLOT) { show("Send up to twelve at a time. Turn the deck on with a card in between batches and it moves them to the card.", null); return; }
     try {
       const imgs = [];
       for (const g of picked) {
         show("Getting " + g.name + ".", null);
         const data = await getBin(g.url);
         if (data[0] !== 0xE9) throw new Error(g.name + " download is not a game image");
-        if (data.length > SLOT_SIZE) throw new Error(g.name + " is bigger than a slot");
+        if (data.length > BIGGEST) throw new Error(g.name + " is bigger than the big slot");
         imgs.push({ g, data });
       }
       await writeDeck([], show, async (loader) => {
@@ -271,21 +288,28 @@
         const nameAt = (i) => { let t = ""; for (let k = 0; k < 31; k++) { const c = cat[32 + i * 32 + k]; if (c < 32 || c > 126) break; t += String.fromCharCode(c); } return t; };
         const used = [];
         for (let i = 0; i < NSLOT; i++) {
-          const head = await loader.readFlash(SLOT_BASE + i * SLOT_SIZE, 16);
+          const head = await loader.readFlash(SLOTS[i].address, 16);
           used.push(head[0] === 0xE9);
         }
         const taken = new Set();
         const out = [];
         for (const { g, data } of imgs) {
+          const fits = (i) => data.length <= SLOTS[i].size;
           let pick = -1;
-          for (let i = 0; i < NSLOT; i++) if (!taken.has(i) && used[i] && valid && nameAt(i).toUpperCase() === g.name.toUpperCase()) { pick = i; break; }
-          if (pick < 0) for (let i = 0; i < NSLOT; i++) if (!taken.has(i) && !used[i]) { pick = i; break; }
-          if (pick < 0) throw new Error("the deck is full");
+          for (let i = 0; i < NSLOT; i++) if (!taken.has(i) && used[i] && valid && fits(i) && nameAt(i).toUpperCase() === g.name.toUpperCase()) { pick = i; break; }
+          // normal games fill the normal slots first, so the big slot stays open for a radio game
+          if (pick < 0) for (let i = 0; i < NSLOT; i++) if (!taken.has(i) && !used[i] && fits(i)) { pick = i; break; }
+          // GREEN PHONE EDIT: a slot marked C holds a game that is also on the memory card, so it can be reused
+          if (pick < 0) for (let i = 0; i < NSLOT; i++) if (!taken.has(i) && valid && fits(i) && cat[32 + i * 32 + 31] === 67) { pick = i; break; }
+          if (pick < 0 && data.length > 0x80000) throw new Error(g.name + " needs the big slot and " + (nameAt(NSLOT - 1) || "another game") + " is in it");
+          if (pick < 0) throw new Error("the deck is full. Turn it on with a memory card in so it can move its games to the card, then send again");
           taken.add(pick);
           for (let k = 0; k < 32; k++) cat[32 + pick * 32 + k] = 0;
           cat.set(new TextEncoder().encode(g.name.slice(0, 31)), 32 + pick * 32);
-          out.push({ address: SLOT_BASE + pick * SLOT_SIZE, data });
+          out.push({ address: SLOTS[pick].address, data });
         }
+        // names past the last slot are left over from the fourteen slot layout
+        for (let k = 32 + NSLOT * 32; k < 32 + 14 * 32; k++) cat[k] = 0;
         out.push({ address: CAT_ADDR, data: cat });
         return out;
       });
