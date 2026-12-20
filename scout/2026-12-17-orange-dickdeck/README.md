@@ -6,6 +6,6 @@ A web page installs the deck system over USB, then sends games to the deck one a
 
 Live at sudosilo.github.io/2026-12-17-orange-dickdeck/
 
-Latest change. 2026-12-18, v2026.12.18. Dick Deck OS v8 brought a new launcher with a swiping shelf of cartridges, letter by letter search, favorites and brightness. Games sent from the site now move onto the memory card by themselves, so the slot limit is gone. Air Hunt is a radio scavenger hunt over Wi-Fi, Bluetooth and Zigbee, and the deck has a big slot made for it. Road Sense reads road vibration from a deck clamped to the steering wheel. Blue Belt Micro, 1943, Lob Hill Mini and Trebuchet Mini were added as new games.
+Latest change. 2026-12-19, v2026.12.19c. Added Apartment Complex Micro, a small version of the Apartment Complex Simulator browser game. Thirty blocks, five building sizes, five kinds of parking, cars that drive in and park, and a city that saves on the deck.
 
 See CHANGELOG.md for the full history.

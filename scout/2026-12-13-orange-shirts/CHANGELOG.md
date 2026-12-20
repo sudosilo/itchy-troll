@@ -1,3 +1,31 @@
+2026-12-19, v2026.12.19n. Forced Browsing now has IDOR at the bottom with Insecure Direct Object Reference underneath.
+
+2026-12-19, v2026.12.19m. Forced Browsing heading now includes CWE-425.
+
+2026-12-19, v2026.12.19l. Forced Browsing now shows only the address bar and the CWE-425 definition, with the bottom line removed.
+
+2026-12-19, v2026.12.19k. Forced Browsing now carries the definition: forced browsing is reaching pages the site never links to, but never locked.
+
+2026-12-19, v2026.12.19j. Added Train, a two ink steam locomotive on the rails with red wheels and smoke rings, no words, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-19, v2026.12.19i. Added No Platysquids, a red prohibition sign over a platypus with squid tentacles out the bottom of its torso, no words, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19h. No Rocket Launchers is now the sign only, with the text removed from the design, listing and design pack.
+
+2026-12-19, v2026.12.19g. Added No Rocket Launchers, a red prohibition sign over a rocket launcher with NO ROCKET LAUNCHERS and WE HAD TO MAKE A SIGN, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19f. Added What Do You Think Of That, type only: WHAT DO YOU THINK OF THAT? in big bold letters with OF THAT? in orange, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19e. Added Forced Browsing, the first infosec series shirt: an address bar with the user number changed at the end, CHANGING THE END OF A URL IS CALLED FORCED BROWSING, then IS IT HACKING IF THE DOOR WAS ALREADY OPEN?, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19d. Redesigned the shirt formerly called The T-Shirt Is Available On My Website as That's A Good Joke, type only: THAT'S A GOOD JOKE, IT'S ALSO AVAILABLE ON MY WEBSITE AS A T-SHIRT, and a web address, with the listing and design pack updated to match.
+
+2026-12-19, v2026.12.19c. Added the answer series, seven shirts that state a fact and then the question it leaves you with, pulled from past question chats: Didyouknowthatyoucouldjustnamethem Lake, Some High Schools Sell Beer, Galaxy Or Neighborhood, You Can Just Do That, Nobody Claimed Fourteen, Buffalo Buffalo and Are We There Yet, each with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19b. Added The T-Shirt Is Available On My Website shirt, a questions and answers chip over two chat bubbles where the answer is the retort, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-19, v2026.12.19. Added the growth series, six shirts about hardship and growth: Cracked Open, Bad Week Good Idea, The Sweet Spot, If It Was Easy, Think Inside The Box and Take Damage Gain Max HP, each with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
 2026-12-16, v2026.12.16d. Added the Freak In The Weights shirt, an AI escalation of freak in the sheets ending in a temperature slider blown past max, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
 
 2026-12-16, v2026.12.16c. Added the Murphy's Slaw shirt, a tipped paper cup of coleslaw spilling slaw and dressing, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.

@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Apartment Complex Simulator</title>
+<meta name="theme-color" content="#e9e6dc">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23eceae3'/%3E%3Cpath d='M7 27V6h11v21M18 13h7v14M4 27h24M10 10h5M10 15h5M10 20h5' fill='none' stroke='%23d2601a' stroke-width='2.2'/%3E%3C/svg%3E">
+<!-- GREEN PHONE EDIT: v2, 2026-12-19. The city now goes on in every direction, 1,000 by 1,000 blocks, made as you reach it. -->
+<!-- GREEN PHONE EDIT: v1, 2026-12-19. Look carried over from MobbyHill: ink lines on cream, tan panels, condensed bold type. -->
+<style>
+:root{--panel:#eceae3;--panel2:#dedbd1;--edge:#9d9a8f;--ink:#2e3338;--ink2:#5f6469;--yellow:#f2c230;--red:#c8362b;--blue:#2a62b0;--green:#3f8a3f;--amber:#c27a12;--orange:#d2601a;
+--ui:"Roboto Condensed","Arial Narrow","sans-serif-condensed",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#f4eadb;color:var(--ink);font-family:var(--ui);user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;pointer-events:none;max-width:560px}
+.chip{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:3px 7px;display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0}
+.chip .k{font-size:11px;color:var(--ink2);white-space:nowrap}.chip .v{font-size:14px;font-weight:800;white-space:nowrap}
+#ticker{position:fixed;left:8px;right:76px;top:calc(env(safe-area-inset-top,0px) + 74px);width:fit-content;max-width:420px;background:var(--yellow);border:2px solid #b58d12;border-radius:6px;padding:4px 10px;font-size:14px;font-weight:800;pointer-events:none;transition:opacity .4s}
+#ticker.bad{background:#f3c9c4;border-color:var(--red);color:#5a1510}#ticker.off{opacity:0}
+#side{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 74px);display:flex;flex-direction:column;gap:6px}
+.sbtn{width:60px;height:40px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;font-size:13px;font-weight:800}
+.sbtn.on{background:#cfe0f4;border-color:var(--blue)}
+#sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;background:var(--panel);border:2px solid var(--edge);border-bottom:0;border-radius:12px 12px 0 0;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px);max-height:56vh;overflow-y:auto;display:none;box-shadow:0 -4px 0 #d3cfc3}
+#sheet.on{display:block}
+.hd{display:flex;align-items:flex-start;gap:8px}.hd .t{flex:1;font-size:20px;font-weight:900;color:var(--orange);line-height:1.1}
+.hd .s{font-size:13px;font-weight:700;color:var(--ink2);margin-top:3px}
+.x{width:44px;height:40px;border:2px solid var(--edge);background:#fff;border-radius:8px;font-size:17px;font-weight:900}
+.rows{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:9px}
+.rows .chip{background:#fff}.chip.bad .v{color:var(--red)}.chip.good .v{color:#24552a}
+.lbl{font-size:12px;font-weight:900;color:var(--ink2);margin-top:10px}
+.op{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:4px}
+.op button{border:2px solid var(--edge);background:#fff;border-radius:8px;padding:7px 3px;font-size:14px;font-weight:900;line-height:1.15;min-height:46px}
+.op button small{display:block;font-size:11px;font-weight:700;color:var(--ink2)}
+.op button.on{background:#fbe6d6;border-color:var(--orange);color:#7a3510}
+.op button.lk{border-style:dashed;color:var(--ink2);background:#f4f2ec}
+.act{display:flex;gap:8px;margin-top:11px}
+.act.stick{position:sticky;bottom:calc(-12px - env(safe-area-inset-bottom,0px));background:var(--panel);padding:8px 0 calc(env(safe-area-inset-bottom,0px) + 12px);margin-bottom:calc(-12px - env(safe-area-inset-bottom,0px))}
+.act button{flex:1;border:2px solid var(--edge);background:#fff;border-radius:9px;padding:11px 6px;font-size:16px;font-weight:900;min-height:48px}
+.act button.go{background:var(--yellow);border-color:#b58d12}.act button.no{border-color:var(--red);color:var(--red)}.act button:disabled{opacity:.45}
+.note{font-size:13px;color:var(--ink2);line-height:1.4;margin-top:8px}.note b{color:var(--red)}
+.step{display:flex;align-items:center;gap:6px;margin-top:4px}.step button{width:52px;height:44px;border:2px solid var(--edge);background:#fff;border-radius:8px;font-size:20px;font-weight:900}
+.step .m{flex:1;text-align:center;font-size:16px;font-weight:900;background:#fff;border:1px solid var(--edge);border-radius:8px;padding:10px 4px}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,234,219,.8);padding:16px;z-index:9}
+#start.hide{display:none}
+.sc{background:var(--panel);border:2px solid var(--edge);border-radius:12px;padding:18px 16px;width:min(380px,100%);box-shadow:0 6px 0 #b9b6ab}
+.sc h1{font-size:30px;font-weight:900;color:var(--orange);line-height:1.05;text-align:center}
+.sc p{font-size:15px;color:var(--ink2);line-height:1.45;margin-top:10px}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="top">
+<div class="chip"><span class="k">Cash</span><span class="v" id="cCash"></span></div>
+<div class="chip"><span class="k">Net / yr</span><span class="v" id="cNet"></span></div>
+<div class="chip"><span class="k">ROI</span><span class="v" id="cRoi"></span></div>
+<div class="chip"><span class="k">Units</span><span class="v" id="cUnits"></span></div>
+<div class="chip"><span class="k">Units / acre</span><span class="v" id="cDen"></span></div>
+<div class="chip"><span class="k" id="cYr">Year 1</span><span class="v" id="cTime"></span></div>
+</div>
+<div id="ticker" class="off"></div>
+<div id="side">
+<button class="sbtn on" id="bSpd">1x</button><button class="sbtn" id="bHome">Home</button><button class="sbtn" id="bBank">Bank</button><button class="sbtn" id="bGoal">Goals</button><button class="sbtn" id="bSnd">Sound</button><button class="sbtn" id="bMenu">Menu</button>
+</div>
+<div id="sheet"></div>
+<div id="start"><div class="sc"><h1>Apartment Complex Simulator</h1>
+<p>You own one duplex. Buy the neighbors, collect rent, then bulldoze and build bigger. Lots that touch can be joined, up to a whole block. The city keeps going in every direction. Pinch out to see it, tap a spot to fly there.</p>
+<p>Every unit brings cars. If they can't park, people don't rent. One day on the clock is one year on the books.</p>
+<div class="act"><button class="go" id="bGo">Play</button><button id="bNew">New game</button></div></div></div>
+<script>
+'use strict';
+// GREEN PHONE EDIT
+const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d');
+const R=Math.random,clamp=(v,a,b)=>v<a?a:v>b?b:v,hyp=Math.hypot;
+/* ---------- map, meters ---------- */
+const BC=1000,BR=1000,C0=499,R0=498,LW=24,LD=36,BW=96,BH=72,RX=20,RY=16,STOP=7,LO=1.9,ACRE=LW*LD/4046.86;
+const PX=BW+RX,PY=BH+RY,X=i=>44+(i-C0)*PX,Y=j=>44+(j-R0)*PY;// the first blocks sit near zero so drawing stays sharp
+const bx=b=>X(b%BC)+RX/2,by=b=>Y(b/BC|0)+RY/2,BK=(c,w)=>w*BC+c,B0=b=>BK(C0+b%3,R0+(b/3|0));
+const colAt=x=>clamp(Math.floor((x-X(0))/PX),0,BC-1),rowAt=y=>clamp(Math.floor((y-Y(0))/PY),0,BR-1);
+const DAY=100;// seconds per day at 1x
+/* ---------- what can be built ---------- */
+const BT={
+ house:{n:'House',fl:1,units:1,rent:1250,old:1,st:2},
+ duplex:{n:'Duplex',fl:1,units:2,rent:1080,old:1,st:3},
+ old4:{n:'Old fourplex',fl:2,units:4,rent:960,old:1,st:5},
+ plex:{n:'Low-rise',fl:2,min:1,at:0,cost:47e3,rent:1480,cov:1,t:.35},
+ walk:{n:'Walk-up',fl:3,min:1,at:12,cost:49e3,rent:1540,cov:1,t:.45},
+ mid:{n:'Mid-rise',fl:6,min:2,at:35,cost:57e3,rent:1860,cov:.95,t:.7},
+ high:{n:'High-rise',fl:12,min:4,at:110,cost:70e3,rent:2300,cov:.62,t:1},
+ tower:{n:'Tower',fl:24,min:8,at:320,cost:86e3,rent:3000,cov:.42,t:1.4}};
+const NEW=['plex','walk','mid','high','tower'];
+const PK={
+ surface:{n:'Regular lot',at:0,cost:3e3,b:1,max:1},
+ covered:{n:'Covered',at:6,cost:7e3,b:1.04,max:1},
+ under:{n:'Under units',at:20,cost:12e3,b:1.05,max:1},
+ garage:{n:'Garage',at:50,cost:17e3,b:1.06,max:7},
+ deep:{n:'Underground',at:150,cost:29e3,b:1.1,max:6}};
+const PKS=Object.keys(PK),NEED=1.1,VA=24.6;
+function unlocked(d){return S.units>=d.at||S.peak>=d.at}
+// building rectangles for one street-facing half, local u (along street), v (back from street)
+function rects(bt,pk,W){
+ const b=BT[bt];
+ if(b.old)return bt==='house'?[[2.5,6,12,15]]:bt==='duplex'?[[2,5,12.5,15.5]]:[[1.5,3.5,13,15.6]];
+ let r;
+ if(pk==='under')r=[1,9,W-1,30];else if(pk==='deep')r=[1,3,W-1,34];else r=[1,2.5,W-9.8,pk==='garage'?15.2:15.6];
+ const n=b.fl>=12?Math.max(1,Math.round(W/48)):1,out=[],w=(r[2]-r[0])/n,k=b.fl>=12?Math.sqrt(b.cov):1;
+ for(let i=0;i<n;i++){const u0=r[0]+i*w,cu=u0+w/2,cvv=(r[1]+r[3])/2,hw=(w/2-(n>1?1.5:0))*k,hv=(r[3]-r[1])/2*(pk==='deep'||pk==='under'?k:1);out.push([cu-hw,cvv-hv,cu+hw,cvv+hv]);}
+ return out;
+}
+function stallSpots(bt,W){
+ const ud=W-6,o=[],nr=Math.floor((W-1)/2.6);
+ for(let i=0;i<nr;i++)o.push([W-1.8-i*2.6,30.2,0]);
+ if(BT[bt].old)return o.slice(0,BT[bt].st);
+ for(let u=ud-4.7;u>1.6;u-=2.6)o.push([u,19,1]);
+ return o;
+}
+function plan(bt,pk,cols,rows){
+ const W=cols*LW,b=BT[bt];let area=0;for(const r of rects(bt,pk,W))area+=(r[2]-r[0])*(r[3]-r[1]);
+ const units=b.old?b.units:Math.floor(area*b.fl*.86/42)*rows,need=Math.ceil(units*NEED);
+ let per,lv=1;
+ if(pk==='surface'||pk==='covered')per=stallSpots(bt,W).length*rows;
+ else if(pk==='under')per=Math.floor((W-2)*21/22)*rows;
+ else if(pk==='garage')per=Math.floor(W*18/25)*rows;
+ else per=Math.floor((W-2)*32/25)*rows;
+ if(PK[pk].max>1)lv=clamp(Math.ceil(need/per),1,PK[pk].max);
+ const stalls=per*lv,cost=b.old?0:units*b.cost+stalls*PK[pk].cost;
+ return{units,stalls,lv,need,cost,fit:Math.min(1,stalls/need)};
+}
+const parkCap=f=>f>=1?1:.4+.6*f;
+const unitNet=(bt,pk,rl)=>BT[bt].rent*12*rl*PK[pk].b*.7;
+/* ---------- state ---------- */
+let S,LOT={},OWN=[],TCH=new Set(),BL=new Map(),lanes=[],MV=new Map(),sel=null,bld=null,rid=1;
+function hh(a,b){let h=Math.imul((a|0)^(S.seed|0),0x9E3779B1)^Math.imul((b|0)+77,0x85EBCA6B);h=Math.imul(h^h>>>15,0x2C1B3C6D);h=Math.imul(h^h>>>12,0x297A2D39);return((h^h>>>15)>>>0)/4294967296}
+const nz=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=hh(i,j*3+1),b=hh(i+1,j*3+1),c=hh(i,j*3+4),d=hh(i+1,j*3+4);return(a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v};
+const landBase=l=>{const c=l.b%BC-C0,r=(l.b/BC|0)-R0;return c>=0&&c<3&&r>=0&&r<4?44e3+Math.round((2-Math.abs(c-1)-Math.abs(r-1.5))*9)*1e3+l.j*1e3:36e3+Math.round(nz(c/5+.5,r/5+.5)*34)*1e3+l.j*1e3};
+// blocks are made the first time you get near them, always the same for the same game
+function ensure(b){let k=BL.get(b);if(k)return k;k={b,lots:[]};BL.set(b,k);for(let j=0;j<2;j++)for(let i=0;i<4;i++){const l={id:b*8+j*4+i,b,i,j,p:null};l.base=landBase(l);LOT[l.id]=l;k.lots.push(l);
+  const q=hh(l.id,5),p={lots:[l.id],bt:q<.55?'house':q<.83?'duplex':'old4',pk:'surface',own:false,st:'open',occ:.95,rl:1,delay:1,inv:0,built:0};stat(p);l.p=p}return k}
+function eachP(k,fn){for(const l of k.lots)if(l.p.lots[0]===l.id)fn(l.p)}
+function evict(){if(BL.size<1100)return;for(const[b,k]of BL){const c=b%BC,w=b/BC|0;if(k.seen>FR-60||c>=RG.x0-1&&c<=RG.x1+1&&w>=RG.y0-1&&w<=RG.y1+1)continue;if(k.lots.some(l=>TCH.has(l.p))||sel&&sel.lots[0]>>3===b)continue;for(const l of k.lots)delete LOT[l.id];BL.delete(b)}}
+let FR=0;
+function landVal(l){return l.base*(1+.004*Math.sqrt(S.units)*10/3)}
+const capR=bt=>bt==='house'?.15:BT[bt].old?.165:.115;
+function price(p){if(!BT[p.bt].old)return Math.round(value(p)*1.1/1e3)*1e3;const l=LOT[p.lots[0]];let mine=0;for(const q of BL.get(l.b).lots)if(q.p.own)mine++;
+ const b=BT[p.bt];return Math.round((landVal(l)+b.units*b.rent*12*.7/capR(p.bt))*(1+.05*mine)/1e3)*1e3}
+function netYr(p){if(p.st!=='open')return-landTax(p);return p.units*p.occ*unitNet(p.bt,p.pk,p.rl)-landTax(p)}
+function landTax(p){let v=0;for(const i of p.lots)v+=LOT[i].base;return v*.01}
+function value(p){let v=0;for(const i of p.lots)v+=landVal(LOT[i]);if(p.st==='open'){v+=Math.max((p.built||0)*.85,p.units*p.occ*unitNet(p.bt,p.pk,p.rl)/capR(p.bt))}else if(p.st==='build')v+=p.built*.7;return v}
+function credit(){let v=0;for(const p of OWN)v+=value(p);return Math.max(0,v*.68-S.debt)}
+const power=()=>Math.max(0,S.cash+credit());
+function pay(a){if(a>power()+1)return false;if(S.cash<a){const d=a-Math.max(0,S.cash);S.debt+=d;S.cash+=d}S.cash-=a;return true}
+const m$=v=>{const a=Math.abs(v),s=v<0?'-$':'$';return a>=1e9?s+(a/1e9).toFixed(2)+'B':a>=1e7?s+(a/1e6).toFixed(1)+'M':a>=1e6?s+(a/1e6).toFixed(2)+'M':s+Math.round(a/1e3)+'k'};
+/* ---------- roads ---------- */
+function mkLane(ax,ay,bx_,by_,from,to){const L=hyp(bx_-ax,by_-ay),l={u:uid++,id:0,ax,ay,dx:(bx_-ax)/L,dy:(by_-ay)/L,L,nf:from,nt:to,from:-1,to:-1,cars:[],inc:0,last:null,nx:[]};return l}
+const LC=new Map(),NC=new Map();let uid=1,NODE=[],SRC=[],OUT=[],RG={x0:1,x1:0,y0:1,y1:0};
+const NK=(i,j)=>j*(BC+1)+i;
+function getLane(d,i,j){ // d is e or w along a street, s or n along an avenue; i,j is its upper left corner
+ const k=d+i+','+j;let l=LC.get(k);if(l)return l;const x=X(i),y=Y(j),h=d==='e'||d==='w',a=NK(i,j),b=h?NK(i+1,j):NK(i,j+1);
+ l=d==='e'?mkLane(x+STOP,y+LO,X(i+1)-STOP,y+LO,a,b):d==='w'?mkLane(X(i+1)-STOP,y-LO,x+STOP,y-LO,b,a):d==='s'?mkLane(x-LO,y+STOP,x-LO,Y(j+1)-STOP,a,b):mkLane(x+LO,Y(j+1)-STOP,x+LO,y+STOP,b,a);
+ LC.set(k,l);return l}
+// cars only drive on the streets around what you are looking at; the books run everywhere
+function setRegion(x0,y0,x1,y1){
+ const on=new Set(),L=new Set();for(let j=y0;j<=y1+1;j++)for(let i=x0;i<=x1+1;i++)on.add(NK(i,j));
+ for(let j=y0;j<=y1+1;j++)for(let i=x0-1;i<=x1+1;i++)if(i>=0&&i<BC){L.add(getLane('e',i,j));L.add(getLane('w',i,j))}
+ for(let j=y0-1;j<=y1+1;j++)for(let i=x0;i<=x1+1;i++)if(j>=0&&j<BR){L.add(getLane('s',i,j));L.add(getLane('n',i,j))}
+ const inB=m=>{const b=LOT[m.p.lots[0]].b,c=b%BC,w=b/BC|0;return c>=x0&&c<=x1&&w>=y0&&w<=y1};
+ for(const c of CARS){if(c.dead)continue;const l=c.mode==='box'?c.mv.b:c.lane;
+  if(c.mode==='in'||c.mode==='out'?!inB(c.mod):!L.has(l)||c.mode==='box'&&!on.has(c.mv.a.nt)||c.dst&&!inB(c.dst)){const m=c.mode==='in'?c.mod:c.dst;if(m)if(c.st){c.st.car=c.col;c.st.res=false}else m.home=Math.min(m.cap,m.home+c.k);kill(c);continue}
+  if(c.gr&&c.mode==='lane'&&!on.has(c.lane.nt)){const a=NODE[c.lane.to].act;a.splice(a.indexOf(c),1);c.gr.b.inc--;c.gr=null}}
+ CARS=CARS.filter(c=>!c.dead);for(const l of lanes){l.to=l.from=-1;l.nx=[]}
+ NODE=[];const ix=new Map();for(const k of on){let n=NC.get(k);if(!n){n={act:[],want:[]};NC.set(k,n)}ix.set(k,NODE.length);NODE.push(n)}
+ lanes=[...L];const fr=new Map();lanes.forEach((l,i)=>{l.id=i;l.from=ix.has(l.nf)?ix.get(l.nf):-1;l.to=ix.has(l.nt)?ix.get(l.nt):-1;l.nx=[];if(l.from>=0){if(!fr.has(l.nf))fr.set(l.nf,[]);fr.get(l.nf).push(l)}});
+ for(const a of lanes)if(a.to>=0)for(const b of fr.get(a.nt)||[])if(!(a.dx*b.dx+a.dy*b.dy<-.5))a.nx.push(b);
+ SRC=lanes.filter(l=>l.from<0);OUT=lanes.filter(l=>l.to<0);RG={x0,y0,x1,y1,n:(x1-x0+1)*(y1-y0+1)};
+ for(const c of CARS){if(c.mode==='in')continue;const out=c.mode==='out',box=c.mode==='box',l=out?c.mod.lane:box?c.mv.b:c.lane,e=c.route[c.route.length-1];
+  if(c.route.slice(c.ri).every(q=>L.has(q))&&(c.dst||e.to<0))continue;
+  if(c.gr&&!box){const a=NODE[c.lane.to].act;a.splice(a.indexOf(c),1);c.gr.b.inc--;c.gr=null}
+  const g=c.dst?c.dst.lane:OUT[R()*OUT.length|0];c.route=route(l,g,out?c.mod.sOut:box?0:c.ls,c.dst?c.dst.sIn:undefined)||[l];c.ri=0;if(box)c.bx=true}
+ evict()}
+function region(force){const hw=W/2/cam.z,hh_=H/2/cam.z;let a=colAt(cam.x-hw),b=colAt(cam.x+hw),c=rowAt(cam.y-hh_),d=rowAt(cam.y+hh_);const cc=colAt(cam.x),cr=rowAt(cam.y);
+ const big=(b-a+3)*(d-c+3)>63;
+ if(big){const k=Math.sqrt(63/((b-a+1)*(d-c+1))),w=Math.max(3,Math.min(21,Math.floor((b-a+1)*k))),h=Math.max(3,Math.min(21,Math.floor(63/w)));
+  if(!force&&RG.n>=40&&RG.n<=70&&Math.abs(cc-(RG.x0+RG.x1)/2)<=(RG.x1-RG.x0)/4+.5&&Math.abs(cr-(RG.y0+RG.y1)/2)<=(RG.y1-RG.y0)/4+.5)return;a=cc-(w>>1);b=a+w-1;c=cr-(h>>1);d=c+h-1}
+ else{if(!force&&RG.x0<=a&&RG.x1>=b&&RG.y0<=c&&RG.y1>=d&&RG.n<=(b-a+5)*(d-c+5))return;a--;b++;c--;d++;while(b-a<3)b++;while(d-c<3)d++}
+ a=clamp(a,1,BC-25);c=clamp(c,1,BR-25);b=clamp(b,a+2,BC-2);d=clamp(d,c+2,BR-2);setRegion(a,c,b,d)}
+function move(a,b){const k=a.u*1e6+b.u;let m=MV.get(k);if(m)return m;
+ const p0=[a.ax+a.dx*a.L,a.ay+a.dy*a.L],p1=[b.ax,b.ay],st=a.dx*b.dx+a.dy*b.dy>.5;
+ const c=st?[(p0[0]+p1[0])/2,(p0[1]+p1[1])/2]:a.dx?[p1[0],p0[1]]:[p0[0],p1[1]];
+ const pts=[];for(let i=0;i<=10;i++){const t=i/10,q=1-t;pts.push([q*q*p0[0]+2*q*t*c[0]+t*t*p1[0],q*q*p0[1]+2*q*t*c[1]+t*t*p1[1]])}
+ m=mkPath(pts);m.a=a;m.b=b;m.cf=new Map();MV.set(k,m);return m}
+function conf(m,n){if(m.a===n.a)return false;if(m.b===n.b)return true;let c=m.cf.get(n);if(c!==undefined)return c;c=false;
+ for(const p of m.p){for(const q of n.p)if(hyp(p[0]-q[0],p[1]-q[1])<2.7){c=true;break}if(c)break}m.cf.set(n,c);return c}
+function mkPath(p){const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+hyp(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));return{p,c,L:c[c.length-1]}}
+function at(P_,s,o){const c=P_.c,p=P_.p;let lo=0,hi=c.length-1;if(s<=0)hi=1;else if(s>=P_.L)lo=hi-1;else while(hi-lo>1){const m=lo+hi>>1;c[m]<=s?lo=m:hi=m}
+ const d=c[hi]-c[lo]||1,t=(s-c[lo])/d;o.x=p[lo][0]+(p[hi][0]-p[lo][0])*t;o.y=p[lo][1]+(p[hi][1]-p[lo][1])*t;o.h=Math.atan2(p[hi][1]-p[lo][1],p[hi][0]-p[lo][0]);return o}
+function route(a,b,s0,s1){ // lane a to lane b, cheapest by length and how full each lane is
+ if(a===b&&(s1===undefined||s1>s0))return[a];
+ const D=new Float64Array(lanes.length).fill(1e9),pr=new Int32Array(lanes.length).fill(-1),q=[a];D[a.id]=0;let first=true;
+ while(q.length){let bi=0;for(let i=1;i<q.length;i++)if(D[q[i].id]<D[q[bi].id])bi=i;const l=q.splice(bi,1)[0];
+  if(l===b&&!first)break;first=false;
+  for(const n of l.nx){const w=n.L+8+n.cars.length*9+n.inc*6,d=(l===a?0:D[l.id])+w;if(n===a&&b!==a)continue;if(n===a?pr[a.id]<0||d<D[a.id]||D[a.id]===0:d<D[n.id]){D[n.id]=d;pr[n.id]=l.id;if(n!==a)q.push(n);}}
+ }
+ const o=[b];let k=pr[b.id],g=0;if(k<0)return null;while(k!==a.id&&g++<60){o.push(lanes[k]);k=pr[k];if(k<0)return null}o.push(a);return o.reverse()}
+/* ---------- parcels and their driveways ---------- */
+function rnd(p,r){const o=[p[0]];for(let i=1;i<p.length-1;i++){const a=p[i-1],b=p[i],c=p[i+1],d1=hyp(a[0]-b[0],a[1]-b[1]),d2=hyp(c[0]-b[0],c[1]-b[1]);if(d1<.05||d2<.05)continue;
+ const q=Math.min(r,d1*.5,d2*.5),s=[b[0]+(a[0]-b[0])*q/d1,b[1]+(a[1]-b[1])*q/d1],e=[b[0]+(c[0]-b[0])*q/d2,b[1]+(c[1]-b[1])*q/d2];
+ for(let k=0;k<=6;k++){const t=k/6,w=1-t;o.push([w*w*s[0]+2*w*t*b[0]+t*t*e[0],w*w*s[1]+2*w*t*b[1]+t*t*e[1]])}}
+ o.push(p[p.length-1]);return o}
+function mkMod(p,row){
+ const ls=p.lots.map(i=>LOT[i]).filter(l=>l.j===row),b=ls[0].b,c0=Math.min(...ls.map(l=>l.i)),c1=Math.max(...ls.map(l=>l.i)),W=(c1-c0+1)*LW,bi=b%BC,bj=b/BC|0;
+ const ox=row?bx(b)+(c1+1)*LW:bx(b)+c0*LW,oy=row?by(b)+BH:by(b),f=row?-1:1,ud=W-6;
+ const w=(u,v)=>[ox+f*u,oy+f*v],lane=row?getLane('w',bi,bj+1):getLane('e',bi,bj);
+ const ls0=(u)=>{const q=w(u,0);return(q[0]-lane.ax)*lane.dx+(q[1]-lane.ay)*lane.dy};
+ const m={p,row,W,w,f,ud,lane,sIn:ls0(ud-5.5),sOut:ls0(ud+5.5),cars:[],stalls:[],hid:false,cap:0,home:0,own:0,tO:R()*2,tI:R()*2,ph:(R()-.5)*1.6};
+ if(p.st==='open'){const rows=p.rows;
+  if(p.pk==='surface'||p.pk==='covered'){m.stalls=stallSpots(p.bt,W).map(s=>({u:s[0],v:s[1],fr:s[2],car:null,res:false}));m.cap=m.stalls.length}
+  else{m.hid=true;m.cap=Math.floor(p.stalls/rows);m.vp=p.pk==='garage'?21:p.pk==='under'?13:17}}
+ return m}
+function pathIn(m,st){const d=m.ud-1.5,a=[[m.ud-5.5,-6.1],[d,-6.1]];
+ if(m.hid)a.push([d,m.vp]);else if(st.u>m.ud-4)a.push([d,VA-3.5],[st.u,VA+1.2],[st.u,st.v]);else a.push([d,VA-1.5],[st.u,VA-1.5],[st.u,st.v]);
+ return mkPath(rnd(a,4).map(q=>m.w(q[0],q[1])))}
+function pathOut(m,st){const d=m.ud+1.5,end=[[d,-6.1],[m.ud+5.5,-6.1]];let a,back=null;
+ if(m.hid)a=[[d,m.vp]];else{const e=[Math.max(st.u-5.5,2.4),VA+1];back=mkPath(rnd([[st.u,st.v],[st.u,VA+1],e],4).map(q=>m.w(q[0],q[1])));a=[e,[d,VA+1]]}
+ const p=mkPath(rnd(a.concat(end),4).map(q=>m.w(q[0],q[1])));p.back=back;const h=m.w(d,.7);let best=1e9;
+ for(let s=0;s<p.L;s+=.25){at(p,s,T);const g=hyp(T.x-h[0],T.y-h[1]);if(g<best){best=g;p.hold=s}}return p}
+const T={},T2={};
+function setMods(p,fill){dropMods(p);p.mods=[];const rs=[...new Set(p.lots.map(i=>LOT[i].j))];p.rows=rs.length;p.mods=rs.map(r=>mkMod(p,r));
+ if(fill&&p.st==='open')for(const m of p.mods){m.own=wantCars(m);const n=Math.round(m.own*(1-away((S.day%1*24+m.ph+24)%24)));if(m.hid)m.home=n;else{const s=m.stalls.slice().sort(()=>R()-.5);for(let i=0;i<n&&i<s.length;i++)s[i].car=col()}}}
+function dropMods(p){if(!p.mods)return;for(const m of p.mods){m.dead=true;for(const c of m.cars.slice())kill(c);}
+ for(const c of CARS)if(c.dst&&c.dst.dead){c.dst=null;c.st=null;const l=c.mode==='box'?c.mv.b:c.lane,e=OUT[R()*OUT.length|0];const r=route(l,e);c.route=r||[l];c.ri=0;if(c.mode==='box')c.bx=true;}}
+const mods=p=>{if(!p.mods)setMods(p,true);return p.mods};
+const wantCars=m=>Math.min(m.cap,Math.round(m.p.units*m.p.occ*1.1/m.p.rows));
+/* ---------- cars ---------- */
+let CARS=[];const COL=['#d2601a','#2a62b0','#c8362b','#3f8a3f','#5f6469','#2e3338','#c27a12','#7b5aa6','#4d8b93'];const col=()=>COL[R()*COL.length|0];
+const VM=11.5,CL=4.4;
+function mkCar(o){const c=Object.assign({id:rid++,v:0,ls:0,s:0,x:0,y:0,h:null,stuck:0,gh:0,t:0,col:col(),k:1},o);CARS.push(c);return c}
+function kill(c){c.dead=true;let i;if(c.lane&&(i=c.lane.cars.indexOf(c))>=0)c.lane.cars.splice(i,1);if(c.lane&&c.lane.last===c)c.lane.last=null;
+ if(c.mod&&(i=c.mod.cars.indexOf(c))>=0)c.mod.cars.splice(i,1);
+ if(c.mode==='box'){const a=NODE[c.mv.a.to].act;i=a.indexOf(c);if(i>=0)a.splice(i,1);c.mv.b.inc--;if(c.mv.a.last===c)c.mv.a.last=null}else if(c.gr){const a=NODE[c.lane.to].act;i=a.indexOf(c);if(i>=0)a.splice(i,1);c.gr.b.inc--}}
+function laneRoom(l,s,ahead,behind){for(const c of l.cars){if(c.mode==='in')continue;if(c.ls>s-behind-c.v*1.1&&c.ls<s+ahead){if(c.ls<s-8.6&&c.v<2.5)continue;return false}}return true}
+function ins(l,c){let i=0;while(i<l.cars.length&&l.cars[i].ls>c.ls)i++;l.cars.splice(i,0,c)}
+function ffTime(r,s0,s1){let d=0;r.forEach((l,i)=>d+=l.L+(i?11:0));return(d-s0-(r[r.length-1].L-s1))/VM+r.length*1.6+4}
+function spawnIn(m,k){ // resident drives home from outside the map
+ let st=null;if(!m.hid){const f=m.stalls.filter(s=>!s.car&&!s.res);if(!f.length)return false;st=f[R()*f.length|0]}
+ for(let t=0;t<4;t++){const a=SRC[R()*SRC.length|0];if(!laneRoom(a,0,10,4))continue;const r=route(a,m.lane,0,m.sIn);if(!r)continue;
+  if(st)st.res=true;const c=mkCar({mode:'lane',lane:a,route:r,ri:0,dst:m,st,v:8,k});c.ff=ffTime(r,0,m.sIn);ins(a,c);return true}
+ return false}
+function spawnThru(){const a=SRC[R()*SRC.length|0];if(!laneRoom(a,0,10,4))return;let e;do e=OUT[R()*OUT.length|0];while(e.dx===-a.dx&&e.dy===-a.dy&&hyp(e.ax-a.ax,e.ay-a.ay)<60);
+ const r=route(a,e);if(r){const c=mkCar({mode:'lane',lane:a,route:r,ri:0,v:9});ins(a,c)}}
+function depart(m,k,gone){let st=null,c;
+ const e=OUT[R()*OUT.length|0],r=route(m.lane,e,m.sOut);if(!r)return false;
+ if(m.hid){if(m.home<k)return false;for(const o of m.cars)if(o.mode==='out'&&o.s<9)return false;m.home-=k}
+ else{const f=m.stalls.filter(s=>s.car);if(!f.length)return false;st=f[R()*f.length|0];const q=m.w(st.u,VA);for(const o of m.cars)if(hyp(o.x-q[0],o.y-q[1])<10)return false}
+ const p=pathOut(m,st);c=mkCar({mode:'out',mod:m,path:p.back||p,next:p.back?p:null,rev:!!p.back,route:r,ri:0,k});if(st){c.col=st.car;st.car=null}
+ at(c.path,0,T);c.x=T.x;c.y=T.y;c.h=T.h+(c.rev?Math.PI:0);m.cars.push(c);return true}
+const away=h=>h<5.5?.06:h<10?.06+(h-5.5)/4.5*.4:h<14.5?.46:h<21?.46-(h-14.5)/6.5*.34:h<23.5?.12-(h-21)/2.5*.06:.06;
+function trips(dt){ // who is leaving, who is coming home
+ const hr=S.day%1*24;let road=0;for(const c of CARS)if(c.mode!=='in')road++;const q=Math.min(RG.n,42)/12;
+ for(let y=RG.y0;y<=RG.y1;y++)for(let x=RG.x0;x<=RG.x1;x++)for(const l of ensure(BK(x,y)).lots){const p=l.p;if(p.lots[0]!==l.id||p.st!=='open')continue;for(const m of mods(p)){
+  m.tO-=dt;m.tI-=dt;if(m.tO>0&&m.tI>0)continue;
+  const want=wantCars(m),k=m.hid?Math.max(1,Math.ceil(m.own/26)):1;let home=m.hid?m.home:0;if(!m.hid)for(const s of m.stalls)if(s.car)home++;
+  let inb=0;for(const c of CARS)if(c.dst===m)inb+=c.k;
+  const full=m.lane.cars.length>9,cap=full?0:(p.own?125:85)*q,tgt=Math.round(want*(1-away((hr+m.ph+24)%24)));
+  if(m.tO<=0){m.tO=(m.hid?1.5:2.2)+R()*1.6;if(home>tgt&&road<cap&&m.cars.length<6&&depart(m,Math.min(k,home)))road++}
+  if(m.tI<=0){m.tI=(m.hid?1.5:2.2)+R()*1.6;if(home+inb<tgt&&road<cap&&spawnIn(m,k))road++}
+  m.own=want}}
+ S.thru-=dt;if(S.thru<=0){S.thru=((hr>6&&hr<21?1.1:3)+R())/q;if(road<70*q)spawnThru()}}
+function arrive(c,m){if(c.ff){const d=clamp(c.t/c.ff,.8,6);m.p.delay+=(d-m.p.delay)*.12;S.trips++}}
+function detour(c){ // stuck at a corner: look for another way that has room
+ const goal=c.dst?c.dst.lane:c.route[c.route.length-1];let b=null,bd=1e9;
+ for(const n of c.lane.nx){let tail=1e9;for(const q of n.cars)if(q.ls<tail)tail=q.ls;if(tail-n.inc*7<8||n.to<0&&n!==goal)continue;const r=n===goal?[n]:route(n,goal);if(!r)continue;let d=0;for(const l of r)d+=l.L+8+l.cars.length*9;if(d<bd){bd=d;b=r}}
+ if(b){c.route=[c.lane].concat(b);c.ri=0}}
+function stepCars(dt){
+ // a car stuck at a driveway gets waved out: street traffic holds short until it is gone
+ for(const l of lanes)l.yl=0;for(const c of CARS)if(c.mode==='out'&&!c.onl&&!c.rev&&c.stuck>5&&Math.abs(c.path.hold-c.s)<2)c.mod.lane.yl=Math.max(c.mod.lane.yl,c.mod.sOut-13);
+ // junctions: a car claims its path through the box if nothing crossing holds it and the far lane has room
+ // a claim is dropped if the car holding it is stopped short or another car pulled in ahead of it
+ for(const nd of NODE)for(let i=nd.act.length-1;i>=0;i--){const c=nd.act[i];if(c.mode!=='lane')continue;if(c.stuck>1.5||c.lane.cars.find(q=>q.mode!=='in')!==c){nd.act.splice(i,1);c.gr.b.inc--;c.gr=null}}
+ for(const l of lanes){if(l.to<0||!l.cars.length)continue;let c=null;for(const q of l.cars){if(q.mode==='in')continue;c=q;break}
+  if(!c||c.gr||c.mode!=='lane'||c.ls<l.L-18||c.ri+1>=c.route.length)continue;if(c.dst&&c.ri===c.route.length-1)continue;
+  if(!c.wt)c.wt=S.clk;const nd=NODE[l.to];nd.want.push(c)}
+ for(const nd of NODE){if(!nd.want.length)continue;nd.want.sort((a,b)=>a.wt-b.wt);const held=[];
+  for(const c of nd.want){const m=move(c.lane,c.route[c.ri+1]),b=m.b;let ok=true;for(const a of nd.act)if(conf(m,a.gr)){ok=false;break}
+   if(ok)for(const h of held)if(conf(m,h)){ok=false;break}
+   let tail=1e9;for(const q of b.cars)if(q.ls<tail)tail=q.ls;const room=tail-b.inc*7>=8;if(!room)ok=false;
+   if(ok){c.gr=m;b.inc++;nd.act.push(c)}else{if(room&&S.clk-c.wt>2.5)held.push(m);if(S.clk-(c.rr||c.wt)>7){c.rr=S.clk;detour(c)}}}
+  nd.want.length=0}
+ for(const c of CARS){if(c.dead)continue;c.t+=dt;let vt=VM,gap=1e9;
+  if(c.mode==='lane'){const l=c.lane,i=l.cars.indexOf(c),ld=i>0?l.cars[i-1]:null;
+   if(ld)gap=ld.ls-c.ls-CL-1.5;
+   const last=c.ri===c.route.length-1;
+   if(l.yl&&c.ls<=l.yl+.1&&l.yl-c.ls>=c.v*c.v/14-.1&&!(last&&c.dst&&c.dst.sIn<l.yl))gap=Math.min(gap,l.yl-c.ls);
+   if(last&&c.dst){const m=c.dst,e=m.sIn-c.ls;let ok=true;for(const o of m.cars)if(o.mode==='in'&&o.s<9.5){ok=false;break}if(m.cars.length>8)ok=false;
+    vt=Math.min(vt,4+Math.max(0,e)*.45);if(!ok)gap=Math.min(gap,e-.3);
+    if(ok&&e<=.05){c.mod=m;c.mode='in';c.s=0;c.path=pathIn(m,c.st);m.cars.push(c);c.dst=null;c.to=m}}
+   else if(l.to>=0){if(!c.gr)gap=Math.min(gap,l.L-c.ls-.4);else{vt=Math.min(vt,6.5+Math.max(0,l.L-c.ls)*.4);
+     const z=l.last;if(z&&!z.dead&&z.mode==='box'&&!ld)gap=Math.min(gap,l.L-c.ls+z.s-CL-1.2)}}}
+  else if(c.mode==='box'){vt=c.mv.L>13?9:6.5;const b=c.mv.b,q=b.cars[b.cars.length-1];if(q)gap=q.ls+c.mv.L-c.s-CL-1.5;
+   for(const o of NODE[c.mv.a.to].act)if(o!==c&&o.mode==='box'&&o.mv.a===c.mv.a&&o.s>c.s&&o.mv===c.mv)gap=Math.min(gap,o.s-c.s-CL-1.2)}
+  else{ // on the property
+   vt=c.rev?2.6:4.2;const left=c.path.L-c.s;
+   if(c.mode==='in')vt=Math.min(vt,1.2+left*.9);if(c.rev)vt=Math.min(vt,.9+left*.8);
+   if(c.mode==='out'&&!c.rev&&!c.onl){const H=c.path.hold-c.s,l=c.mod.lane,s0=c.mod.sOut-(c.path.L-c.path.hold);
+    if(H<1.2&&laneRoom(l,c.mod.sOut-4,9,9)){c.onl=true;c.lane=l;c.ls=c.mod.sOut-(c.path.L-c.s);ins(l,c)}else gap=Math.min(gap,H+.02)}
+   if(c.onl){vt=6;const i=c.lane.cars.indexOf(c);for(let j=i-1;j>=0;j--){const q=c.lane.cars[j];if(q.mode==='in')continue;gap=Math.min(gap,q.ls-c.ls-CL-1.2);break}}
+   if(c.gh>0)c.gh-=dt;else if(!c.onl)for(const o of c.mod.cars){if(o===c||o.dead||o.onl)continue;if(hyp(o.x-c.x,o.y-c.y)>14)continue;
+     for(let d=2.4;d<7.5;d+=.8){at(c.path,Math.min(c.s+d,c.path.L),T);if(hyp(T.x-o.x,T.y-o.y)<2.15){gap=Math.min(gap,d-2.3);break}if(c.s+d>c.path.L)break}}}
+  vt=Math.min(vt,Math.sqrt(Math.max(0,8*gap)));if(gap<.05)vt=0;
+  c.v+=clamp(vt-c.v,-9*dt,3.6*dt);if(gap<=0&&c.v>0)c.v=Math.max(0,c.v-20*dt);if(vt===0&&c.v<.3)c.v=0;
+  const st=Math.min(c.v*dt,Math.max(0,gap));c.stuck=c.v<.15?c.stuck+dt:0;
+  if(c.stuck>75&&c.mode==='lane'&&!c.onl){S.lost=(S.lost||0)+1;const m=c.dst;if(m){arrive(c,m);if(c.st){c.st.car=c.col;c.st.res=false}else m.home=Math.min(m.cap,m.home+c.k)}kill(c);continue} // last resort so a lock can never last
+  if(c.stuck>5&&(c.mode==='in'||c.mode==='out')&&!c.onl&&!(c.path.hold&&Math.abs(c.path.hold-c.s)<2)){c.gh=2.5;c.stuck=0}
+  // advance
+  if(c.mode==='lane'){c.ls+=st;const l=c.lane;T.x=l.ax+l.dx*c.ls;T.y=l.ay+l.dy*c.ls;T.h=Math.atan2(l.dy,l.dx);
+   if(l.to<0&&c.ls>=l.L-.5){kill(c);continue}
+   if(c.gr&&c.ls>=l.L-.02){c.mode='box';c.wt=0;c.rr=0;c.mv=c.gr;c.s=c.ls-l.L;l.cars.splice(l.cars.indexOf(c),1);l.last=c}}
+  else if(c.mode==='box'){c.s+=st;at(c.mv,c.s,T);
+   if(c.s>=c.mv.L){const a=NODE[c.mv.a.to].act;a.splice(a.indexOf(c),1);c.mv.b.inc--;if(c.mv.a.last===c)c.mv.a.last=null;c.mode='lane';c.lane=c.mv.b;c.ls=c.s-c.mv.L;ins(c.lane,c);if(c.bx)c.bx=false;else c.ri++;c.gr=null}}
+  else{c.s+=st;at(c.path,c.s,T);if(c.rev)T.h+=Math.PI;
+   if(c.mode==='in'){if(c.lane){if(c.s>7.5){const i=c.lane.cars.indexOf(c);if(i>=0)c.lane.cars.splice(i,1);c.lane=null}else c.ls=c.to.sIn+Math.min(c.s,5.5)}
+    if(c.s>=c.path.L-.06){const m=c.mod;arrive(c,m);if(c.st){c.st.car=c.col;c.st.res=false}else m.home=Math.min(m.cap,m.home+c.k);kill(c);continue}}
+   else{if(c.onl)c.ls=c.mod.sOut-(c.path.L-c.s);
+    if(c.s>=c.path.L-.06){if(c.next){c.path=c.next;c.next=null;c.rev=false;c.s=0;c.v=0}
+     else{c.mod.cars.splice(c.mod.cars.indexOf(c),1);c.mode='lane';c.mod=null;c.ls=Math.max(c.ls,0)}}}}
+  c.x=T.x;c.y=T.y;if(c.h===null)c.h=T.h;else{let d=T.h-c.h;d=Math.atan2(Math.sin(d),Math.cos(d));c.h+=d*Math.min(1,dt*9)}
+ }
+ CARS=CARS.filter(c=>!c.dead)}
+/* ---------- business ---------- */
+function reset(){LOT={};OWN=[];TCH=new Set();BL=new Map();CARS=[];lanes=[];LC.clear();NC.clear();MV.clear();NODE=[];SRC=[];OUT=[];RG={x0:1,x1:0,y0:1,y1:0,n:0};sel=bld=null}
+function newGame(){S={cash:25e4,debt:0,day:.27,units:2,peak:2,goal:0,trips:0,thru:0,clk:0,built:0,seed:R()*1e9|0};reset();
+ const b=B0(4),k=ensure(b).lots,set=(n,t)=>{k[n].p.bt=t;stat(k[n].p)};set(5,'duplex');set(4,'house');set(6,'old4');const me=k[5].p;me.own=true;me.inv=15e4;TCH.add(me);tally();
+ cam.x=bx(b)+BW/2-12;cam.y=by(b)+BH-8;cam.z=Math.max(2.4,Math.min(innerWidth/130,5));region(1)}
+function stat(p){if(p.st==='land'){p.units=0;p.stalls=0;p.lv=0;return}const rows=new Set(p.lots.map(i=>LOT[i].j)).size,q=plan(p.bt,p.pk,p.lots.length/rows,rows);p.units=q.units;p.stalls=q.stalls;p.lv=q.lv;p.fit=q.fit;p.rows=rows}
+function tally(){let u=0,n=0,inv=0,lots=0,o=0;OWN=[];for(const p of TCH)if(p.own){OWN.push(p);if(p.st==='open'){u+=p.units;o+=p.units*p.occ}n+=netYr(p);inv+=p.inv;lots+=p.lots.length}
+ S.units=u;S.peak=Math.max(S.peak,u);S.net=n-S.debt*.065;S.gross=n;S.inv=inv;S.lots=lots;S.occ=u?o/u:0;S.den=lots?u/(lots*ACRE):0;S.roi=inv?n/inv:0}
+function target(p){let t=.97;if(p.rl>1)t-=(p.rl-1)*1.5;else t+=(1-p.rl)*.15;t*=parkCap(p.fit);t-=clamp((p.delay-1.7)*.14,0,.3);return clamp(t,.05,1)}
+function stepBiz(dt){const d=dt/DAY;
+ for(const p of OWN){if(p.st==='open')p.occ+=(target(p)-p.occ)*Math.min(1,d*3);
+  else if(p.st==='raze'||p.st==='build'){p.pr+=d/p.dur;if(p.pr>=1){if(p.st==='raze'){p.st='land';p.bt=null;stat(p);say('Lot cleared. Tap it to build.')}else{p.st='open';p.occ=.1;p.delay=1;stat(p);S.built++;say(BT[p.bt].n+' open. '+p.units+' units renting.');snd('open')}if(p.mods)setMods(p,false);refresh()}}}
+ tally();S.cash+=S.net*d;if(S.cash<0){const c=credit();if(c>0){const a=Math.min(c,-S.cash);S.cash+=a;S.debt+=a}}}
+function buy(p){const c=price(p);if(!pay(c))return;p.own=true;TCH.add(p);p.inv=c;p.built=c-landVal(LOT[p.lots[0]]);tally();snd('cash');say('Bought for '+m$(c)+'.');save();refresh()}
+const razeCost=p=>6e3+p.units*2500;
+function raze(p){const c=razeCost(p);if(!pay(c))return;p.inv+=c;p.built=0;p.st='raze';p.pr=0;p.dur=.06+Math.min(.2,p.units*.002);p.oldU=p.units;setMods(p,false);snd('raze');tally();save();refresh()}
+function sellP(p){const v=value(p)*.94;S.cash+=v;const a=Math.min(S.debt,Math.max(0,S.debt-sumVal(p)*.68));const r=Math.min(a,Math.max(0,S.cash));S.debt-=r;S.cash-=r;
+ p.own=false;p.rl=1;p.sure=p.sureS=false;tally();snd('cash');say('Sold for '+m$(v)+'.');save();close_()}
+function sumVal(x){let v=0;for(const p of OWN)if(p.own&&p!==x)v+=value(p);return v}
+// every rectangle of cleared, owned lots on this block that includes lot l
+function spans(l){const ok=(i,j)=>{const q=LOT[l.b*8+j*4+i];return q.p.own&&q.p.st==='land'},o=[];
+ for(const rs of[[l.j],[0,1]])for(let a=0;a<=l.i;a++)for(let b=l.i;b<4;b++){let g=true;const ids=[];for(const j of rs)for(let i=a;i<=b;i++){if(!ok(i,j))g=false;ids.push(l.b*8+j*4+i)}
+  if(g&&!o.some(q=>q.cols===b-a+1&&q.rows===rs.length))o.push({ids,cols:b-a+1,rows:rs.length})}
+ return o.sort((a,b)=>a.ids.length-b.ids.length)}
+function quote(sp,bt,pk){const q=plan(bt,pk,sp.cols,sp.rows);let land=0;for(const i of sp.ids)land+=landVal(LOT[i]);q.net=q.units*.97*parkCap(q.fit)*unitNet(bt,pk,1);q.roi=q.net/(land+q.cost);q.dur=BT[bt].t*(1+sp.ids.length*.05);return q}
+function build(){const sp=bld.sp,q=quote(sp,bld.bt,bld.pk);if(!pay(q.cost))return;let inv=q.cost;const olds=new Set(sp.ids.map(i=>LOT[i].p));
+ for(const o of olds){inv+=o.inv;dropMods(o);TCH.delete(o)}
+ const p={lots:sp.ids.slice(),bt:bld.bt,pk:bld.pk,own:true,st:'build',pr:0,dur:q.dur,occ:0,rl:1,delay:1,inv,built:q.cost};stat(p);TCH.add(p);for(const i of sp.ids)LOT[i].p=p;setMods(p,false);
+ bld=null;sel=p;tally();snd('build');say('Building '+p.units+' units.');save();refresh()}
+/* ---------- goals ---------- */
+const GO=[['Buy a second building',()=>own()>=2,2e4],['Clear a lot and build something new',()=>S.built>=1,4e4],['Reach 20 units',()=>S.units>=20,6e4],['Join lots into one building',()=>OWN.some(p=>p.lots.length>1&&p.st==='open'),8e4],['Reach 60 units',()=>S.units>=60,15e4],['Open a parking garage',()=>OWN.some(p=>p.st==='open'&&p.pk==='garage'),2e5],['Own a whole block',()=>blocks()>=1,4e5],['Reach 100 units per acre',()=>S.den>=100,6e5],['Reach 400 units',()=>S.units>=400,1e6],['Open a full block tower',()=>OWN.some(p=>p.st==='open'&&p.bt==='tower'),3e6],['Reach 2,500 units',()=>S.units>=2500,1e7],['Own 5 whole blocks',()=>blocks()>=5,1.5e7],['Reach 10,000 units',()=>S.units>=1e4,4e7],['Own 25 whole blocks',()=>blocks()>=25,1e8],['Reach 50,000 units',()=>S.units>=5e4,2e8],['Own 100 whole blocks',()=>blocks()>=100,5e8],['Reach 250,000 units',()=>S.units>=25e4,1e9]];
+const own=()=>OWN.length;
+function blocks(){const m=new Map();let n=0;for(const p of OWN){const b=p.lots[0]>>3,k=(m.get(b)||0)+p.lots.length;m.set(b,k);if(k===8)n++}return n}
+function goals(){const g=GO[S.goal];if(g&&g[1]()){S.goal++;S.cash+=g[2];say('Goal done: '+g[0]+'. Grant '+m$(g[2])+'.');snd('open');if(sheetMode==='goal')goalSheet()}}
+/* ---------- sound ---------- */
+let AC=null,SND=false;
+function tone(f,t,d,ty,g){const o=AC.createOscillator(),a=AC.createGain();o.type=ty;o.frequency.value=f;a.gain.setValueAtTime(g,AC.currentTime+t);a.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+t+d);o.connect(a).connect(AC.destination);o.start(AC.currentTime+t);o.stop(AC.currentTime+t+d)}
+function snd(k){if(!SND||!AC)return;if(k==='cash'){tone(880,0,.12,'triangle',.2);tone(1320,.09,.25,'triangle',.2)}else if(k==='open'){[523,659,784,1047].forEach((f,i)=>tone(f,i*.09,.3,'triangle',.16))}else if(k==='build'){for(let i=0;i<4;i++)tone(190,i*.13,.07,'square',.1)}else if(k==='raze'){for(let i=0;i<9;i++)tone(45+R()*50,i*.08,.2,'sawtooth',.16)}else tone(520,0,.05,'square',.05)}
+/* ---------- drawing ---------- */
+const cam={x:200,y:200,z:3};let W=0,H=0,DP=1,camH=300;
+function size(){DP=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DP;cv.height=H*DP}
+const FH=3.2;let KX=0,KY=0;
+function up(q,h){const f=h/camH;return[q[0]+(q[0]-KX)*f,q[1]+(q[1]-KY)*f]}
+function poly(ps){ctx.beginPath();ctx.moveTo(ps[0][0],ps[0][1]);for(let i=1;i<ps.length;i++)ctx.lineTo(ps[i][0],ps[i][1]);ctx.closePath()}
+const seg=(a,b)=>{ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])};
+function box(m,r,h0,h1,c,fl,o){ // extruded wireframe box, floors drawn on the walls you can see
+ const b=[m.w(r[0],r[1]),m.w(r[2],r[1]),m.w(r[2],r[3]),m.w(r[0],r[3])],lo=b.map(q=>up(q,h0)),hi=b.map(q=>up(q,h1)),px=1/cam.z;
+ const cx=(b[0][0]+b[2][0])/2,cy=(b[0][1]+b[2][1])/2;ctx.lineJoin='round';
+ for(let i=0;i<4;i++){const k=(i+1)%4,mx=(b[i][0]+b[k][0])/2,my=(b[i][1]+b[k][1])/2;if((mx-cx)*(KX-mx)+(my-cy)*(KY-my)<=0)continue;
+  poly([lo[i],lo[k],hi[k],hi[i]]);ctx.fillStyle=o.wall;ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=1.1*px;ctx.stroke();
+  ctx.beginPath();for(let f=1;f<fl;f++){const h=h0+(h1-h0)*f/fl;seg(up(b[i],h),up(b[k],h))}
+  const L=hyp(b[i][0]-b[k][0],b[i][1]-b[k][1]),n=Math.round(L/(cam.z>3?3.4:6.8));if(cam.z>1.7&&!o.open)for(let j=1;j<n;j++){const q=[b[i][0]+(b[k][0]-b[i][0])*j/n,b[i][1]+(b[k][1]-b[i][1])*j/n];seg(up(q,h0),up(q,h1))}
+  ctx.lineWidth=.6*px;ctx.globalAlpha=.6;ctx.stroke();ctx.globalAlpha=1}
+ poly(hi);ctx.fillStyle=o.roof;ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=(o.lw||1.7)*px;ctx.stroke();return hi}
+function drawCar(x,y,h,c,s){ctx.save();ctx.translate(x,y);ctx.rotate(h);if(s)ctx.scale(s,s);const px=1/cam.z;
+ ctx.beginPath();ctx.roundRect(-2.1,-.92,4.2,1.84,.5);ctx.fillStyle='#fffdf7';ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=Math.max(.16,1.3*px);ctx.stroke();
+ if(cam.z>2.2){ctx.beginPath();ctx.moveTo(.75,-.78);ctx.lineTo(.4,0);ctx.lineTo(.75,.78);ctx.moveTo(-1.2,-.75);ctx.lineTo(-1,0);ctx.lineTo(-1.2,.75);ctx.lineWidth=Math.max(.12,.9*px);ctx.stroke()}ctx.restore()}
+function tree(x,y,r,k){ctx.beginPath();for(let i=0;i<=9;i++){const a=i/9*6.283+k,q=r*(i%2?.78:1.05);i?ctx.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q):ctx.moveTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}ctx.moveTo(x-r*.4,y);ctx.lineTo(x+r*.4,y);ctx.moveTo(x,y-r*.4);ctx.lineTo(x,y+r*.4)}
+const LOD=1.45;// below this zoom the city is drawn as an overview
+const hs=n=>{const s=Math.sin(n*127.1)*43758.5;return s-Math.floor(s)};
+function quad(m,u0,v0,u1,v1){poly([m.w(u0,v0),m.w(u1,v0),m.w(u1,v1),m.w(u0,v1)])}
+function ground(){const px=1/cam.z,vx0=cam.x-W/2/cam.z,vx1=cam.x+W/2/cam.z,vy0=cam.y-H/2/cam.z,vy1=cam.y+H/2/cam.z;
+ const g=ctx.createLinearGradient(0,vy0,0,vy1);g.addColorStop(0,'#f1e3d0');g.addColorStop(1,'#f8efe2');ctx.fillStyle=g;ctx.fillRect(vx0,vy0,vx1-vx0,vy1-vy0);
+ ctx.beginPath();const G=14,z=(i,j)=>[i*G+(hs(i*7.3+j*3.1)-.5)*6,j*G+(hs(i*2.7+j*9.1)-.5)*6],i0=Math.floor(vx0/G)-1,i1=Math.ceil(vx1/G)+1,j0=Math.floor(vy0/G)-1,j1=Math.ceil(vy1/G)+1;
+ if(cam.z>=LOD){for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const q=z(i,j);ctx.moveTo(q[0],q[1]);const e=z(i+1,j);ctx.lineTo(e[0],e[1]);const f=z(i,j+1);ctx.moveTo(q[0],q[1]);ctx.lineTo(f[0],f[1])}ctx.strokeStyle='rgba(196,152,64,.34)';ctx.lineWidth=px;ctx.stroke()}
+ // streets
+ const ci0=colAt(vx0-PX),ci1=Math.min(BC,colAt(vx1)+1),rj0=rowAt(vy0-PY),rj1=Math.min(BR,rowAt(vy1)+1),hg=vy1-vy0,wd=vx1-vx0,far=cam.z<LOD;
+ ctx.fillStyle='#e6e0d4';ctx.beginPath();for(let i=ci0;i<=ci1;i++)ctx.rect(X(i)-6.4,vy0,12.8,hg);for(let j=rj0;j<=rj1;j++)ctx.rect(vx0,Y(j)-6.4,wd,12.8);ctx.fill();
+ ctx.fillStyle='#faf6ec';ctx.beginPath();for(let i=ci0;i<=ci1;i++)ctx.rect(X(i)-4.1,vy0,8.2,hg);for(let j=rj0;j<=rj1;j++)ctx.rect(vx0,Y(j)-4.1,wd,8.2);ctx.fill();
+ const c=new Path2D(),d=new Path2D(),s=new Path2D(),w=new Path2D();
+ for(let j=rj0;j<=rj1;j++)for(let i=ci0;i<ci1;i++){const a=X(i)+6,b=X(i+1)-6,y=Y(j);for(const o of[-1,1]){c.moveTo(a,y+o*4.1);c.lineTo(b,y+o*4.1);if(!far){w.moveTo(a,y+o*6.4);w.lineTo(b,y+o*6.4)}}if(far)continue;d.moveTo(a+1,y);d.lineTo(b-1,y);s.moveTo(a-.2,y-.3);s.lineTo(a-.2,y-3.8);s.moveTo(b+.2,y+.3);s.lineTo(b+.2,y+3.8)}
+ for(let i=ci0;i<=ci1;i++)for(let j=rj0;j<rj1;j++){const a=Y(j)+6,b=Y(j+1)-6,x=X(i);for(const o of[-1,1]){c.moveTo(x+o*4.1,a);c.lineTo(x+o*4.1,b);if(!far){w.moveTo(x+o*6.4,a);w.lineTo(x+o*6.4,b)}}if(far)continue;d.moveTo(x,a+1);d.lineTo(x,b-1);s.moveTo(x+.3,a-.2);s.lineTo(x+3.8,a-.2);s.moveTo(x-.3,b+.2);s.lineTo(x-3.8,b+.2)}
+ if(far){ctx.strokeStyle='rgba(95,100,105,.55)';ctx.lineWidth=.9*px;ctx.stroke(c);return}
+ ctx.strokeStyle='rgba(95,100,105,.28)';ctx.lineWidth=px;ctx.stroke(w);ctx.strokeStyle='#5f6469';ctx.lineWidth=1.3*px;ctx.stroke(c);ctx.strokeStyle='#d99a00';ctx.setLineDash([3,3]);ctx.stroke(d);ctx.setLineDash([]);ctx.strokeStyle='#5f6469';ctx.lineWidth=2*px;ctx.stroke(s);
+ // street trees
+ if(cam.z>1.3){ctx.beginPath();for(let i=ci0;i<=ci1;i++)for(let j=rj0;j<rj1;j++)for(let k=0;k<5;k++)for(const o of[-1,1]){const n=(i-C0)*31+(j-R0)*7+k*3+o;if(hs(n)>.25)tree(X(i)+o*8.4,Y(j)+14+k*15+hs(n+5)*4,1.6+hs(n+2)*.7,n)}ctx.strokeStyle='rgba(63,138,63,.85)';ctx.lineWidth=1.2*px;ctx.stroke()}}
+function site(p){ // pavement, stalls, parked cars
+ const px=1/cam.z,c=p.own?'#d2601a':'rgba(112,96,78,.85)';
+ for(const m of p.mods){const a=m.w(0,0),b=m.w(m.W,LD);m.vis=Math.max(a[0],b[0])>V0-30&&Math.min(a[0],b[0])<V1+30&&Math.max(a[1],b[1])>V2-30&&Math.min(a[1],b[1])<V3+30;if(!m.vis)continue;
+  if(p.own){quad(m,.4,.4,m.W-.4,p.rows>1?LD:LD-.4);ctx.fillStyle='rgba(210,96,26,.09)';ctx.fill()}
+  if(p.st==='open'){
+   ctx.fillStyle='#faf6ec';const d=m.ud;
+   quad(m,d-3,-4,d+3,m.hid?m.vp:VA+3);ctx.fill();
+   let u0=d-3;if(!m.hid){for(const s of m.stalls)u0=Math.min(u0,s.u-1.4);quad(m,Math.max(.3,u0-(BT[p.bt].old?4:0)),VA-3,m.W-.5,32.9);ctx.fill();if(!BT[p.bt].old){quad(m,u0,16.3,d-3,VA-3);ctx.fill()}}
+   ctx.beginPath();for(const o of[-3,3]){const q=m.w(d+o,-4),r=m.w(d+o,m.hid?m.vp:o<0&&!BT[p.bt].old?16.3:VA-3);seg(q,r)}ctx.strokeStyle='#5f6469';ctx.lineWidth=1.2*px;ctx.stroke();
+   if(!m.hid){ctx.beginPath();for(const s of m.stalls){const v0=s.fr?16.4:27.6,v1=s.fr?21.6:32.8;seg(m.w(s.u-1.3,v0),m.w(s.u-1.3,v1));seg(m.w(s.u+1.3,v0),m.w(s.u+1.3,v1));seg(m.w(s.u-1.3,s.fr?v0:v1),m.w(s.u+1.3,s.fr?v0:v1))}ctx.strokeStyle='rgba(95,100,105,.7)';ctx.lineWidth=px;ctx.stroke();
+    for(const s of m.stalls)if(s.car){const q=m.w(s.u,s.v);drawCar(q[0],q[1],(s.fr?-1:1)*m.f*Math.PI/2,s.car)}}
+   if(p.pk==='deep'){quad(m,d-3,4,d+3,m.vp);ctx.fillStyle='#d9d4c7';ctx.fill();ctx.beginPath();for(let v=5;v<m.vp;v+=1.7){seg(m.w(d-3,v),m.w(d,v+1));seg(m.w(d,v+1),m.w(d+3,v))}ctx.strokeStyle='#5f6469';ctx.lineWidth=px;ctx.stroke()}
+  }else if(p.st==='land'||p.st==='raze'){ctx.beginPath();for(let k=1;k<m.W/3;k++)seg(m.w(k*3,2),m.w(Math.max(1,k*3-8),LD-2));ctx.strokeStyle='rgba(176,140,84,.5)';ctx.lineWidth=px;ctx.stroke()}
+  else{ctx.beginPath();for(let k=1;k<m.W/6;k++)seg(m.w(k*6,1),m.w(k*6,LD-1));for(let k=1;k<6;k++)seg(m.w(1,k*6),m.w(m.W-1,k*6));ctx.strokeStyle='rgba(194,122,18,.45)';ctx.lineWidth=px;ctx.stroke()}
+  quad(m,.4,.4,m.W-.4,p.rows>1?LD:LD-.4);ctx.strokeStyle=p.own?'#d2601a':'rgba(112,96,78,.35)';ctx.lineWidth=(p.own?2:1)*px;if(p.st==='land')ctx.setLineDash([2,1.5]);ctx.stroke();ctx.setLineDash([]);
+  if(cam.z>1.5&&p.st==='open'){ctx.beginPath();const n=p.lots[0]%9973*13+m.row*5;if(BT[p.bt].old){tree(...m.w(6,20+hs(n)*5),2.2,n);tree(...m.w(2.6,32),1.8,n+1);tree(...m.w(3+hs(n+3)*6,2.6),1.3,n+2)}else for(let u=1.5;u<m.ud-4;u+=6)tree(...m.w(u+hs(n+u)*2,.6),1.1,u);ctx.strokeStyle='rgba(63,138,63,.85)';ctx.lineWidth=1.2*px;ctx.stroke()}
+ }}
+let V0,V1,V2,V3;
+function tall(p){ // anything with height
+ const c=p===sel?'#2a62b0':p.own?'#d2601a':'#70604e',px=1/cam.z;
+ for(const m of p.mods){if(!m.vis)continue;
+  if(p.st==='open'||p.st==='build'||p.st==='raze'){if(!p.bt)continue;const b=BT[p.bt],g=p.st==='open'?1:p.st==='build'?p.pr:1-p.pr,k=p.st==='open'?c:'#c27a12',O={wall:p.st==='open'?'rgba(255,250,240,.93)':'rgba(255,250,240,.35)',roof:p.st==='open'?p.own?'#fdf0e3':'#f3ebdd':'rgba(255,246,225,.4)'};
+   if(p.pk==='covered'&&p.st==='open'){const u0=Math.min(...m.stalls.map(s=>s.u))-1.4,A=(v0,v1,a,b_)=>{const q=[m.w(a,v0),m.w(b_,v0),m.w(b_,v1),m.w(a,v1)].map(z=>up(z,2.7));poly(q);ctx.fillStyle='rgba(236,234,227,.72)';ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=1.3*px;ctx.stroke();ctx.beginPath();for(let u=a+2.6;u<b_;u+=2.6)seg(up(m.w(u,v0),2.7),up(m.w(u,v1),2.7));ctx.lineWidth=.7*px;ctx.stroke()};
+    A(27.6,32.9,u0,m.W-.5);if(!b.old)A(16.3,21.5,u0,m.ud-3.2)}
+   if(p.pk==='garage'){const h=3*p.lv*g,t=box(m,[.8,17,m.W-.8,35],0,h,k==='#c27a12'?k:'#5f6469',Math.max(1,Math.round(p.lv*g)),{...O,roof:'#f4f1e8',open:1});
+    if(p.st==='open'){const n=Math.floor((m.W-3)/2.7),full=m.cap?m.home/m.cap:0;ctx.beginPath();for(let i=0;i<=n;i++)for(const v of[18,29.2]){seg(up(m.w(1.8+i*2.7,v),h),up(m.w(1.8+i*2.7,v+4.8),h))}ctx.strokeStyle='rgba(95,100,105,.6)';ctx.lineWidth=px;ctx.stroke();
+     for(let i=0;i<n;i++)for(const v of[20.4,31.6])if(hs(i*3+v+p.lots[0]%9973)<full){const q=up(m.w(3.15+i*2.7,v),h);drawCar(q[0],q[1],m.f*Math.PI/2*(v<25?-1:1),COL[(i*5+v|0)%COL.length],1+h/camH)}
+     const a=m.w(m.ud-3,17),e=m.w(m.ud+3,17);ctx.beginPath();seg(a,up(a,2.6));seg(e,up(e,2.6));seg(up(a,2.6),up(e,2.6));ctx.strokeStyle='#2a62b0';ctx.lineWidth=2.4*px;ctx.stroke()}}
+   const lift=p.pk==='under'&&!b.old?FH:0;
+   if(lift&&g>.1)box(m,[1,9,m.W-1,30],0,FH,'#5f6469',1,{...O,wall:'rgba(222,219,209,.9)'});
+   for(const r of rects(p.bt,p.pk,m.W)){const n=Math.max(1,Math.round(b.fl*g)),hi=box(m,r,lift,lift+n*FH,k,n,O),h=lift+n*FH;
+    if(p.st==='open'){ctx.beginPath();if(b.old){const a=(r[0]+r[2])/2;seg(up(m.w(a,r[1]),h),up(m.w(a,r[3]),h));for(let v=r[1]+2;v<r[3];v+=2.4){seg(up(m.w(r[0],v),h),up(m.w(r[2],v),h))}}else{const q=[[r[0]+1,r[1]+1],[r[2]-1,r[1]+1],[r[2]-1,r[3]-1],[r[0]+1,r[3]-1]].map(z=>up(m.w(z[0],z[1]),h));for(let i=0;i<4;i++)seg(q[i],q[(i+1)%4]);
+      for(let u=r[0]+4;u<r[2]-3;u+=7){const a=up(m.w(u,(r[1]+r[3])/2-1),h),z=up(m.w(u+2,(r[1]+r[3])/2+1),h);ctx.rect(a[0],a[1],z[0]-a[0],z[1]-a[1])}}ctx.strokeStyle=c;ctx.lineWidth=.8*px;ctx.stroke()}}
+   if(p.pk==='under'&&p.st==='open'){const a=m.w(m.ud-3,9),e=m.w(m.ud+3,9);ctx.beginPath();seg(a,up(a,2.6));seg(e,up(e,2.6));seg(up(a,2.6),up(e,2.6));ctx.strokeStyle='#2a62b0';ctx.lineWidth=2.4*px;ctx.stroke()}
+   if(p.st==='build'&&!b.old){const r=rects(p.bt,p.pk,m.W)[0],h=(b.fl*g+4)*FH+6,a=m.w(r[2]+1.5,(r[1]+r[3])/2),t=up(a,h),an=S.clk*.5,f=1+h/camH;ctx.beginPath();seg(a,t);ctx.moveTo(t[0]-Math.cos(an)*6*f,t[1]-Math.sin(an)*6*f);ctx.lineTo(t[0]+Math.cos(an)*20*f,t[1]+Math.sin(an)*20*f);ctx.strokeStyle='#c27a12';ctx.lineWidth=2.4*px;ctx.stroke()}
+   if(p.st==='raze'){const a=S.clk*.9,r=rects(p.bt,p.pk,m.W)[0],q=m.w((r[0]+r[2])/2+Math.cos(a)*5,(r[1]+r[3])/2+Math.sin(a)*4);ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(a*m.f+Math.PI/2);ctx.fillStyle='#f2c230';ctx.strokeStyle='#2e3338';ctx.lineWidth=1.3*px;for(const z of[[-2,-1.7,4,.8],[-2,.9,4,.8],[-1.6,-1,3.2,2],[2.2,-2,.6,4]]){ctx.beginPath();ctx.rect(...z);ctx.fill();ctx.stroke()}ctx.restore()}
+  }}}
+function overview(c0,c1,r0,r1){const px=1/cam.z,f=new Path2D(),ow=[];
+ for(let y=r0;y<=r1;y++)for(let x=c0;x<=c1;x++){const k=ensure(BK(x,y));k.seen=FR;const bx0=X(x)+RX/2,by0=Y(y)+RY/2;
+  for(const l of k.lots){const p=l.p;if(p.own||TCH.has(p)){if(p.lots[0]===l.id)ow.push(p);continue}const q=p.bt==='house'?[2.5,6,12,15]:p.bt==='duplex'?[2,5,12.5,15.5]:[1.5,3.5,13,15.6],lx=bx0+l.i*LW;
+   if(l.j)f.rect(lx+LW-q[2],by0+BH-q[3],q[2]-q[0],q[3]-q[1]);else f.rect(lx+q[0],by0+q[1],q[2]-q[0],q[3]-q[1])}}
+ ctx.fillStyle='#f3ebdd';ctx.fill(f);ctx.strokeStyle='rgba(112,78,60,.8)';ctx.lineWidth=Math.min(1.1,cam.z*1.6)*px;ctx.stroke(f);
+ ctx.beginPath();for(const p of ow)if(p.own)for(const m of mods(p)){const a=m.w(0,0),b=m.w(m.W,LD);ctx.rect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),m.W,LD)}ctx.fillStyle='rgba(210,96,26,.22)';ctx.fill();ctx.strokeStyle='#d2601a';ctx.lineWidth=1.4*px;ctx.stroke();
+ if(cam.z>.45){const g={};for(const c of CARS){(g[c.col]=g[c.col]||[]).push(c)}for(const k in g){ctx.beginPath();for(const c of g[k]){const a=Math.cos(c.h)*2.1,b=Math.sin(c.h)*2.1;ctx.moveTo(c.x-a,c.y-b);ctx.lineTo(c.x+a,c.y+b)}ctx.strokeStyle=k;ctx.lineWidth=1.9;ctx.stroke()}}
+ ow.sort((a,b)=>{const u=a.mods||mods(a),v=b.mods||mods(b),s=u[0].w(0,18),t=v[0].w(0,18);return hyp(t[0]-KX,t[1]-KY)-hyp(s[0]-KX,s[1]-KY)});
+ for(const p of ow){if(!p.bt||p.st==='raze')continue;const c=p===sel?'#2a62b0':p.own?'#d2601a':'#70604e',g=p.st==='build'?p.pr:1,O={wall:'#ecc7a6',roof:p.own?'#fdf0e3':'#f3ebdd',open:1,lw:1.1};for(const m of mods(p)){if(p.pk==='garage')box(m,[.8,17,m.W-.8,35],0,3*p.lv*g,'#5f6469',1,{...O,wall:'#dedbd1',roof:'#f4f1e8'});for(const q of rects(p.bt,p.pk,m.W))box(m,q,0,BT[p.bt].fl*FH*g+.1,c,1,O)}}
+ if(sel)for(const m of mods(sel)){quad(m,.2,.2,m.W-.2,LD-.2);ctx.strokeStyle='#2a62b0';ctx.lineWidth=3*px;ctx.stroke()}
+ if(bld)for(const m of bld.gp.mods){quad(m,.2,.2,m.W-.2,LD-.2);ctx.strokeStyle='#2a62b0';ctx.lineWidth=3*px;ctx.stroke()}}
+function draw(){ctx.setTransform(DP*cam.z,0,0,DP*cam.z,(W/2-cam.x*cam.z)*DP,(H/2-cam.y*cam.z)*DP);
+ KX=cam.x;KY=cam.y;camH=Math.max(250,1.15*Math.max(W,H)/cam.z);V0=cam.x-W/2/cam.z;V1=cam.x+W/2/cam.z;V2=cam.y-H/2/cam.z;V3=cam.y+H/2/cam.z;
+ FR++;ground();const VP=[],c0=colAt(V0-60),c1=colAt(V1+60),r0=rowAt(V2-60),r1=rowAt(V3+60);
+ if(cam.z<LOD){overview(c0,c1,r0,r1);return}
+ for(let y=r0;y<=r1;y++)for(let x=c0;x<=c1;x++){const k=ensure(BK(x,y));k.seen=FR;for(const l of k.lots)if(l.p.lots[0]===l.id){mods(l.p);VP.push(l.p)}}
+ for(const p of VP)site(p);
+ for(const c of CARS)if(c.x>V0-4&&c.x<V1+4&&c.y>V2-4&&c.y<V3+4)drawCar(c.x,c.y,c.h,c.col);
+ const o=VP.map(p=>{const m=p.mods[0],a=m.w(m.W/2,p.rows>1?LD:LD/2);return[hyp(a[0]-KX,a[1]-KY),p]}).sort((a,b)=>b[0]-a[0]);for(const q of o)tall(q[1]);
+ const px=1/cam.z;
+ if(sel&&!bld)for(const m of mods(sel)){quad(m,.2,.2,m.W-.2,LD-.2);ctx.strokeStyle='#2a62b0';ctx.lineWidth=3*px;ctx.stroke()}
+ if(bld){const p=bld.gp;for(const m of p.mods){m.vis=true;quad(m,.2,.2,m.W-.2,LD-.2);ctx.fillStyle='rgba(42,98,176,.1)';ctx.fill();ctx.strokeStyle='#2a62b0';ctx.lineWidth=3*px;ctx.stroke();
+   if(p.pk==='garage')box(m,[.8,17,m.W-.8,35],0,3*p.lv,'#2a62b0',p.lv,{wall:'rgba(207,224,244,.35)',roof:'rgba(207,224,244,.45)',open:1});
+   for(const r of rects(p.bt,p.pk,m.W))box(m,r,0,BT[p.bt].fl*FH+(p.pk==='under'?FH:0),'#2a62b0',BT[p.bt].fl,{wall:'rgba(207,224,244,.35)',roof:'rgba(207,224,244,.5)'})}}
+ // signs
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const p of VP){if(!p.own||!p.mods[0].vis)continue;let t=p.st==='land'?'Tap to build':p.st==='open'?(cam.z>1.5?Math.round(p.units*p.occ)+'/'+p.units:''):Math.round(p.pr*100)+'%';if(!t||bld&&bld.sp.ids.includes(p.lots[0]))continue;
+  const m=p.mods[0],a=m.w(p.st==='open'?(m.W-9)/2:m.W/2,p.rows>1?LD:p.st==='open'?9:18),q=up(a,p.st==='open'?BT[p.bt].fl*FH:0),f=13*px;ctx.font='800 '+f+'px "Roboto Condensed","Arial Narrow",sans-serif';const w=ctx.measureText(t).width+8*px;
+  ctx.beginPath();ctx.roundRect(q[0]-w/2,q[1]-f*.7,w,f*1.4,4*px);ctx.fillStyle='#eceae3';ctx.fill();ctx.strokeStyle=p.st==='open'&&p.occ<.7?'#c8362b':'#9d9a8f';ctx.lineWidth=1.3*px;ctx.stroke();ctx.fillStyle='#2e3338';ctx.fillText(t,q[0],q[1]+f*.05)}}
+/* ---------- panels ---------- */
+let sheetMode='';const sh=$('sheet');
+const row=(k,v,c)=>'<div class="chip '+(c||'')+'"><span class="k">'+k+'</span><span class="v">'+v+'</span></div>';
+const pc=v=>Math.round(v*100)+'%',p1=v=>(v*100).toFixed(1)+'%';
+function open_(h){const y=sh.scrollTop;sh.innerHTML=h;sh.classList.add('on');sh.scrollTop=y;sh.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{snd('tap');A[b.dataset.a](b.dataset.v)})}
+function close_(){sel=null;bld=null;sheetMode='';sh.classList.remove('on')}
+const head=(t,s)=>'<div class="hd"><div class="t">'+t+'<div class="s">'+s+'</div></div><button class="x" data-a="close" aria-label="Close">X</button></div>';
+function refresh(){if(sheetMode==='lot')lotSheet();else if(sheetMode==='bank')bankSheet()}
+function where(b){const c=b%BC-C0-1,w=(b/BC|0)-R0-1;if(!c&&!w)return'your first block';const o=[];if(c)o.push(Math.abs(c)+(c>0?' east':' west'));if(w)o.push(Math.abs(w)+(w>0?' south':' north'));return'block '+o.join(', ')}
+function traffic(d){return d<1.5?'Flowing':d<2?'Slow':'Jammed'}
+function lotSheet(){const p=sel;if(!p){close_();return}sheetMode='lot';const l=LOT[p.lots[0]],nm=(p.lots.length>1?p.lots.length+' lots':'Lot '+(l.id%8+1))+', '+where(l.b);
+ if(p.st==='land')return startBuild(l);
+ if(p.st!=='open')return open_(head(p.st==='raze'?'Bulldozing':'Building '+BT[p.bt].n,nm)+'<div class="rows">'+row('Done','<span id="lvPr">'+pc(p.pr)+'</span>')+(p.st==='build'?row('Units',p.units):'')+'</div>');
+ const b=BT[p.bt];let h=head(b.n,nm+(p.own?', yours':', for sale'));
+ h+='<div class="rows">'+row('Units',p.units)+row('Rented','<span id="lvOcc">'+pc(p.occ)+'</span>',p.occ<.7?'bad':'')+row('Parking',p.stalls+', needs '+Math.ceil(p.units*NEED),p.fit<1?'bad':'')+row('Parking type',PK[p.pk].n+(p.lv>1?', '+p.lv+' levels':''))+row('Net / yr','<span id="lvNet">'+m$(netYr(p))+'</span>')+row('Driveway',traffic(p.delay),p.delay>=2?'bad':'')+'</div>';
+ if(p.own){h+=h2('Rent')+'<div class="step"><button data-a="rent" data-v="-1" aria-label="Lower rent">-</button><div class="m">$'+Math.round(b.rent*p.rl*PK[p.pk].b).toLocaleString('en-US')+' a month</div><button data-a="rent" data-v="1" aria-label="Raise rent">+</button></div>';
+  const why=[];if(p.fit<1)why.push('Short on parking, so some units sit empty.');if(p.rl>1.08)why.push('High rent is scaring off renters.');if(p.delay>=2)why.push('Cars are backing up getting home.');if(why.length)h+='<div class="note"><b>'+why.join(' ')+'</b></div>';
+  h+='<div class="act">'+(p.pk==='surface'&&unlocked(PK.covered)?'<button data-a="cover"'+(power()<p.stalls*4500?' disabled':'')+'>Cover parking<br>'+m$(p.stalls*4500)+'</button>':'')+'<button class="no" data-a="raze"'+(power()<razeCost(p)?' disabled':'')+'>'+(p.sure?'Tap again<br>to bulldoze':'Bulldoze<br>'+m$(razeCost(p)))+'</button><button data-a="sell"'+(own()<2||p.st!=='open'?' disabled':'')+'>'+(p.sureS?'Tap again<br>to sell':'Sell<br>'+m$(value(p)*.94))+'</button></div>'}
+ else{const c=price(p),pw=power();h+='<div class="rows">'+row('ROI at this price',p1(netYr(p)/c))+row('You can spend',m$(pw),pw<c?'bad':'good')+'</div><div class="act"><button class="go" data-a="buy"'+(pw<c?' disabled':'')+'>Buy '+m$(c)+'</button></div>';if(pw>=c&&S.cash<c)h+='<div class="note">Uses your cash and borrows '+m$(c-Math.max(0,S.cash))+' from the bank.</div>'}
+ open_(h)}
+const h2=t=>'<div class="lbl">'+t+'</div>';
+function startBuild(l){const sp=spans(l);let k=bld&&bld.sp.ids.length;bld={l,sps:sp,sp:sp.find(s=>s.ids.length===k)||sp[sp.length-1],bt:bld?bld.bt:null,pk:bld?bld.pk:null};buildSheet()}
+const can=(bt)=>unlocked(BT[bt])&&bld.sp.ids.length>=BT[bt].min;
+function best(bt){let b=null;for(const k of PKS)if(unlocked(PK[k])){const q=quote(bld.sp,bt,k);if(!b||q.roi>b.q.roi)b={k,q}}return b}
+function buildSheet(){sheetMode='build';const B=bld;if(!B.bt||!can(B.bt)){let t=null;for(const k of NEW)if(can(k))for(const z of PKS)if(unlocked(PK[z])){const q=quote(B.sp,k,z),a=q.cost<=power(),ta=t&&t.q.cost<=power();if(!t||a&&(!ta||q.roi>t.q.roi)||!a&&!ta&&q.cost<t.q.cost)t={bt:k,k:z,q}}B.bt=t.bt;B.pk=t.k}
+ if(!B.pk)B.pk=best(B.bt).k;
+ const q=quote(B.sp,B.bt,B.pk),rs=B.sp.rows;B.gp={lots:B.sp.ids,bt:B.bt,pk:B.pk,st:'ghost',rows:rs,lv:q.lv,units:q.units};B.gp.mods=[...new Set(B.sp.ids.map(i=>LOT[i].j))].map(r=>mkMod(B.gp,r));
+ let h=head('Build here',where(B.l.b)[0].toUpperCase()+where(B.l.b).slice(1));
+ h+=h2('Land')+'<div class="op">'+B.sps.map((s,i)=>'<button data-a="bsz" data-v="'+i+'" class="'+(s===B.sp?'on':'')+'">'+(s.ids.length===8?'Whole block':s.ids.length+(s.ids.length>1?' lots':' lot'))+'<small>'+(s.rows>1?s.cols+' wide, street to street':s.cols+' wide')+'</small></button>').join('')+'</div>';
+ h+=h2('Building')+'<div class="op">'+NEW.map(k=>{const b=BT[k],u=unlocked(b);if(!u)return'<button class="lk" disabled>'+b.n+'<small>at '+b.at+' units</small></button>';if(B.sp.ids.length<b.min)return'<button class="lk" disabled>'+b.n+'<small>needs '+b.min+' lots</small></button>';return'<button data-a="bbt" data-v="'+k+'" class="'+(k===B.bt?'on':'')+'">'+b.n+'<small>'+b.fl+' floors, '+p1(best(k).q.roi)+' ROI</small></button>'}).join('')+'</div>';
+ h+=h2('Parking')+'<div class="op">'+PKS.map(k=>{const b=PK[k];if(!unlocked(b))return'<button class="lk" disabled>'+b.n+'<small>at '+b.at+' units</small></button>';const z=quote(B.sp,B.bt,k);return'<button data-a="bpk" data-v="'+k+'" class="'+(k===B.pk?'on':'')+'">'+b.n+'<small>'+z.units+' units, '+p1(z.roi)+'</small></button>'}).join('')+'</div>';
+ const pw=power();h+='<div class="rows">'+row('Units',q.units)+row('Units / acre',Math.round(q.units/(B.sp.ids.length*ACRE)))+row('Parking',q.stalls+', needs '+q.need,q.fit<1?'bad':'good')+row('Expected rented',pc(.97*parkCap(q.fit)),q.fit<1?'bad':'')+row('Net / yr',m$(q.net))+row('ROI with land',p1(q.roi))+row('You can spend',m$(pw),pw<q.cost?'bad':'good')+row('Build time',q.dur<1?Math.round(q.dur*12)+' months':q.dur.toFixed(1)+' years')+'</div>';
+ h+='<div class="act stick"><button class="go" data-a="build"'+(pw<q.cost?' disabled':'')+'>Build '+m$(q.cost)+'</button></div>';open_(h)}
+function bankSheet(){sheetMode='bank';sel=null;bld=null;const c=credit();open_(head('Bank','6.5% interest a year')+'<div class="rows">'+row('Cash',m$(S.cash))+row('Debt',m$(S.debt))+row('Can still borrow',m$(c))+row('Interest / yr',m$(S.debt*.065))+row('Property value',m$(sumVal()))+row('Yours after debt',m$(sumVal()+S.cash-S.debt))+'</div><div class="act"><button data-a="repay" data-v=".5"'+(S.debt<1||S.cash<1?' disabled':'')+'>Pay half</button><button data-a="repay" data-v="1"'+(S.debt<1||S.cash<1?' disabled':'')+'>Pay all I can</button></div><div class="note">Buying and building spend cash first, then borrow the rest. The bank lends up to 68% of what your property is valued at.</div>')}
+function goalSheet(){sheetMode='goal';sel=null;bld=null;open_(head('Goals',S.goal+' of '+GO.length+' done')+'<div class="rows" style="grid-template-columns:1fr">'+GO.map((g,i)=>row((i<S.goal?'Done. ':i===S.goal?'Next. ':'')+g[0],m$(g[2]),i<S.goal?'good':'')).join('')+'</div>')}
+const A={close:close_,buy:()=>buy(sel),
+ raze:()=>{if(!sel.sure){sel.sure=true;setTimeout(()=>{},0);lotSheet();return}sel.sure=false;raze(sel)},
+ sell:()=>{if(!sel.sureS){sel.sureS=true;lotSheet();return}sel.sureS=false;sellP(sel)},
+ rent:v=>{sel.rl=clamp(+(sel.rl+v*.05).toFixed(2),.7,1.5);lotSheet()},
+ cover:()=>{const p=sel,c=p.stalls*4500;if(pay(c)){p.pk='covered';p.inv+=c;p.built+=c;stat(p);snd('build');tally();save();lotSheet()}},
+ bsz:v=>{bld.sp=bld.sps[v];if(!can(bld.bt))bld.bt=null;buildSheet()},bbt:v=>{bld.bt=v;bld.pk=best(v).k;buildSheet()},bpk:v=>{bld.pk=v;buildSheet()},build,
+ repay:v=>{const a=Math.min(S.debt,Math.max(0,S.cash)*v);S.cash-=a;S.debt-=a;snd('cash');tally();bankSheet()}};
+let tkT=0;function say(t,bad){const k=$('ticker');k.textContent=t;k.className=bad?'bad':'';tkT=performance.now()+4200}
+function hud(){$('cCash').textContent=m$(S.cash);$('cNet').textContent=m$(S.net);$('cRoi').textContent=p1(S.roi);$('cUnits').textContent=S.units.toLocaleString('en-US');$('cDen').textContent=S.den.toFixed(1);$('cYr').textContent='Year '+(1+Math.floor(S.day));
+ const h=S.day%1*24,hh=Math.floor(h),mm=Math.floor(h%1*6)*10;$('cTime').textContent=(hh%12||12)+':'+String(mm).padStart(2,'0')+(hh<12?' am':' pm');
+ const a=$('lvOcc');if(a&&sel)a.textContent=pc(sel.occ);const b=$('lvNet');if(b&&sel)b.textContent=m$(netYr(sel));const c=$('lvPr');if(c&&sel)c.textContent=pc(sel.pr||0);
+ if(performance.now()>tkT){const g=GO[S.goal];if(S.cash<0&&credit()<=0){say('Out of cash and credit. Sell something or lower rent to fill units.',1);tkT=0}else if(g){const k=$('ticker');k.className='';k.textContent='Next: '+g[0]}else $('ticker').className='off'}}
+/* ---------- touch ---------- */
+const pt=new Map();let mv=0,pd=0;
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===1)mv=0;else{mv=99;const a=[...pt.values()];pd=hyp(a[0][0]-a[1][0],a[0][1]-a[1][1])}});
+cv.addEventListener('pointermove',e=>{const o=pt.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1],n=pt.size;mv+=hyp(dx,dy);o[0]=e.clientX;o[1]=e.clientY;if(mv<8)return;cam.x-=dx/cam.z/n;cam.y-=dy/cam.z/n;
+ if(n===2){const a=[...pt.values()],d=hyp(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pd)zoom(d/pd,(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2);pd=d}lim()});
+const end=e=>{if(!pt.has(e.pointerId))return;pt.delete(e.pointerId);pd=0;if(e.type==='pointerup'&&mv<8&&!pt.size)tap(e.clientX,e.clientY)};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY);lim()},{passive:false});
+function zoom(f,x,y){const z=clamp(cam.z*f,zMin(),12);f=z/cam.z;cam.x+=(x-W/2)/cam.z*(1-1/f);cam.y+=(y-H/2)/cam.z*(1-1/f);cam.z=z}
+const zMin=()=>Math.sqrt(W*H/6.6e6);
+function lim(){fly=null;cam.x=clamp(cam.x,X(2),X(BC-2));cam.y=clamp(cam.y,Y(2),Y(BR-2))}
+function tap(x,y){const wx=cam.x+(x-W/2)/cam.z,wy=cam.y+(y-H/2)/cam.z;
+ if(cam.z<.8){close_();flyTo(wx,wy,2.4);return} // a tap on the overview flies down to that spot
+ for(const l of ensure(BK(colAt(wx),rowAt(wy))).lots){const a=bx(l.b)+l.i*LW,b=by(l.b)+l.j*LD;if(wx>=a&&wx<a+LW&&wy>=b&&wy<b+LD){if(bld&&!bld.sp.ids.includes(l.id))bld=null;if(sel){sel.sure=sel.sureS=false}sel=l.p;if(sel.st!=='land')bld=null;snd('tap');sh.scrollTop=0;lotSheet();
+   const py=(b+LD/2-cam.y)*cam.z+H/2,lim2=H-sh.offsetHeight-60;if(py>lim2)glide=(py-Math.max(130,lim2-70))/cam.z;return}}close_()}
+let glide=0;
+/* ---------- save ---------- */
+const KEY='apartment-complex-simulator';
+function save(){try{const n=(v,k)=>v===undefined?v:+(+v).toFixed(k);localStorage.setItem(KEY,JSON.stringify({v:2,S,P:[...TCH].map(p=>({lots:p.lots,bt:p.bt,pk:p.pk,own:p.own,st:p.st,occ:n(p.occ,3),rl:p.rl,delay:n(p.delay,2),inv:n(p.inv,0),built:n(p.built,0),pr:n(p.pr,3),dur:n(p.dur,3)}))}))}catch(_){}}
+function load(){try{const raw=localStorage.getItem(KEY),d=JSON.parse(raw);if(!d||d.v!==1&&d.v!==2)return false;
+ if(d.v===1){localStorage.setItem(KEY+'-v1',raw);d.S.seed=R()*1e9|0;for(const p of d.P)p.lots=p.lots.map(i=>B0(i>>3)*8+i%8)} // the first version had 12 blocks, they land in the middle of the new map
+ reset();S=d.S;for(const p of d.P){for(const i of p.lots){ensure(i>>3);LOT[i].p=p}TCH.add(p);stat(p)}tally();
+ let me=null;for(const p of OWN)if(!me||p.units>me.units)me=p;cam.z=Math.max(2.4,Math.min(innerWidth/130,5));if(me){const q=mkMod(me,LOT[me.lots[0]].j).w(12,14);cam.x=q[0];cam.y=q[1]}else{cam.x=bx(B0(4));cam.y=by(B0(4))}region(1);return true}catch(_){return false}}
+/* ---------- run ---------- */
+const SP=[1,3,8,0];let spI=0,run=false,acc=0,last=0,tH=0,tS=0;
+let bz=0;function tick(dt){S.day+=dt/DAY;S.clk+=dt;bz+=dt;if(bz>.16){stepBiz(bz);bz=0}trips(dt);stepCars(dt)}
+function loop(t){const f=Math.min(.05,(t-last)/1000||0);last=t;if(run){acc+=f*SP[spI];let n=0;const t0=performance.now();while(acc>=1/30&&n++<14){tick(1/30);acc-=1/30;if(performance.now()-t0>22){acc=0;break}}if(acc>.5)acc=0}
+ if(glide){const g=glide*Math.min(1,f*8);cam.y+=g;glide-=g;if(Math.abs(glide)<.1)glide=0}
+ if(fly){const g=Math.min(1,f*6);cam.x+=(fly.x-cam.x)*g;cam.y+=(fly.y-cam.y)*g;cam.z*=Math.pow(fly.z/cam.z,g);if(hyp(fly.x-cam.x,fly.y-cam.y)<.5&&Math.abs(cam.z-fly.z)<.02)fly=null}
+ region();draw();if(t>tH){tH=t+200;if(run)goals();hud()}if(t>tS){tS=t+8000;if(run)save()}requestAnimationFrame(loop)}
+$('bSpd').onclick=()=>{spI=(spI+1)%4;$('bSpd').textContent=SP[spI]?SP[spI]+'x':'Paused';$('bSpd').classList.toggle('on',SP[spI]>0);snd('tap')};
+let fly=null;function flyTo(x,y,z){fly={x,y,z};glide=0}
+$('bHome').onclick=()=>{snd('tap');let b=null;for(const p of OWN)if(!b||p.units>b.units)b=p;if(!b)return;const q=mods(b)[0].w(b.mods[0].W/2,18);flyTo(q[0],q[1],Math.max(2.4,Math.min(W/130,3.4)))};
+$('bBank').onclick=()=>sheetMode==='bank'?close_():bankSheet();$('bGoal').onclick=()=>sheetMode==='goal'?close_():goalSheet();
+$('bSnd').onclick=()=>{SND=!SND;if(SND){AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();snd('cash')}$('bSnd').classList.toggle('on',SND)};
+$('bMenu').onclick=()=>{run=false;save();$('start').classList.remove('hide');$('bGo').textContent='Keep playing'};
+$('bGo').onclick=()=>{run=true;$('start').classList.add('hide')};
+let nSure=false;$('bNew').onclick=()=>{if(had&&!nSure){nSure=true;$('bNew').textContent='Tap again to erase';return}nSure=false;$('bNew').textContent='New game';close_();newGame();save();had=true;$('bGo').onclick()};
+addEventListener('resize',size);document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)save()});
+size();let had=load();if(had)$('bGo').textContent='Keep playing';else newGame();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

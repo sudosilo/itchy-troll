@@ -6,7 +6,6 @@ It tracks each shirt from idea to design to draft to live on a stage board, keep
 
 Live at sudosilo.github.io/2026-12-13-orange-shirts/
 
-Latest change
-2026-12-16, v2026.12.16d. Added the Freak In The Weights shirt, an AI escalation of freak in the sheets ending in a temperature slider blown past max, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+Latest change. 2026-12-19, v2026.12.19n. Forced Browsing now has IDOR at the bottom with Insecure Direct Object Reference underneath.
 
 See CHANGELOG.md for the full history.

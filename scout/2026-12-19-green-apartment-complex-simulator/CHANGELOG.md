@@ -1,0 +1,1 @@
+2026-12-19, v2026.12.19. Created Apartment Complex Simulator with land, buildings, parking, rent and a bank. Later the same day the map grew to 1,000 by 1,000 blocks and gained an overview and a Home button.
