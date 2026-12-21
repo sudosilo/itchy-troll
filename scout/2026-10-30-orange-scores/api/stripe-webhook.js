@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const M = require('./_mh.js');
 const PACK = require('./mh-buy.js').PACK;
+const L = require('./_lib.js');
 
 // Stripe calls this after a payment. The signature proves the call came from Stripe.
 function rawBody(req) {
@@ -40,7 +41,15 @@ module.exports = async function (req, res) {
   const types = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
   if (types.indexOf(ev.type) === -1 || !s || s.payment_status !== 'paid') return out(200, 'ignored');
   const uid = s.client_reference_id;
-  if (!/^[0-9a-f-]{36}$/.test(String(uid || ''))) return out(200, 'no_player');
+  if (!/^[0-9a-f-]{36}$/.test(String(uid || ''))) {
+    // One money donation from the shared footer: the reference is the site name.
+    const ref = String(uid || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 120) || 'unknown';
+    try {
+      const first = (await L.redis([['SET', 'omsession:' + s.id, '1', 'NX', 'EX', '3456000']]))[0];
+      if (first) await L.redis([['HINCRBY', 'onemoney:paid', ref, 1], ['HINCRBY', 'onemoney:cents', ref, Number(s.amount_total) || 0]]);
+      return out(200, 'one_money_recorded');
+    } catch (e) { return out(500, 'retry'); }
+  }
   if (s.currency !== 'usd' || s.amount_total !== PACK.cents) return out(200, 'wrong_amount');
   try {
     await M.rpc('mh_credit', { p_session: s.id, p_uid: uid, p_tokens: PACK.tokens, p_cents: s.amount_total });

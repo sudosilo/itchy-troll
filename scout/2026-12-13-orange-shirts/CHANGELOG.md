@@ -1,3 +1,15 @@
+2026-12-21, v2026.12.21. Added USB C To Shining C, a short cable with a C plug on both ends, and Oh Really, a sweating person and a broken thermometer in a puddle of mercury, both as finished designs with print files and screen print vectors.
+
+2026-12-20, v2026.12.20e. Added Rotisserie Chicken Merry-Go-Round as an idea: a rotisserie chicken as a chicken on a merry-go-round, going around in circles.
+
+2026-12-20, v2026.12.20d. Added The 1990s Called They Want Their Statistics Back, type only, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-20, v2026.12.20c. Ham Birder bottom bun and tomato now match the top bun width, and the bottom bun is taller and rounder.
+
+2026-12-20, v2026.12.20b. Added Ham Birder, a hamburger where the patty is a whole chicken sitting in the bun, HAM BIRDER underneath, with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
+2026-12-20, v2026.12.20. Added Bird Walk, a boardwalk seen from behind with the ocean past the rail, a crowd of seagulls on the handrail and a few flying, BIRD WALK underneath, with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
 2026-12-19, v2026.12.19n. Forced Browsing now has IDOR at the bottom with Insecure Direct Object Reference underneath.
 
 2026-12-19, v2026.12.19m. Forced Browsing heading now includes CWE-425.

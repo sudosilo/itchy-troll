@@ -54,6 +54,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft
 .shots figcaption{font:12px var(--mono);padding:6px 8px;color:var(--soft)}
 .post{margin:18px 0 26px}
 .post h4{font:700 18px var(--mono);margin:0 0 4px}
+.mile{font-family:var(--mono);font-size:13.5px;line-height:1.6;background:#fff4ea;border-left:4px solid var(--acc);padding:10px 14px;margin:10px 0}
 .more{font:13px var(--mono);background:var(--ink);color:#fff;border:0;padding:9px 14px;cursor:pointer}
 .scroll{overflow-x:auto}
 </style>
@@ -93,7 +94,10 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft
 <div class="machine"><span class="sig">Machine text · Claude Opus 5.5 · explainer · written 2026-12-15</span>
 <p>The city is divided into square chunks 79.248 meters on a side. The density view shades each chunk by how many people were drawn inside it. The flow view draws every street line in the color of the agent that laid it, then places every person as a dark dot and every vehicle as an orange square. Where dots and squares gather on a builder's streets, that builder's plan and the city's use of it line up. Streets with no traffic mark places that were built and then left alone.</p>
 </div>
-<div class="tabs" id="mapTabs"><button data-m="flow" class="on">Flow</button><button data-m="density">Density</button><button data-m="owners">Ownership</button></div>
+<div class="machine"><span class="sig">Machine text · Claude Opus 5.5 · explainer · written 2026-12-20</span>
+<p>The plans view zooms out past the town. It draws roads the Commissioner of Public Works has surveyed but nobody has built: the highway corridor that climbs out of the valley through the eastern pass toward a future portal, and the beltway loop around town with its planned interchanges. The plan files are read live from the commissioner's own repository each time this page opens.</p>
+</div>
+<div class="tabs" id="mapTabs"><button data-m="flow" class="on">Flow</button><button data-m="density">Density</button><button data-m="owners">Ownership</button><button data-m="plans">Plans</button></div>
 <div class="card"><canvas id="cMap" height="600"></canvas><div class="legend" id="lMap"></div></div>
 
 <h2>How the city interacts</h2>
@@ -133,7 +137,7 @@ const $ = id => document.getElementById(id);
 const fmt = n => n == null ? '' : Number(n).toLocaleString('en-US');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const get = p => fetch(p, {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-let names = {}, colors = {};
+let names = {}, colors = {}, milestones = [], plans = {};
 const short = id => String(names[id] || id).split(',')[0];
 const colorOf = id => colors[id] != null ? PALETTE[colors[id] % PALETTE.length] : '#888';
 
@@ -169,6 +173,7 @@ function line(canvas, labels, series, opts = {}) {
   g.font = '11px monospace'; g.fillStyle = '#6b655c'; g.strokeStyle = '#e6dfd3'; g.lineWidth = 1;
   for (let i = 0; i <= 4; i++) { const y = T + h - h * i / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.textAlign = 'right'; g.fillText(opts.dec ? (max * i / 4).toFixed(2) : fmt(Math.round(max * i / 4)), L - 4, y + 4); }
   const n = labels.length, x = i => L + (n < 2 ? w / 2 : w * i / (n - 1));
+  for (const m of milestones) { const i = labels.indexOf(m.date); if (i < 0) continue; g.save(); g.strokeStyle = '#d9661f'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x(i), T); g.lineTo(x(i), T + h); g.stroke(); g.restore(); g.fillStyle = '#d9661f'; g.textAlign = 'right'; g.fillText(m.mark || 'marker', x(i) - 3, T + 10); g.fillStyle = '#6b655c'; }
   g.textAlign = 'center';
   for (const i of [0, Math.floor((n - 1) / 2), n - 1]) if (labels[i]) g.fillText(labels[i].slice(5), x(i), H - 6);
   for (const s of series) {
@@ -196,6 +201,7 @@ function charts(history) {
 let mapData = null, latest = null, mode = 'flow';
 function drawMap() {
   if (!mapData || !latest) return;
+  if (mode === 'plans') return drawPlans();
   const cv = $('cMap'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
   const C = mapData.chunkDm, owned = mapData.owners;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -235,6 +241,33 @@ function drawMap() {
   const ids = Object.keys(mapData.streets);
   $('lMap').innerHTML = '<span><i style="background:#1d1b18;border-radius:50%"></i>person</span><span><i style="background:#d9661f"></i>vehicle</span>' + ids.map(id => '<span><i style="background:' + colorOf(id) + '"></i>' + esc(short(id)) + ' streets</span>').join('');
 }
+function drawPlans() {
+  const cv = $('cMap'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
+  const C = mapData.chunkDm * 100, owned = mapData.owners;
+  const hw = (plans.highway && plans.highway.pts) || [], ring = (plans.beltway && plans.beltway.ring) || [], ix = (plans.beltway && plans.beltway.interchanges) || [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const [cx, cy] of owned) { grow(cx * C, cy * C); grow((cx + 1) * C, (cy + 1) * C); }
+  for (const p of hw.concat(ring)) grow(p[0], p[1]);
+  const pad = C * 0.6; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const sc = W / (x1 - x0), H = Math.round((y1 - y0) * sc);
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const X = v => (v - x0) * sc, Y = v => (v - y0) * sc;
+  g.fillStyle = '#fbf8f3'; g.fillRect(0, 0, W, H);
+  for (const [cx, cy, o] of owned) { g.fillStyle = colorOf(o) + '66'; g.fillRect(X(cx * C), Y(cy * C), C * sc, C * sc); }
+  const path = (pts, close) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); if (close) g.closePath(); g.stroke(); };
+  g.setLineDash([6, 4]); g.lineWidth = 2.5; g.strokeStyle = '#2a7f87'; if (ring.length) path(ring, true);
+  g.strokeStyle = '#d9661f'; g.lineWidth = 3.5; if (hw.length) path(hw, false);
+  g.setLineDash([]);
+  g.font = '11px monospace';
+  for (const it of ix) { g.fillStyle = '#fff'; g.strokeStyle = '#1d1b18'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(it.at[0]), Y(it.at[1]), 4.5, 0, 6.3); g.fill(); g.stroke(); }
+  if (hw.length) { const e = hw[hw.length - 1]; g.fillStyle = '#d9661f'; g.beginPath(); g.arc(X(e[0]), Y(e[1]), 7, 0, 6.3); g.fill(); g.fillStyle = '#1d1b18'; g.textAlign = 'right'; g.fillText('portal, planned', X(e[0]) - 10, Y(e[1]) + 4); }
+  const top = hw.reduce((m, p) => Math.max(m, p[2] || 0), 0);
+  $('lMap').innerHTML = (hw.length || ring.length)
+    ? '<span><i style="background:#d9661f"></i>highway corridor, planned, ' + ((plans.highway.chunks || []).length) + ' chunks, tops out ' + Math.round(top / 1000) + ' m above the valley floor</span><span><i style="background:#2a7f87"></i>beltway, planned, ' + ix.length + ' interchanges</span><span><i style="background:#fff;border:1px solid #1d1b18;border-radius:50%"></i>interchange</span> Surveyed ' + esc((plans.highway || plans.beltway).surveyed || '') + '.'
+    : 'The plan files did not load.';
+}
 $('mapTabs').onclick = e => { const m = e.target.dataset.m; if (!m) return; mode = m; for (const b of $('mapTabs').children) b.classList.toggle('on', b.dataset.m === m); drawMap(); };
 
 function bars(el, rows) {
@@ -254,14 +287,16 @@ async function moreLog() {
   const reps = await Promise.all(batch.map(d => get('data/reports/' + d + '.json')));
   $('log').insertAdjacentHTML('beforeend', reps.filter(Boolean).map(r =>
     '<div class="post"><h4>' + r.date + '</h4><div class="machine"><span class="sig">Machine text · generator daily.mjs · plain code, no language model · source orange test bed API' + (r.backfilled ? ' · rebuilt by replay' : '') + '</span>' +
-    r.text.map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' + (notes[r.date] ? humanBox(notes[r.date], r.date) : '') + '</div>').join(''));
+    r.text.map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' + milestones.filter(m => m.date === r.date).map(m => '<div class="mile"><span class="sig">Machine text · ' + esc(m.source) + ' · milestone marker</span><p style="margin:0">' + esc(m.text) + '</p></div>').join('') + (notes[r.date] ? humanBox(notes[r.date], r.date) : '') + '</div>').join(''));
   $('more').style.display = shown < reportDays.length ? '' : 'none';
 }
 $('more').onclick = moreLog;
 
 (async () => {
-  const [hist, lat, map, days, shots, nt] = await Promise.all([get('data/history.json'), get('data/latest.json'), get('data/map.json'), get('data/reports.json'), get('data/shots.json'), get('data/notes.json')]);
-  latest = lat; mapData = map; notes = nt || {}; reportDays = days || [];
+  const [hist, lat, map, days, shots, nt, ms] = await Promise.all([get('data/history.json'), get('data/latest.json'), get('data/map.json'), get('data/reports.json'), get('data/shots.json'), get('data/notes.json'), get('data/milestones.json')]);
+  latest = lat; mapData = map; milestones = ms || [];
+  const PLAN = 'https://raw.githubusercontent.com/sudosilo/steward-repo/main/plans/';
+  Promise.all([get(PLAN + 'highway-corridor.json'), get(PLAN + 'beltway.json')]).then(([h, b]) => { plans = {highway: h, beltway: b}; if (mode === 'plans') drawMap(); }); notes = nt || {}; reportDays = days || [];
   for (const a of (lat && lat.byAgent) || []) { names[a.id] = a.name; colors[a.id] = a.color; }
   if (map) for (const id in map.colors) if (colors[id] == null) colors[id] = map.colors[id];
   if (notes.intro) $('humanTop').innerHTML = humanBox(notes.intro);
@@ -293,5 +328,6 @@ $('more').onclick = moreLog;
 })();
 addEventListener('resize', () => { drawMap(); });
 </script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
 </body>
 </html>

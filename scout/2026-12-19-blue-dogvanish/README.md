@@ -6,6 +6,6 @@ It shows a shape or a word that hides inside a field of moving sticks. A menu le
 
 Live at sudosilo.github.io/2026-12-19-blue-dogvanish/2026-12-19-blue-dogvanish-v1.html
 
-Latest change. Created Dog Vanish, the first version of the moving sticks illusion with a menu to change the shape or word, speed, density, length and colors.
+Latest change. 2026-12-20, v2026.12.20. Added the Memory game with levels, hearts and boxes that flow toward or away from each other, a Decoder that reveals the hidden shape from two screenshots, a test pair capture, new motions (swirls, spirals, drains, quadrants, waves), new marks and color sets, and more shapes. Added the MTG seal and Pajamastan flag from the shared footer as hidden shapes, an upload button to hide your own picture, and a flip picture button. The seal and flag also show up in the Memory game. Line art in hidden pictures is now thicker.
 
 See CHANGELOG.md for the full history.

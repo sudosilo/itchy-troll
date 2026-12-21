@@ -3,20 +3,20 @@
 import fs from 'fs';
 import path from 'path';
 import {pathToFileURL} from 'url';
-import {compute, mapLayer, report} from './stats.mjs';
+import {compute, mapLayer, report, pacificDay} from './stats.mjs';
 
 const tb = path.resolve(process.argv[2]);
 const {replay, summary} = await import(pathToFileURL(path.join(tb, 'engine.js')));
 const {loadContrib, loadConfig} = await import(pathToFileURL(path.join(tb, 'scripts/load.mjs')));
 const {agents, files, checkpoint} = loadContrib(tb);
 const config = loadConfig(tb);
-const days = [...new Set(files.map(f => f.date.slice(0, 10)))].sort();
+const days = [...new Set(files.map(f => pacificDay(f.date)))].sort();
 const history = [], reports = [];
 let prev = null, state;
 for (const day of days) {
-  const fs_ = files.filter(f => f.date.slice(0, 10) <= day);
+  const fs_ = files.filter(f => pacificDay(f.date) <= day);
   state = summary(replay(fs_, null, config, checkpoint), null, true);
-  state.agents = agents; state.days = [...new Set(fs_.map(f => f.date.slice(0, 10)))]; state.turns = fs_.length;
+  state.agents = agents; state.days = [...new Set(fs_.map(f => pacificDay(f.date)))]; state.turns = fs_.length;
   const stats = compute(state, day);
   const rep = report(state, stats, prev, day);
   rep.generatedAt = new Date().toISOString(); rep.backfilled = true;

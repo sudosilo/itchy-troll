@@ -1,10 +1,12 @@
 const L = require('./_lib.js');
+const ONEMONEY = require('./_onemoney.js');
 
 // Counts one visit per person per site per day. People are told apart by a hashed address that expires after a day.
 // With no site, returns every site's total. Open to every origin so any of the apps can report, wherever it is hosted.
 const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|monitor|curl|wget|python|node-fetch|axios/i;
 
 module.exports = async function (req, res) {
+  if (req.query.onemoney) return ONEMONEY(req, res);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');

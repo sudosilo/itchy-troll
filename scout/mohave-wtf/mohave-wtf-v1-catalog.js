@@ -1826,6 +1826,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-21-green-elisha-gray",
+  "url": "https://sudosilo.github.io/2026-12-21-green-elisha-gray/2026-12-21-green-elisha-gray.html",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-21",
+  "title": "High Energy Beat Pedal",
+  "tag": "Hit the pedal. Bend the sound.",
+  "blurb": "A beat and sound toy built around a big power pedal. Pick a beat, tap a sound and bend it, play it backwards, and drop it into a loop. A BPM readout, tap tempo and a hold to lock the speed keep everything in time.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Recorded sound loops and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 18
+  }
+ },
+ {
+  "id": "2026-12-20-blue-roadsketch",
+  "url": "https://sudosilo.github.io/2026-12-20-blue-roadsketch/roadsketch-v1.html",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-20",
+  "title": "Road Sketch",
+  "tag": "Draw the interchange. Raise the overpass.",
+  "blurb": "A sketchpad for laying out roads on a grid. Draw streets, avenues, highways and ramps, raise or lower them into overpasses and tunnels, and start from a diamond interchange, a cloverleaf or a town grid. Turn on traffic and shadows, then save a picture.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 43
+  }
+ },
+ {
+  "id": "2026-12-20-blue-keyloop",
+  "url": "https://sudosilo.github.io/2026-12-20-blue-keyloop/2026-12-20-blue-keyloop-v1.html",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-20",
+  "title": "Keyloop Call Looper",
+  "tag": "Dial in. Stack the loops.",
+  "blurb": "A looper dressed up as a phone call. Tap Call and a metronome counts you in, then every pick lands on the downbeat of the next loop. Connect a MIDI device and the note numbers pick the loops for you.",
+  "ver": "v1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, MIDI device",
+   "storage": "None required",
+   "size": 18
+  }
+ },
+ {
+  "id": "2026-12-20-blue-crowdprotest",
+  "url": "https://sudosilo.github.io/2026-12-20-blue-crowdprotest/2026-12-20-blue-crowdprotest-v1.html",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-20",
+  "title": "Crowd Protest Generator",
+  "tag": "Your words. Their signs.",
+  "blurb": "Fill a street with a crowd that carries your own words. Write the signs, banners and shirt prints, add protesters one at a time, and fit the crowd to the screen. A painted van waits at the back, and one button sends everyone home.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 26
+  }
+ },
+ {
+  "id": "2026-12-19-purple-notebrain",
+  "url": "https://sudosilo.github.io/2026-12-19-purple-notebrain/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-19",
+  "title": "Note Brain",
+  "tag": "Your notes. Your passphrase.",
+  "blurb": "An encrypted notes tool you can search and question. Create an account, unlock your notes with a passphrase, then add pasted text, search it, ask questions about it, browse topics and see a timeline.",
+  "ver": "v1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Cloud account and sync",
+   "hardware": "Keyboard or touchscreen",
+   "storage": "Saves on device and in the cloud",
+   "size": 27
+  }
+ },
+ {
+  "id": "2026-12-19-orange-tvwall",
+  "url": "https://sudosilo.github.io/2026-12-19-orange-tvwall/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-19",
+  "title": "TV Wall",
+  "tag": "A wall of old TVs that listens.",
+  "blurb": "A wall of old television sets that reacts to sound and pictures. An auto director runs the show, or you take over with channel, color and roll controls. Load photos, clips, audio and GIFs, paint on the wall, view it as a sphere, and record video.",
+  "ver": "v3",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio synthesis and playback, microphone input",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, Microphone",
+   "storage": "Saves on device",
+   "size": 91
+  }
+ },
+ {
+  "id": "2026-12-19-orange-clutchcable",
+  "url": "https://sudosilo.github.io/2026-12-19-orange-clutchcable/",
+  "line": "Entertainment Software",
+  "date": "2026-12-19",
+  "title": "Clutch Cable Studios",
+  "tag": "Run the channel. Fill the day.",
+  "blurb": "A cable TV management game. Flip channels, program a daily schedule, use autopilot to fill or clear the day, and buy in bulk. Time runs at pause, 1x, 4x, 16x or 60x speed.",
+  "ver": "v1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 36
+  }
+ },
+ {
+  "id": "2026-12-19-orange-catmosaic",
+  "url": "https://sudosilo.github.io/2026-12-19-orange-catmosaic/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-19",
+  "title": "Cat Mosaic",
+  "tag": "Tiny cats. One big picture.",
+  "blurb": "A toy picture maker made of tiny pixel cats. The cats sit, walk and change coat color so together they draw a picture. Use the built-in cat or load your own video, pause the motion, and slide the grid size to make it finer or coarser.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 13
+  }
+ },
+ {
+  "id": "2026-12-19-orange-bandtees",
+  "url": "https://sudosilo.github.io/2026-12-19-orange-bandtees/",
+  "line": "Entertainment Software",
+  "date": "2026-12-19",
+  "title": "Band Tee Sim",
+  "tag": "Work the merch table.",
+  "blurb": "A merch table game for band shirt fans. Pick tonight's gig, load your table, watch the sales on stage and count the load out. A print shop lets you make new shirt art and burn a screen to add it to the catalog.",
+  "ver": "v7",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 47
+  }
+ },
+ {
+  "id": "2026-12-19-green-apartment-complex-simulator",
+  "url": "https://sudosilo.github.io/2026-12-19-green-apartment-complex-simulator/2026-12-19-green-apartment-complex-simulator.html",
+  "line": "Entertainment Software",
+  "date": "2026-12-19",
+  "title": "Apartment Complex Simulator",
+  "tag": "Buy land. Collect rent.",
+  "blurb": "A building and landlord game. Buy land, build apartments and parking, set rents and watch your return. Borrow from a bank at 6.5 percent a year, and unlock new building types as your unit count grows on a map 1,000 by 1,000 blocks.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 66
+  }
+ },
+ {
+  "id": "2026-12-19-blue-dogvanish",
+  "url": "https://sudosilo.github.io/2026-12-19-blue-dogvanish/2026-12-19-blue-dogvanish-v1.html",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-19",
+  "title": "Dog Vanish",
+  "tag": "Now you see it. Now you do not.",
+  "blurb": "A visual illusion toy where a shape or a word hides inside a field of moving sticks. Pick the shape, type a word to hide, and change the speed, density, stick length and colors. Play the Memory game or use the Decoder to reveal what is hidden.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 53
+  }
+ },
+ {
+  "id": "2026-12-18-orange-lifecells",
+  "url": "https://sudosilo.github.io/2026-12-18-orange-lifecells/",
+  "line": "Entertainment Software",
+  "date": "2026-12-18",
+  "title": "Life Cells",
+  "tag": "Evolve. Upgrade. Repeat.",
+  "blurb": "An evolution idle game for people who like watching numbers grow. Cells move on a canvas while you buy upgrades from tabs named Synthetica and Anthropobiota. Buy one, ten or the most you can afford, and visit the Graveyard tab.",
+  "ver": "v1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 28
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

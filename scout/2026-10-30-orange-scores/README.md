@@ -6,6 +6,6 @@ Games post a score with a three letter tag and an optional link through one smal
 
 Live at 2026-10-30-orange-scores.vercel.app
 
-Latest change. 2026-12-12, v2026.12.12b. Registered three Bot Warehouse boards: marathon, battery marathon, and campaign.
+Latest change. 2026-12-20, v2026.12.20. Added a shared footer with one money tap and paid tracking for each site, plus a page that shows money by site. The footer keeps its look inside app menus and moves to the side menu in full screen apps.
 
 Full history is in CHANGELOG.md.

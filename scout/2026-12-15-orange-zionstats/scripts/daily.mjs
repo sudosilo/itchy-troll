@@ -1,10 +1,10 @@
 // Daily run. Reads the live orange test bed API, writes the day's statistics, map layer and report into data/.
 // Run by .github/workflows/daily.yml every afternoon. Plain code, no agent, no language model.
 import fs from 'fs';
-import {compute, mapLayer, report} from './stats.mjs';
+import {compute, mapLayer, report, todayPacific} from './stats.mjs';
 
 const API = process.env.TESTBED_API || 'https://2026-10-18-orange-testbed.vercel.app';
-const day = process.env.DAY || new Date().toISOString().slice(0, 10);
+const day = process.env.DAY || todayPacific();
 
 const r = await fetch(API + '/api/state?all=1');
 if (!r.ok) { console.error('state request failed ' + r.status); process.exit(1); }

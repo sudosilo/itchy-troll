@@ -14,6 +14,10 @@ const PORT = Number(process.env.PORT || 8080);
 const BLOCKING = ['critical', 'high', 'medium'];
 const DOMAIN_CAP = Number(process.env.DOMAIN_CAP || 100);
 const VERCEL_TOKEN = process.env.VERCEL_TOKEN || '';
+// BLUE PHONE EDIT: daily report settings
+const REPORT_HOUR = Number(process.env.REPORT_HOUR || 17);
+const NTFY_TOPIC = process.env.NTFY_TOPIC || '';
+const TZ = 'America/Los_Angeles';
 
 const CATEGORY = {
   open_source: 'a third party library',
@@ -256,6 +260,8 @@ async function runOnce() {
     console.error('run failed', e.message);
   } finally {
     running = false;
+    // BLUE PHONE EDIT: keep every run for the daily report
+    if (lastRun) { try { await redis.lPush('pw:runs', JSON.stringify(lastRun)); await redis.lTrim('pw:runs', 0, 999); } catch (e) { console.error('run save', e.message); } }
   }
 }
 
@@ -263,7 +269,10 @@ let huntRunning = false;
 async function huntOnce() {
   if (huntRunning || !HUNT_KEY) return;
   huntRunning = true;
-  try { await runHunt(redis); } catch (e) { console.error('hunt failed', e.message); } finally { huntRunning = false; }
+  // BLUE PHONE EDIT: keep every hunt for the daily report
+  let rec;
+  try { rec = { at: new Date().toISOString(), candidates: await runHunt(redis) }; } catch (e) { rec = { at: new Date().toISOString(), error: e.message }; console.error('hunt failed', e.message); } finally { huntRunning = false; }
+  try { await redis.lPush('pw:hunts', JSON.stringify(rec)); await redis.lTrim('pw:hunts', 0, 199); } catch (e) { console.error('hunt save', e.message); }
 }
 
 async function forkRepo(fullName) {
@@ -286,6 +295,68 @@ async function huntList() {
     .map((r) => ({ repo: r.repo, score: r.score, status: r.status, reporting: r.reporting, leads: (r.code || []).map((c) => ({ label: c.label, file: c.file, line: c.line })), deps: (r.deps || []).length }));
 }
 
+// BLUE PHONE EDIT: daily report, written in plain sentences, saved and pushed
+function ptDay(iso) { return new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ }); }
+function ptHour() { return Number(new Date().toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' })); }
+function longDay(day) { return new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }); }
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+function shortError(msg) {
+  const m = String(msg || '').match(/"error":"([^"]+)"/);
+  const t = m ? m[1] : String(msg || '').slice(0, 140);
+  return t.charAt(0).toLowerCase() + t.slice(1);
+}
+
+async function buildReport(day) {
+  const runs = (await redis.lRange('pw:runs', 0, 999)).map((x) => JSON.parse(x)).filter((r) => ptDay(r.at) === day);
+  const hunts = (await redis.lRange('pw:hunts', 0, 199)).map((x) => JSON.parse(x)).filter((r) => ptDay(r.at) === day);
+  const log = (await redis.lRange('pw:log', 0, 999)).map((x) => JSON.parse(x));
+  const failed = runs.filter((r) => r.error);
+  const good = runs.filter((r) => !r.error);
+  const logged = good.reduce((n, r) => n + (r.logged || 0), 0);
+  const parts = [`Patchwatch report for ${longDay(day)}.`];
+  if (!runs.length) parts.push('The scan loop did not run today.');
+  else if (!failed.length) parts.push(`The scan loop ran ${plural(runs.length, 'time', 'times')} with no failures.`);
+  else parts.push(`The scan loop ran ${plural(runs.length, 'time', 'times')} and ${failed.length === runs.length ? (runs.length === 1 ? 'failed' : `failed all ${failed.length}`) : `failed ${failed.length}`}, with the last error saying ${shortError(failed[0].error)}.`);
+  if (good.length) {
+    const g = good[0];
+    const rot = good.reduce((n, r) => n + (r.on || []).length + (r.off || []).length, 0);
+    parts.push(`Aikido is watching ${g.active} of ${g.total} repos with ${plural(g.open, 'open issue', 'open issues')}, and ${plural(rot, 'repo was', 'repos were')} rotated today.`);
+  }
+  parts.push(`The public log gained ${plural(logged, 'entry', 'entries')} today and holds ${log.length}${log.length ? `, newest dated ${longDay(log[0].date)}` : ''}.`);
+  if (!hunts.length) parts.push('The hunt job did not run today.');
+  else if (hunts[0].error) parts.push(`The hunt job failed, saying ${shortError(hunts[0].error)}.`);
+  else parts.push(`The hunt job ran and listed ${plural(hunts[0].candidates, 'public repo', 'public repos')} with leads.`);
+  let last;
+  if (!runs.length) last = 'The agent is down and needs a restart.';
+  else if (failed.length === runs.length && /free plan/i.test(failed[0].error)) last = 'Scanning is stopped because the Aikido account is on the free plan.';
+  else if (failed.length === runs.length) last = 'Scanning is stopped by the error above.';
+  else if (failed.length) last = 'Patchwatch is running with some failed runs.';
+  else last = 'Patchwatch is running normally.';
+  parts.push(last);
+  return { day, at: new Date().toISOString(), runs: runs.length, failed: failed.length, text: parts.join(' ') };
+}
+
+async function pushReport(rep) {
+  if (!NTFY_TOPIC) return false;
+  const r = await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, { method: 'POST', headers: { Title: `Patchwatch ${longDay(rep.day)}`, Tags: rep.failed ? 'warning' : 'white_check_mark' }, body: rep.text });
+  return r.ok;
+}
+
+async function dailyReport(force) {
+  const day = ptDay(new Date().toISOString());
+  if (!force && ptHour() < REPORT_HOUR) return null;
+  if (!force && await redis.get(`pw:report-sent:${day}`)) return null;
+  const rep = await buildReport(day);
+  try { rep.pushed = await pushReport(rep); } catch (e) { rep.pushed = false; console.error('report push', e.message); }
+  const list = (await redis.lRange('pw:reports', 0, 99)).map((x) => JSON.parse(x));
+  if (list[0] && list[0].day === day) await redis.lPop('pw:reports');
+  await redis.lPush('pw:reports', JSON.stringify(rep));
+  await redis.lTrim('pw:reports', 0, 89);
+  await redis.set(`pw:report-sent:${day}`, '1', { EX: 3 * 86400 });
+  console.log('report', rep.text);
+  return rep;
+}
+
 function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -298,6 +369,11 @@ http.createServer(async (req, res) => {
       const items = (await redis.lRange('pw:log', 0, 999)).map((s) => JSON.parse(s));
       return send(res, 200, { updated: lastRun && lastRun.at, entries: items.map(({ date, where, text }) => ({ date, where, text })) });
     }
+    if (url.pathname === '/report') {
+      const items = (await redis.lRange('pw:reports', 0, 89)).map((x) => JSON.parse(x));
+      return send(res, 200, { reports: items.map(({ day, at, text }) => ({ day, at, text })) });
+    }
+    if (url.pathname === '/report/today') return send(res, 200, { report: await buildReport(ptDay(new Date().toISOString())) });
     if (url.pathname === '/health') return send(res, 200, { ok: true, lastRun: lastRun && { at: lastRun.at, error: lastRun.error || null } });
 
     if (url.pathname.startsWith('/hunt')) {
@@ -332,4 +408,6 @@ http.createServer(async (req, res) => {
   setInterval(runOnce, LOOP_MINUTES * 60000);
   huntOnce();
   setInterval(huntOnce, HUNT_HOURS * 3600000);
+  setTimeout(() => dailyReport(false).catch((e) => console.error('report', e.message)), 90000);
+  setInterval(() => dailyReport(false).catch((e) => console.error('report', e.message)), 5 * 60000);
 });

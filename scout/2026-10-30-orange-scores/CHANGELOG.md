@@ -1,5 +1,7 @@
 Score Hub changelog
 
+2026-12-20, v2026.12.20. Added a shared footer with one money tap and paid tracking for each site, plus a page that shows money by site. The footer keeps its look inside app menus and moves to the side menu in full screen apps.
+
 2026-12-12, v2026.12.12b. Registered three Bot Warehouse boards: marathon, battery marathon, and campaign.
 
 2026-12-12, v2026.12.12. Registered five Ore Hauler boards: career ore hauled, three Rush speed runs shown as ore and a clock time, and the Dodge Run shown as a clock time.

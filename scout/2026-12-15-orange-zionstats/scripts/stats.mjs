@@ -7,6 +7,14 @@ const PEOPLE = new Set(['person', 'cyclist']);
 const lineLen = pts => { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return d; };
 const world = (r, p) => [p[0], p[1]]; // record coordinates are already world mm
 const dm = v => Math.round(v / 100); // mm to decimeters
+// Turn stamps are UTC (2026-12-20T135633). Days in this record are Pacific days, so the afternoon run reports its own day.
+export function pacificDay(stamp) {
+  const m = String(stamp).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2})(\d{2})(\d{2}))?/);
+  if (!m) return String(stamp).slice(0, 10);
+  if (!m[4]) return m[1] + '-' + m[2] + '-' + m[3];
+  return new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])).toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
+}
+export const todayPacific = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
 
 export function compute(state, date) {
   const recs = state.allRecords || [];
@@ -112,11 +120,11 @@ const change = (label, a, b) => a === b ? label + ' held at ' + fmt(b) + '.' : l
 
 // The daily report: prose built from counts by fixed templates.
 export function report(state, stats, prev, day) {
-  const todays = (state.allRecords || []).filter(r => String(r.date).slice(0, 10) === day);
+  const todays = (state.allRecords || []).filter(r => pacificDay(r.date) === day);
   const turnSet = new Set(todays.map(r => r.agent + '@' + r.date));
   const byA = {};
   for (const r of todays) { const a = byA[r.agent] || (byA[r.agent] = {n: 0, d: {}, names: []}); a.n++; a.d[r.discipline] = (a.d[r.discipline] || 0) + 1; const m = r.meta || {}; if (m.name) a.names.push(m.name); }
-  const flags = (state.recentFlags || []).filter(f => String(f.date).slice(0, 10) === day);
+  const flags = (state.recentFlags || []).filter(f => pacificDay(f.date) === day);
   const T = stats.totals, P = prev ? prev.totals : null;
   const out = [];
   if (!todays.length) {
