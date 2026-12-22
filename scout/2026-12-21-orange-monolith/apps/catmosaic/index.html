@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Cat Mosaic</title>
+<style>
+  html, body { margin: 0; background: #f7f3ea; color: #3a3029; font-family: system-ui, sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; padding: 8px; gap: 8px; }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  button, label.btn { background: #fff; border: 1px solid #cdbfa8; border-radius: 8px; padding: 8px 12px; font-size: 15px; color: #3a3029; cursor: pointer; }
+  input[type=range] { width: 140px; }
+  canvas { display: block; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,.12); touch-action: none; }
+  #file { display: none; }
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="bar">
+    <button id="play">Pause</button>
+    <span>Grid <input id="grid" type="range" min="24" max="96" step="4" value="48"> <span id="gv">48</span></span>
+    <label class="btn" for="file">Load video</label>
+    <input id="file" type="file" accept="video/*">
+    <button id="builtin">Built-in cat</button>
+  </div>
+</div>
+<script>
+(() => {
+  // Palette: index 0 is the empty background, the rest are coat colors.
+  const PAL = [
+    [239, 230, 210], // background
+    [251, 250, 246], // white
+    [227, 199, 154], // cream
+    [223, 138,  58], // orange
+    [141, 143, 150], // gray
+    [107,  74,  51], // brown
+    [ 38,  33,  30]  // black
+  ];
+  const hex = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const BG = hex(PAL[0]);
+  const WALK_MS = 420;     // time for a cat to cross one cell
+  const JITTER_MS = 160;   // random delay so cells do not all move at once
+
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const gridIn = document.getElementById('grid');
+  const gv = document.getElementById('gv');
+  const playBtn = document.getElementById('play');
+
+  let C = 48, R = 36, cell = 12, dpr = 1;
+  let cells = [];
+  let sprites = [];
+  let playing = true;
+  let video = null;
+
+  // Target source canvases.
+  const src = document.createElement('canvas');
+  src.width = 320; src.height = 240;
+  const sctx = src.getContext('2d');
+  const small = document.createElement('canvas');
+  const smctx = small.getContext('2d', { willReadFrequently: true });
+
+  // ---------- Sprites ----------
+  function catSprite(coat, pose) {
+    const s = Math.ceil(cell * dpr);
+    const c = document.createElement('canvas');
+    c.width = s; c.height = s;
+    const g = c.getContext('2d');
+    const col = hex(PAL[coat]);
+    const dark = coat >= 4;
+    const eye = dark ? '#d6cf45' : '#2a221c';
+    g.scale(s, s);
+    g.fillStyle = col;
+    g.strokeStyle = 'rgba(0,0,0,0.22)';
+    g.lineWidth = Math.max(1 / s, 0.035);
+    g.lineJoin = 'round';
+    const ell = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); g.stroke(); };
+    const tri = (a, b, d) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(d[0], d[1]); g.closePath(); g.fill(); g.stroke(); };
+
+    if (pose === 0) {
+      // Sitting, facing out of the screen, chunky so the cell reads as a color.
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0.78, 0.9); g.quadraticCurveTo(0.98, 0.85, 0.93, 0.6);
+      g.lineWidth = 0.09; g.strokeStyle = col; g.stroke();
+      g.lineWidth = Math.max(1 / s, 0.035); g.strokeStyle = 'rgba(0,0,0,0.22)';
+      ell(0.5, 0.66, 0.42, 0.32);
+      tri([0.27, 0.27], [0.31, 0.03], [0.46, 0.16]);
+      tri([0.73, 0.27], [0.69, 0.03], [0.54, 0.16]);
+      ell(0.5, 0.35, 0.27, 0.24);
+      g.fillStyle = eye;
+      g.beginPath(); g.arc(0.4, 0.34, 0.045, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(0.6, 0.34, 0.045, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(0.47, 0.43); g.lineTo(0.53, 0.43); g.lineTo(0.5, 0.47); g.fill();
+    } else {
+      // Walking, side view facing right; left facing is mirrored at draw time.
+      const step = pose === 1 ? 1 : -1;
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0.18, 0.55); g.quadraticCurveTo(0.02, 0.5, 0.07, 0.26);
+      g.lineWidth = 0.08; g.strokeStyle = col; g.stroke();
+      g.lineWidth = 0.08;
+      const legs = [[0.27, step], [0.37, -step], [0.6, -step], [0.7, step]];
+      for (const [x, d] of legs) {
+        g.beginPath(); g.moveTo(x, 0.62); g.lineTo(x + d * 0.05, 0.9); g.stroke();
+      }
+      g.lineWidth = Math.max(1 / s, 0.035); g.strokeStyle = 'rgba(0,0,0,0.22)';
+      ell(0.48, 0.57, 0.33, 0.17);
+      tri([0.71, 0.36], [0.74, 0.17], [0.82, 0.3]);
+      tri([0.83, 0.3], [0.9, 0.16], [0.93, 0.34]);
+      ell(0.81, 0.42, 0.15, 0.14);
+      g.fillStyle = eye;
+      g.beginPath(); g.arc(0.87, 0.4, 0.035, 0, Math.PI * 2); g.fill();
+    }
+    return c;
+  }
+
+  function buildSprites() {
+    sprites = PAL.map((_, i) => i === 0 ? null : [catSprite(i, 0), catSprite(i, 1), catSprite(i, 2)]);
+  }
+
+  // ---------- Layout ----------
+  function layout() {
+    C = +gridIn.value;
+    R = Math.round(C * 0.75);
+    gv.textContent = C;
+    dpr = window.devicePixelRatio || 1;
+    const maxW = window.innerWidth - 16;
+    const maxH = window.innerHeight - 80;
+    cell = Math.max(4, Math.floor(Math.min(maxW / C, maxH / R)));
+    cv.style.width = C * cell + 'px';
+    cv.style.height = R * cell + 'px';
+    cv.width = Math.round(C * cell * dpr);
+    cv.height = Math.round(R * cell * dpr);
+    small.width = C; small.height = R;
+    cells = [];
+    for (let i = 0; i < C * R; i++) cells.push({ goal: 0, at: 0, cat: null, leavers: [] });
+    buildSprites();
+  }
+
+  // ---------- Built-in target: a big cat head that turns left and right ----------
+  function yawAt(t) {
+    return Math.max(-1, Math.min(1, 1.5 * Math.sin(t * 0.0009)));
+  }
+  function drawBuiltin(t) {
+    const g = sctx, yaw = yawAt(t);
+    g.fillStyle = BG; g.fillRect(0, 0, 320, 240);
+    const cx = 160 + yaw * 22;
+    // Shoulders.
+    g.fillStyle = hex(PAL[3]);
+    g.beginPath(); g.ellipse(160 + yaw * 8, 262, 130, 70, 0, 0, Math.PI * 2); g.fill();
+    // Ears, the far one shrinks as the head turns.
+    const ear = (side) => {
+      const near = side * yaw <= 0 ? 1 : 1 - 0.45 * Math.abs(yaw);
+      const bx = cx + side * 62 - yaw * 18;
+      g.fillStyle = hex(PAL[3]);
+      g.beginPath(); g.moveTo(bx - side * 34, 92); g.lineTo(bx + side * 6, 92 - 62 * near); g.lineTo(bx + side * 30, 100); g.closePath(); g.fill();
+      g.fillStyle = hex(PAL[2]);
+      g.beginPath(); g.moveTo(bx - side * 18, 90); g.lineTo(bx + side * 4, 92 - 44 * near); g.lineTo(bx + side * 18, 96); g.closePath(); g.fill();
+    };
+    ear(-1); ear(1);
+    // Head.
+    g.fillStyle = hex(PAL[3]);
+    g.beginPath(); g.ellipse(cx, 135, 98, 82, 0, 0, Math.PI * 2); g.fill();
+    // Forehead stripes.
+    const fx = 160 + yaw * 48;
+    g.strokeStyle = hex(PAL[5]); g.lineWidth = 9; g.lineCap = 'round';
+    for (const o of [-22, 0, 22]) { g.beginPath(); g.moveTo(fx + o, 62); g.lineTo(fx + o * 0.7, 92); g.stroke(); }
+    // Cheek stripes.
+    for (const side of [-1, 1]) {
+      const sx = cx + side * (80 - side * yaw * 14);
+      g.beginPath(); g.moveTo(sx, 128); g.lineTo(sx - side * 24, 134); g.stroke();
+      g.beginPath(); g.moveTo(sx, 148); g.lineTo(sx - side * 22, 150); g.stroke();
+    }
+    // Muzzle.
+    const mx = 160 + yaw * 58;
+    g.fillStyle = hex(PAL[1]);
+    g.beginPath(); g.ellipse(mx, 168, 46 * (1 - 0.15 * Math.abs(yaw)), 34, 0, 0, Math.PI * 2); g.fill();
+    // Eyes with a blink now and then.
+    const blink = (t % 4200) < 160;
+    const spread = 40 * (1 - 0.3 * Math.abs(yaw));
+    const ex = 160 + yaw * 54;
+    for (const side of [-1, 1]) {
+      const far = side * yaw > 0 ? 1 - 0.3 * Math.abs(yaw) : 1;
+      g.fillStyle = hex(PAL[6]);
+      g.beginPath(); g.ellipse(ex + side * spread, 120, 15 * far, blink ? 3 : 18, 0, 0, Math.PI * 2); g.fill();
+    }
+    // Nose and mouth.
+    g.fillStyle = hex(PAL[5]);
+    g.beginPath(); g.moveTo(mx - 11, 150); g.lineTo(mx + 11, 150); g.lineTo(mx, 162); g.closePath(); g.fill();
+    g.strokeStyle = hex(PAL[6]); g.lineWidth = 4;
+    g.beginPath(); g.moveTo(mx, 162); g.lineTo(mx, 172); g.moveTo(mx - 14, 180); g.quadraticCurveTo(mx, 172, mx + 14, 180); g.stroke();
+    return yaw;
+  }
+
+  function drawVideoFrame() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw) return;
+    const sw = Math.min(vw, vh * 4 / 3), sh = sw * 3 / 4;
+    sctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, 320, 240);
+  }
+
+  // ---------- Sample target into the grid ----------
+  function nearest(r, g, b) {
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < PAL.length; i++) {
+      const p = PAL[i];
+      const dr = r - p[0], dg = g - p[1], db = b - p[2];
+      const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  function sample() {
+    smctx.imageSmoothingEnabled = true;
+    smctx.drawImage(src, 0, 0, C, R);
+    const d = smctx.getImageData(0, 0, C, R).data;
+    const q = new Uint8Array(C * R);
+    for (let i = 0; i < C * R; i++) q[i] = nearest(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    return q;
+  }
+
+  // ---------- Schedule walk ons and walk offs ----------
+  let lastYaw = 0, walkDir = 1;
+  function schedule(q, now) {
+    for (let i = 0; i < q.length; i++) {
+      const c = cells[i];
+      if (q[i] !== c.goal) { c.goal = q[i]; c.at = now + Math.random() * JITTER_MS; }
+      const have = c.cat ? c.cat.coat : 0;
+      if (now >= c.at && c.goal !== have) {
+        if (c.cat) c.leavers.push({ coat: c.cat.coat, t0: now, dir: walkDir });
+        c.cat = c.goal ? { coat: c.goal, t0: now, dir: walkDir } : null;
+      }
+    }
+  }
+
+  // ---------- Render ----------
+  function render(now) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const s = cell * dpr;
+    const stepPose = Math.floor(now / 110) % 2 ? 1 : 2;
+    const put = (spr, x, y, flip) => {
+      if (flip) {
+        ctx.setTransform(-1, 0, 0, 1, x + s, y);
+        ctx.drawImage(spr, 0, 0);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      } else ctx.drawImage(spr, x, y);
+    };
+    // Pass one: cats walking off.
+    for (let i = 0; i < cells.length; i++) {
+      const L = cells[i].leavers;
+      if (!L.length) continue;
+      const x0 = (i % C) * s, y0 = Math.floor(i / C) * s;
+      for (let k = L.length - 1; k >= 0; k--) {
+        const w = L[k], p = (now - w.t0) / WALK_MS;
+        if (p >= 1) { L.splice(k, 1); continue; }
+        put(sprites[w.coat][stepPose], x0 + w.dir * p * s, y0, w.dir < 0);
+      }
+    }
+    // Pass two: cats walking on and sitting.
+    for (let i = 0; i < cells.length; i++) {
+      const cat = cells[i].cat;
+      if (!cat) continue;
+      const x0 = (i % C) * s, y0 = Math.floor(i / C) * s;
+      const p = (now - cat.t0) / WALK_MS;
+      if (p >= 1) ctx.drawImage(sprites[cat.coat][0], x0, y0);
+      else put(sprites[cat.coat][stepPose], x0 - cat.dir * (1 - p) * s, y0, cat.dir < 0);
+    }
+  }
+
+  // ---------- Loop ----------
+  let clock = 0, prev = performance.now();
+  function frame(t) {
+    const dt = Math.min(50, t - prev); prev = t;
+    if (playing) {
+      clock += dt;
+      if (video) {
+        drawVideoFrame();
+        walkDir = Math.random() < 0.5 ? -1 : 1;
+      } else {
+        const yaw = drawBuiltin(clock);
+        const v = yaw - lastYaw;
+        if (Math.abs(v) > 0.0005) walkDir = v < 0 ? -1 : 1;
+        lastYaw = yaw;
+      }
+      schedule(sample(), clock);
+    }
+    render(clock);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Controls ----------
+  playBtn.onclick = () => {
+    playing = !playing;
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+    if (video) playing ? video.play() : video.pause();
+  };
+  gridIn.oninput = layout;
+  window.addEventListener('resize', layout);
+  document.getElementById('file').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (video) { video.pause(); URL.revokeObjectURL(video.src); }
+    video = document.createElement('video');
+    video.src = URL.createObjectURL(f);
+    video.muted = true; video.loop = true; video.playsInline = true;
+    video.play();
+  };
+  document.getElementById('builtin').onclick = () => {
+    if (video) { video.pause(); URL.revokeObjectURL(video.src); video = null; }
+  };
+
+  layout();
+  requestAnimationFrame(frame);
+})();
+</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
+</body>
+</html>

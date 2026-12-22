@@ -1,5 +1,7 @@
 App Index changelog
 
+2026-12-21, v2026.12.21. GitHub Pages apps now link to their actual page instead of the bare repo address, which was a 404 for every app without an index page. The Pages scan also runs whenever its own code changes.
+
 2026-11-19, v2026.11.19b. Sticky notes can now be dragged anywhere, then arranged newest first, A to Z, or shuffled, and the layouts are saved. The five newest apps now sort to the top. The app list is now kept in sync with Vercel by GitHub every three hours.
 
 2026-11-19, v2026.11.19. Added a sticky notes view where a mannequin wears a fitted gown made of one note per app. Added wall, car, semi trailer, 747, and wind scenes for the notes. Sync now refreshes the Vercel login first and still deploys if the app list read fails.

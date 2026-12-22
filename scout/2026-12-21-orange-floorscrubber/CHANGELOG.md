@@ -1,0 +1,1 @@
+2026-12-21, v2026.12.21. Created Floor Scrubber Simulator, a ride along scrubber with a scrub deck, a squeegee and a dirty tank. Goods now fall off shelves, cooler glass breaks and carts roll. Added four more places, for five in all, each with its own saved floor.

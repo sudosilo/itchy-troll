@@ -6,6 +6,6 @@ You pick a beat, tap a sound and bend it, play it backwards, and drop it into a 
 
 Live at sudosilo.github.io/2026-12-21-green-elisha-gray/2026-12-21-green-elisha-gray.html
 
-Latest change. 2026-12-21, v2026.12.21. Created High Energy, a beat and sound toy built around a power pedal with beats, sounds and loops. Added a BPM readout, tap tempo, and a hold to lock the speed.
+Latest change. 2026-12-21, v2026.12.21-2. Released High Energy v5 with six live layers, 18 knobs, 12 hold buttons and a storm pad. Added scenes, undo, recording and a Stompbox band. The bare address now opens the app.
 
 See CHANGELOG.md for the full history.

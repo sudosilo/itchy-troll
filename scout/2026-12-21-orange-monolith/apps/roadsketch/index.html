@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light only">
+<title>Road Sketch</title>
+<style>
+:root{color-scheme:light only;--paper:#fbfaf5;--ink:#23262b;--blue:#1f5fd6;--soft:#e8effc}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#bars{padding:6px;display:grid;gap:5px;border-bottom:2px solid var(--ink);background:var(--paper)}
+.row{display:flex;gap:5px}
+button{font:inherit;font-size:13.5px;font-weight:600;min-height:42px;border:2px solid var(--ink);background:#fff;color:var(--ink);border-radius:6px;padding:0 1px;flex:1 1 auto;min-width:0;touch-action:manipulation}
+button.on{background:var(--blue);color:#fff}
+button:disabled{opacity:.35}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+#menuBtn{flex:0 0 46px;font-size:22px;line-height:1}
+.gap{flex:0 0 5px}
+#stage{position:relative;flex:1;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#float{position:absolute;right:8px;width:130px;bottom:8px;display:flex;gap:6px}
+#float button{flex:none;width:62px;background:#fff}
+#note{position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);background:#fff;border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .2s}
+#note.show{opacity:1}
+#foot{flex:0 0 72px;border-top:2px solid var(--ink)}
+#menu{position:fixed;left:0;top:0;bottom:0;width:min(270px,74vw);background:#fff;border-right:3px solid var(--ink);padding:calc(8px + env(safe-area-inset-top,0px)) 10px 90px;display:none;overflow-y:auto;z-index:20}
+#menu.open{display:block}
+#menu h1{font-size:20px;margin:0}
+#menu .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#menu .top button{flex:0 0 46px;font-size:20px}
+details{border:2px solid var(--ink);border-radius:6px;margin-bottom:8px}
+summary{padding:11px 10px;font-weight:700;cursor:pointer}
+details>div{padding:0 8px 8px;display:grid;gap:6px}
+details p{margin:0;font-size:15px;line-height:1.4}
+#ver{font-size:13px;color:#555}
+#ask{position:fixed;inset:0;background:rgba(255,255,255,.75);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+#ask.open{display:flex}
+#ask>div{background:#fff;border:3px solid var(--ink);border-radius:8px;padding:16px;width:min(320px,100%)}
+#ask p{margin:0 0 12px;font-size:17px}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="bars">
+<div class="row"><button id="menuBtn" aria-label="Menu">&#9776;</button><button data-tool="draw">Draw</button><button data-tool="erase">Erase</button><button data-tool="raise">Raise</button><button data-tool="lower">Lower</button><button data-tool="move">Move</button></div>
+<div class="row"><button data-type="street">Street</button><button data-type="avenue">Avenue</button><button data-type="highway">Highway</button><button data-type="ramp">Ramp</button></div>
+<div class="row"><button data-cross="join">Join</button><button data-cross="over">Over</button><button data-cross="under">Under</button><span class="gap"></span><button data-line="free">Freehand</button><button data-line="straight">Straight</button></div>
+</div>
+<div id="stage"><canvas id="cv"></canvas><div id="note" role="status"></div><div id="float"><button id="undo">Undo</button><button id="redo">Redo</button></div></div>
+<div id="foot"></div>
+</div>
+<nav id="menu">
+<div class="top"><h1>Road Sketch</h1><button id="menuX" aria-label="Close menu">&#10005;</button></div>
+<details open><summary>View</summary><div><button id="fit">Fit roads on screen</button><button id="tCars">Traffic</button><button id="tGrid">Grid</button><button id="tShade">Shadows</button></div></details>
+<details><summary>Starter roads</summary><div><button data-scene="diamond">Diamond interchange</button><button data-scene="clover">Cloverleaf</button><button data-scene="town">Town grid</button></div></details>
+<details><summary>Drawing</summary><div><button id="save">Save picture</button><button id="clear">Clear the paper</button></div></details>
+<details><summary>How it works</summary><div>
+<p>Drag on the grid and the road snaps along it. Two fingers move and zoom.</p>
+<p>Join makes an intersection where roads cross. Over builds an overpass with its ramps. Under digs a tunnel.</p>
+<p>Tap an intersection to switch it between plain, stop signs, traffic signals, a roundabout and an overpass.</p>
+<p>Raise and Lower lift or drop the road where you tap, and the road next to it slopes to meet it.</p>
+<p>A ramp is one way, in the direction you drag it. Draw over a road with another type to change it.</p>
+</div></details>
+<div id="ver">Version 1</div>
+  <div id="mtgSealContainer"></div>
+</nav>
+<div id="ask"><div><p id="askT"></p><div class="row"><button id="askNo">No</button><button id="askYes" class="on">Yes</button></div></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const C=64,H=18,ZMIN=-2,ZMAX=3,INK='#2a2d33',PAPER='#fbfaf5';
+const T={street:{w:21,rank:1,v:36,lanes:[5]},avenue:{w:35,rank:2,v:46,lanes:[5.2,12.8]},highway:{w:47,rank:3,v:78,lanes:[8,17.5]},ramp:{w:14,rank:0,v:44,lanes:[0]}};
+const FILL='#d6d9dc',SIDE='#9ea4ab',LINE='#ffffff',YEL='#c98f12';
+const CTRL=['plain','stop','signal','circle'],CNAME={plain:'Plain intersection',stop:'Stop signs',signal:'Traffic signals',circle:'Roundabout'};
+const KEY='2026-12-20-blue-roadsketch';
+
+// ---------- state: edges join grid points that each carry a height ----------
+let edges={},ctrl={};
+let nodes=new Map();
+const nk=(x,y,z)=>x+','+y+','+z, pk=k=>k.split(',').map(Number);
+const ek=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+function rebuild(){
+ nodes=new Map();
+ for(const k in edges){const [a,b]=k.split('|');
+  for(const [p,q] of [[a,b],[b,a]]){
+   if(!nodes.has(p)){const [x,y,z]=pk(p);nodes.set(p,{k:p,x,y,z,arms:[]})}
+   const n=nodes.get(p),[x,y,z]=pk(q),l=Math.hypot(x-n.x,y-n.y);
+   n.arms.push({to:q,dx:(x-n.x)/l,dy:(y-n.y)/l,len:l*C,dz:z-n.z,type:edges[k].t,way:edges[k].t==='ramp'?(edges[k].from===p?1:-1):0});
+  }}
+ for(const k in ctrl)if(!nodes.has(k)||!isJunction(nodes.get(k)))delete ctrl[k];
+ for(const n of nodes.values())shape(n);
+ pathCache.clear();dirty=true;fixCars();
+}
+const roadArms=n=>n.arms.filter(a=>a.type!=='ramp');
+const isJunction=n=>n.arms.length>2&&roadArms(n).length>2;
+function kind(n){if(ctrl[n.k])return ctrl[n.k];return n.arms.length>3&&n.arms.some(a=>T[a.type].rank>1)?'signal':'plain'}
+const angOf=a=>Math.atan2(a.dy,a.dx);
+
+function shape(n){
+ n.arms.sort((p,q)=>angOf(p)-angOf(q));
+ n.junction=isJunction(n);n.kind=n.junction?kind(n):null;
+ n.maxw=Math.max(...n.arms.map(a=>T[a.type].w));
+ const A=n.arms;n.main=null;
+ if(A.length===2)n.main=[0,1];
+ else if(A.length>2&&!n.junction){let best=-1e9;
+  for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){
+   const s=(T[A[i].type].rank+T[A[j].type].rank)*10-(A[i].dx*A[j].dx+A[i].dy*A[j].dy)*4;if(s>best){best=s;n.main=[i,j]}}}
+ // distance from the centre at which each arm is clear of its neighbours
+ A.forEach(a=>a.set=0);n.fillets=[];
+ if(n.kind==='circle'){n.R=n.maxw>30?30:27;A.forEach(a=>a.set=n.R);}
+ if(A.length>2)for(let i=0;i<A.length;i++){
+  const a=A[i],b=A[(i+1)%A.length];let th=angOf(b)-angOf(a);if(th<=0)th+=Math.PI*2;
+  if(th>3.0)continue;
+  const p=T[a.type].w/2,q=T[b.type].w/2,s=Math.sin(th),c=Math.cos(th);
+  const da=(q+p*c)/s,db=(p+q*c)/s;
+  if(n.kind!=='circle'){a.set=Math.max(a.set,da);b.set=Math.max(b.set,db);}
+  const r=n.junction?6:12,ra=Math.min(r,a.len/2-da),rb=Math.min(r,b.len/2-db);
+  if(ra>0&&rb>0&&n.kind!=='circle')n.fillets.push({a,b,p,q,da,db,ra,rb});
+ }
+ A.forEach(a=>{a.stop=n.junction?Math.min(a.set+(n.kind==='circle'?3:(roadish(n)?14:6)),a.len/2-1):0});
+}
+const roadish=n=>n.arms.every(a=>a.type==='street'||a.type==='avenue');
+const sm=t=>t*t*(3-2*t);
+const armH=(n,a,s)=>n.z+a.dz*sm(Math.min(1,Math.max(0,s/a.len)));
+
+// ---------- hand drawn wobble ----------
+const wx=(x,y,s)=>Math.sin(x*.061+y*.037+s*2.1)*.75+Math.sin(y*.149-x*.083+s*4)*.45;
+const wy=(x,y,s)=>Math.sin(y*.067-x*.041+s*3.3)*.75+Math.sin(x*.139+y*.071+s*1.7)*.45;
+// world point with height to paper point
+function P(x,y,h,s=0,amp=1){const v=h>0?h*H:0;return [x+wx(x,y,s)*amp,y-v+wy(x,y,s)*amp]}
+
+// ---------- centre lines ----------
+function curve(n,a,b,steps=14){ // from middle of road a, through the point, to middle of road b
+ const X=n.x*C,Y=n.y*C,ax=X+a.dx*a.len/2,ay=Y+a.dy*a.len/2,bx=X+b.dx*b.len/2,by=Y+b.dy*b.len/2,o=[];
+ const wa=T[a.type].w,wb=T[b.type].w;
+ for(let i=0;i<=steps;i++){const t=i/steps,u=1-t;
+  const x=u*u*ax+2*u*t*X+t*t*bx,y=u*u*ay+2*u*t*Y+t*t*by;
+  let tx=u*(X-ax)+t*(bx-X),ty=u*(Y-ay)+t*(by-Y);const l=Math.hypot(tx,ty)||1;
+  const h=t<.5?armH(n,a,a.len/2*(1-2*t)):armH(n,b,b.len/2*(2*t-1));
+  o.push({x,y,h,tx:tx/l,ty:ty/l,w:wa+(wb-wa)*sm(t)})}
+ return o}
+function armLine(n,a,s0,s1){const o=[],k=Math.max(1,Math.ceil((s1-s0)/7));
+ for(let i=0;i<=k;i++){const s=s0+(s1-s0)*i/k;o.push({x:n.x*C+a.dx*s,y:n.y*C+a.dy*s,h:armH(n,a,s),tx:a.dx,ty:a.dy,w:T[a.type].w})}
+ return o}
+const off=(L,d)=>L.map(p=>({x:p.x-p.ty*d,y:p.y+p.tx*d,h:p.h}));
+const side=(L,k,e=0)=>L.map(p=>({x:p.x-p.ty*(p.w/2+e)*k,y:p.y+p.tx*(p.w/2+e)*k,h:p.h}));
+
+function piecesOf(n){
+ if(n.pieces)return n.pieces;
+ const list=[],A=n.arms;
+ A.forEach((a,i)=>{if(!n.main||!n.main.includes(i))list.push({line:armLine(n,a,0,a.len/2),arm:a})});
+ if(n.main)list.push({line:curve(n,A[n.main[0]],A[n.main[1]]),main:true,a:A[n.main[0]],b:A[n.main[1]]});
+ // each solid shape is an outline plus the parts of it that get inked
+ const solids=list.map(p=>{const l=side(p.line,-1),r=side(p.line,1);return {poly:l.concat(r.slice().reverse()),ink:[l,r]}});
+ const X=n.x*C,Y=n.y*C,z=n.z;
+ const disc=r=>{const o=[];for(let i=0;i<=26;i++){const t=i/26*Math.PI*2;o.push({x:X+Math.cos(t)*r,y:Y+Math.sin(t)*r,h:z})}return {poly:o,ink:[o]}};
+ if(A.length===1)solids.push(disc(A[0].type==='ramp'?7:T[A[0].type].w/2+(A[0].type==='street'?4:0)));
+ else if(n.kind==='circle')solids.push(disc(n.R));
+ else if(A.length>2&&!n.main)solids.push(disc(Math.min(...A.map(a=>T[a.type].w))/2));
+ for(const f of n.fillets){
+  const pt=(a,s,o)=>({x:X+a.dx*s-a.dy*o,y:Y+a.dy*s+a.dx*o,h:armH(n,a,s)});
+  const p0=pt(f.a,f.da+f.ra,f.p),c=pt(f.a,f.da,f.p),p1=pt(f.b,f.db+f.rb,-f.q),q=[];
+  for(let i=0;i<=8;i++){const t=i/8,u=1-t;q.push({x:u*u*p0.x+2*u*t*c.x+t*t*p1.x,y:u*u*p0.y+2*u*t*c.y+t*t*p1.y,h:u*p0.h+t*p1.h})}
+  solids.push({poly:[{x:X,y:Y,h:z}].concat(q),ink:[q]})}
+ return n.pieces={list,solids};
+}
+
+// ---------- drawing ----------
+const cv=$('cv'),ctx=cv.getContext('2d');
+let view={x:0,y:0,s:1},W=1,Hh=1,DPR=1,dirty=true,layers=[];
+const opt={cars:true,grid:true,shade:true};
+function trace(c,pts,s,amp,shift=0){pts.forEach((p,i)=>{const q=P(p.x,p.y,p.h,s,amp);const y=q[1]+shift*Math.min(1,Math.max(0,p.h*1.4));i?c.lineTo(q[0],y):c.moveTo(q[0],y)})}
+function pen(c,pts,w,col=INK,s=0,amp=1){c.beginPath();trace(c,pts,s,amp);c.lineWidth=w;c.strokeStyle=col;c.stroke()}
+function plen(L){let s=0;for(let i=1;i<L.length;i++)s+=Math.hypot(L[i].x-L[i-1].x,L[i].y-L[i-1].y);return s}
+function dashed(c,L,w,col,period,fill=.5){const len=plen(L);if(len<3)return;const p=len/Math.max(1,Math.round(len/period));c.setLineDash([p*fill,p*(1-fill)]);c.lineDashOffset=p*fill/2;pen(c,L,w,col);c.setLineDash([]);c.lineDashOffset=0}
+let hatchCache=new Map();
+function hatch(c,col,gap){const k=col+gap;let cvs=hatchCache.get(k);if(!cvs){cvs=document.createElement('canvas');const q=4;cvs.width=cvs.height=gap*q;const h=cvs.getContext('2d');h.scale(q,q);h.strokeStyle=col;h.lineWidth=1;h.beginPath();for(const o of [-gap,0,gap]){h.moveTo(o-1,gap+1);h.lineTo(o+gap+1,-1)}h.stroke();hatchCache.set(k,cvs)}
+ const p=c.createPattern(cvs,'repeat');p.setTransform(new DOMMatrix().scale(.25));return p}
+
+function marks(c,n){
+ const A=n.arms;
+ const strip=(L,type,merge)=>{
+  if(type==='street')dashed(c,L,1.5,YEL,16,.55);
+  else if(type==='avenue'){pen(c,off(L,-1.3),1,YEL);pen(c,off(L,1.3),1,YEL);dashed(c,off(L,-9),1.3,LINE,16,.5);dashed(c,off(L,9),1.3,LINE,16,.5)}
+  else if(type==='highway'){
+   const m=off(L,-2.6),r=off(L,2.6);c.beginPath();trace(c,m,0,1);trace2(c,r);c.closePath();c.fillStyle='#b9cdb0';c.fill();
+   pen(c,m,1,INK);pen(c,r,1,INK);dashed(c,off(L,-12.7),1.3,LINE,21,.42);dashed(c,off(L,12.7),1.3,LINE,21,.42);
+   for(const d of [-21,21])merge?dashed(c,off(L,d),1.3,LINE,8,.5):pen(c,off(L,d),1.3,LINE)}
+  else for(const d of [-5,5])pen(c,off(L,d),1,LINE)};
+ for(const p of piecesOf(n).list){
+  if(p.main){
+   if(p.a.type===p.b.type)strip(p.line,p.a.type,A.length>2);
+   else{const m=p.line.length>>1;strip(p.line.slice(0,m-1),p.a.type);strip(p.line.slice(m+2),p.b.type)}
+   continue}
+  const a=p.arm,s0=n.junction?a.stop+1:(A.length>2?a.set+4:0);
+  if(a.len/2-s0>4)strip(armLine(n,a,s0,a.len/2),a.type);
+  if(!n.junction)continue;
+  const w=T[a.type].w/2-2,at=(s,o)=>({x:n.x*C+a.dx*s-a.dy*o,y:n.y*C+a.dy*s+a.dx*o,h:armH(n,a,s)});
+  if(a.way!==1){ // traffic comes in on this road: line across its side
+   const lo=a.type==='ramp'?-w:-w,hi=a.type==='ramp'?w:-1;
+   const L=[at(a.stop,lo),at(a.stop,hi)];
+   if(n.kind==='circle')dashed(c,L,2,LINE,4,.55);else pen(c,L,2.4,LINE)}
+  if(n.kind!=='circle'&&roadish(n)&&a.stop-a.set>10)for(let o=-w+1;o<=w-1;o+=4.2)pen(c,[at(a.set+4,o),at(a.set+10.5,o)],2,LINE);
+ }
+ for(const a of A)if(a.way===1){ // one way arrow in the middle of a ramp
+  const m=armLine(n,a,a.len/2-9,a.len/2-1);const e=m[m.length-1],b=m[0];
+  const t={x:e.x,y:e.y,h:e.h},w1={x:e.x-a.dx*5-a.dy*3,y:e.y-a.dy*5+a.dx*3,h:e.h},w2={x:e.x-a.dx*5+a.dy*3,y:e.y-a.dy*5-a.dx*3,h:e.h};
+  pen(c,[b,t],1.3,LINE);pen(c,[w1,t,w2],1.3,LINE)}
+ if(n.kind==='circle'){const X=n.x*C,Y=n.y*C,ring=(r,k=30)=>{const o=[];for(let i=0;i<=k;i++){const t=i/k*Math.PI*2;o.push({x:X+Math.cos(t)*r,y:Y+Math.sin(t)*r,h:n.z})}return o};
+  const r=ring(n.R-15.5);c.beginPath();trace(c,r,0,1);c.fillStyle='#cfdec7';c.fill();c.fillStyle=hatch(c,'rgba(60,90,60,.35)',5);c.fill();pen(c,r,1.8);pen(c,ring(n.R-17.5),.8,INK,3,1.3);
+  // a tree on the island
+  const [tx,ty]=P(X,Y,n.z);c.strokeStyle=INK;c.lineWidth=1.3;c.fillStyle='#a9c49b';c.beginPath();for(let i=0;i<=16;i++){const t=i/16*6.283,q=5.6+Math.sin(t*5)*1;c.lineTo(tx+Math.cos(t)*q,ty-1+Math.sin(t)*q)}c.fill();c.stroke()}
+}
+function trace2(c,pts){for(let i=pts.length-1;i>=0;i--){const q=P(pts[i].x,pts[i].y,pts[i].h);c.lineTo(q[0],q[1])}}
+
+function drawTunnel(c,ns){
+ for(const n of ns)for(const s of piecesOf(n).solids){c.beginPath();trace(c,s.poly,0,1);c.fillStyle='#eef0f1';c.fill()}
+ c.setLineDash([5,5]);for(const n of ns)for(const s of piecesOf(n).solids)for(const l of s.ink)pen(c,l,1.2,'#8b929b');c.setLineDash([]);
+ for(const n of ns)for(const s of piecesOf(n).solids){c.beginPath();trace(c,s.poly.map(p=>({x:n.x*C+(p.x-n.x*C)*.999,y:p.y,h:p.h})),0,1);c.fillStyle='#eef0f1';c.fill()}
+}
+function drawLevel(c,z){
+ const ns=[...nodes.values()].filter(n=>n.z===z);if(!ns.length)return;
+ if(z<0){drawTunnel(c,ns);return}
+ if(opt.shade){c.beginPath();for(const n of ns)if(n.z>0||n.arms.some(a=>a.dz>0))for(const s of piecesOf(n).solids){
+   s.poly.forEach((p,i)=>{const h=Math.max(0,p.h),X=p.x+h*13,Y=p.y+h*7;i?c.lineTo(X,Y):c.moveTo(X,Y)});c.closePath()}
+  c.fillStyle='rgba(60,70,85,.13)';c.fill('nonzero');c.fillStyle=hatch(c,'rgba(50,58,70,.42)',6);c.fill('nonzero')}
+ // piers
+ if(z>0)for(const n of ns){let below=false;for(let q=ZMIN;q<z;q++)if(nodes.has(nk(n.x,n.y,q)))below=true;if(below)continue;
+  const X=n.x*C,Y=n.y*C,w=n.maxw,g=Y+w*.42,t=Y-z*H;
+  for(const d of [-w*.26,w*.26]){c.fillStyle='#c3c8cd';c.fillRect(X+d-3.2,t,6.4,g-t);c.strokeStyle=INK;c.lineWidth=1.4;c.beginPath();c.moveTo(X+d-3.2,t);c.lineTo(X+d-3.4,g);c.lineTo(X+d+3.5,g+.4);c.lineTo(X+d+3.2,t);c.stroke();
+   c.lineWidth=.8;c.beginPath();c.moveTo(X+d+1.4,t);c.lineTo(X+d+1.2,g);c.stroke()}}
+ // slab edge, so a raised road looks thick
+ const lifted=ns.filter(n=>n.z>0||n.arms.some(a=>a.dz>0));
+ for(let k=6;k>0;k-=2){for(const n of lifted)for(const s of piecesOf(n).solids){c.beginPath();trace(c,s.poly,0,1,k);if(k===6){c.strokeStyle=INK;c.lineWidth=2.4;for(const l of s.ink){c.beginPath();trace(c,l,0,1,k);c.stroke()}}}
+  for(const n of lifted)for(const s of piecesOf(n).solids){c.beginPath();trace(c,s.poly,0,1,k);c.fillStyle=SIDE;c.fill()}}
+ // pencil outline goes down first, then the surface covers whatever fell inside
+ for(const n of ns)for(const s of piecesOf(n).solids)for(const l of s.ink){pen(c,l,3.8);const g=c.globalAlpha;c.globalAlpha=.7;pen(c,l,.9,INK,5,3.1);pen(c,l,.7,INK,9,3.6);c.globalAlpha=g}
+ for(const n of ns)for(const s of piecesOf(n).solids){c.beginPath();trace(c,s.poly,0,1);c.closePath();c.fillStyle=FILL;c.fill();c.strokeStyle=FILL;c.lineWidth=.7;c.stroke()}
+ // light pencil grain
+ c.save();c.beginPath();for(const n of ns)for(const s of piecesOf(n).solids){trace(c,s.poly,0,1);c.closePath()}c.fillStyle=hatch(c,'rgba(40,46,56,.09)',4);c.fill('nonzero');c.restore();
+ for(const n of ns)marks(c,n);
+ // tunnel mouths
+ if(z===0)for(const n of ns)for(const a of n.arms)if(a.dz<0){const L=armLine(n,a,a.len*.12,a.len/2),w=T[a.type].w;
+  L.forEach((p,i)=>{if(!i)return;const q=L[i-1];c.beginPath();trace(c,side([q,p],-1).concat(side([q,p],1).reverse()),0,1);c.fillStyle='rgba(25,29,36,'+(.1+.62*i/L.length)+')';c.fill()});
+  const e=L[L.length-1],m=(o,s)=>({x:e.x-a.dy*o+a.dx*s,y:e.y+a.dx*o+a.dy*s,h:0});
+  const W2=w/2+5,poly=[m(-W2,-3),m(W2,-3),m(W2,5),m(-W2,5)];c.beginPath();trace(c,poly,0,1);c.closePath();c.fillStyle='#c3c8cd';c.fill();pen(c,poly.concat(poly[0]),2.2);for(let o=-W2+5;o<W2-2;o+=6)pen(c,[m(o,-3),m(o,5)],.9)}
+ // railings on raised roads
+ for(const n of lifted)for(const p of piecesOf(n).list){if(n.junction)continue;const L=p.line.filter(q=>q.h>.12);if(L.length>1&&(p.main?n.arms.length===2:false))for(const k of [-1,1])pen(c,side(L,k,-1.6),.9)}
+}
+function setSize(){const r=$('stage').getBoundingClientRect();W=Math.max(1,r.width);Hh=Math.max(1,r.height);DPR=Math.min(2.5,window.devicePixelRatio||1);cv.width=Math.round(W*DPR);cv.height=Math.round(Hh*DPR);layers=[];dirty=true}
+const xform=(c,v,d)=>c.setTransform(v.s*d,0,0,v.s*d,v.x*d,v.y*d);
+function paper(c,v,w,h){
+ c.fillStyle=PAPER;c.fillRect(-v.x/v.s,-v.y/v.s,w/v.s,h/v.s);
+ if(!opt.grid)return;
+ const x0=Math.floor(-v.x/v.s/C)-1,x1=Math.ceil((w-v.x)/v.s/C)+1,y0=Math.floor(-v.y/v.s/C)-1,y1=Math.ceil((h-v.y)/v.s/C)+1;
+ if(x1-x0>160)return;
+ c.lineWidth=1/v.s;c.strokeStyle='rgba(31,95,214,.17)';c.beginPath();
+ for(let x=x0;x<=x1;x++){c.moveTo(x*C,y0*C);c.lineTo(x*C,y1*C)}for(let y=y0;y<=y1;y++){c.moveTo(x0*C,y*C);c.lineTo(x1*C,y*C)}c.stroke();
+ if(v.s>.3){c.fillStyle='rgba(31,95,214,.5)';for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)c.fillRect(x*C-1.4,y*C-1.4,2.8,2.8)}
+}
+function levelsUsed(){const s=new Set([0]);for(const n of nodes.values())if(n.z>0)s.add(n.z);return [...s].sort((a,b)=>a-b)}
+function renderLayers(){
+ const lv=levelsUsed();
+ lv.forEach((z,i)=>{let l=layers[i];if(!l){l=layers[i]={c:document.createElement('canvas')};l.c.width=cv.width;l.c.height=cv.height}
+  l.z=z;const c=l.c.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,l.c.width,l.c.height);xform(c,view,DPR);c.lineCap='butt';c.lineJoin='round';
+  if(z===0){paper(c,view,W,Hh);for(let q=ZMIN;q<0;q++)drawLevel(c,q)}
+  drawLevel(c,z)});
+ layers.length=lv.length;dirty=false}
+
+// ---------- signals ----------
+let clock=0;
+function light(n,a){const base=angOf(n.arms[0]);let d=Math.abs(((angOf(a)-base)%Math.PI+Math.PI)%Math.PI);const g=(d>Math.PI*.2&&d<Math.PI*.8)?1:0;
+ const t=(clock+((n.x*7+n.y*3)%5+5)%5)%14;const me=g?(t+7)%14:t;return me<5?'g':me<6.3?'y':'r'}
+function drawFurniture(c,z){for(const n of nodes.values()){if(n.z!==z||!n.junction||(n.kind!=='signal'&&n.kind!=='stop'))continue;
+ for(const a of n.arms){if(a.way===1)continue;const o=-(T[a.type].w/2+5),s=a.stop;const [x,y]=P(n.x*C+a.dx*s-a.dy*o,n.y*C+a.dy*s+a.dx*o,armH(n,a,s),0,0);
+  c.strokeStyle=INK;
+  if(n.kind==='stop'){c.lineWidth=1.4;c.beginPath();c.moveTo(x,y);c.lineTo(x,y+7);c.stroke();c.beginPath();for(let i=0;i<8;i++){const t=(i+.5)*Math.PI/4;c.lineTo(x+Math.cos(t)*4.4,y+Math.sin(t)*4.4)}c.closePath();c.fillStyle='#cf3a34';c.fill();c.stroke()}
+  else{const l=light(n,a);c.lineWidth=1.5;c.beginPath();c.moveTo(x,y+4);c.lineTo(x,y+11);c.stroke();c.fillStyle='#3a3f47';c.beginPath();c.rect(x-3,y-8,6,14);c.fill();c.stroke();
+   [['r','#ff4a3d',-5.2],['y','#ffc21a',-1],['g','#35d36a',3.2]].forEach(([q,col,dy])=>{c.beginPath();c.arc(x,y+dy,1.75,0,7);c.fillStyle=l===q?col:'#6b727c';c.fill()})}}}}
+
+// ---------- traffic ----------
+const pathCache=new Map();
+function armFrom(n,to){return n.arms.find(a=>a.to===to)}
+const laneOff=(t,l)=>{const L=T[t].lanes;return L[Math.min(l,L.length-1)]};
+function carPath(n,i,o,lane){
+ const key=n.k+'>'+i+'>'+o+'>'+lane;let r=pathCache.get(key);if(r)return r;
+ const a=armFrom(n,i),b=armFrom(n,o),X=n.x*C,Y=n.y*C;let pts=[];
+ const la=laneOff(a.type,lane),lb=laneOff(b.type,lane);
+ const IN=s=>({x:X+a.dx*s+a.dy*la,y:Y+a.dy*s-a.dx*la,h:armH(n,a,s)}),OUT=s=>({x:X+b.dx*s-b.dy*lb,y:Y+b.dy*s+b.dx*lb,h:armH(n,b,s)});
+ if(n.kind==='circle'){
+  const Rm=n.R-7.7,d=.42;let t0=angOf(a)-d,t1=angOf(b)+d,sw=t0-t1;while(sw<=.05)sw+=Math.PI*2;
+  pts=[IN(a.len/2),IN(Math.min(n.R+2,a.len/2-1))];const k=Math.max(2,Math.ceil(sw/.3));
+  for(let q=0;q<=k;q++){const t=t0-sw*q/k;pts.push({x:X+Math.cos(t)*Rm,y:Y+Math.sin(t)*Rm,h:n.z})}
+  pts.push(OUT(Math.min(n.R+2,b.len/2-1)),OUT(b.len/2));
+  for(let q=0;q<2;q++){const s=[pts[0]];for(let j=0;j<pts.length-1;j++){const u=pts[j],v=pts[j+1],m=f=>({x:u.x+(v.x-u.x)*f,y:u.y+(v.y-u.y)*f,h:u.h+(v.h-u.h)*f});s.push(m(.25),m(.75))}s.push(pts[pts.length-1]);pts=s}
+ }else if(i===o){pts=[IN(a.len/2)];for(let q=0;q<=8;q++){const t=Math.PI*q/8,e=la*Math.cos(t),f=-Math.sin(t)*la;pts.push({x:X+a.dx*f+a.dy*e,y:Y+a.dy*f-a.dx*e,h:n.z})}pts.push(OUT(a.len/2))}
+ else curve(n,a,b,16).forEach((p,q)=>{const e=la+(lb-la)*sm(q/16);pts.push({x:p.x-p.ty*e,y:p.y+p.tx*e,h:p.h})});
+ const s=[0];for(let j=1;j<pts.length;j++)s.push(s[j-1]+Math.hypot(pts[j].x-pts[j-1].x,pts[j].y-pts[j-1].y));
+ const turn=i===o?-1:-(a.dx*b.dx+a.dy*b.dy);
+ r={pts,s,len:s[s.length-1],stop:n.junction?Math.max(1,a.len/2-a.stop-7):-1,slow:n.kind==='circle'?.6:turn>.9?1:turn>.6?.85:turn>-.2?.6:.4};
+ pathCache.set(key,r);return r}
+function pose(p,s){s=Math.max(0,Math.min(p.len,s));let i=1;while(i<p.s.length-1&&p.s[i]<s)i++;const a=p.pts[i-1],b=p.pts[i],f=(s-p.s[i-1])/((p.s[i]-p.s[i-1])||1),l=Math.hypot(b.x-a.x,b.y-a.y)||1;return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,h:a.h+(b.h-a.h)*f,dx:(b.x-a.x)/l,dy:(b.y-a.y)/l}}
+function pickOut(n,i){const a=armFrom(n,i);let o=n.arms.filter(b=>b.to!==i&&b.way!==-1);
+ if(!o.length)return a.way===0&&n.arms.length===1?i:null;
+ const easy=o.filter(b=>-(a.dx*b.dx+a.dy*b.dy)>-.2);if(easy.length)o=easy;else if(n.arms.length>2&&!n.junction)return null;
+ return o[Math.random()*o.length|0].to}
+let cars=[];const CCOL=['#ffffff','#ffffff','#e9ebee','#7fa6ea','#3f78dd','#b9bfc6','#f4efe2'];
+function spawn(c){const ks=Object.keys(edges);for(let t=0;t<12;t++){const k=ks[Math.random()*ks.length|0];if(!k)return false;let [a,b]=k.split('|');if(edges[k].t==='ramp'){if(edges[k].from!==a)[a,b]=[b,a]}else if(Math.random()<.5)[a,b]=[b,a];
+  const n=nodes.get(b),o=pickOut(n,a);if(!o)continue;const lane=Math.random()*2|0,p=carPath(n,a,o,lane),q=pose(p,0);
+  if(cars.some(d=>d!==c&&d.pos&&Math.hypot(d.pos.x-q.x,d.pos.y-q.y)<22))continue;
+  Object.assign(c,{node:b,in:a,out:o,lane,path:p,s:0,v:15,wait:0,held:0,pos:q,age:0});return true}return false}
+function fixCars(){for(const c of cars){const n=nodes.get(c.node);if(!n||!armFrom(n,c.in)||!armFrom(n,c.out)||armFrom(n,c.in).way===1||armFrom(n,c.out).way===-1){c.dead=true;continue}c.path=carPath(n,c.in,c.out,c.lane);c.s=Math.min(c.s,c.path.len);c.pos=pose(c.path,c.s)}cars=cars.filter(c=>!c.dead)}
+function mayGo(c,n){
+ const inside=cars.filter(d=>d!==c&&d.node===c.node&&d.s>d.path.stop+1&&d.s<d.path.len-6);
+ if(n.kind==='circle'){const e=pose(c.path,c.path.stop+16);return !inside.some(d=>d.in!==c.in&&Math.hypot(d.pos.x-e.x,d.pos.y-e.y)<17)}
+ if(n.kind==='signal'){if(light(n,armFrom(n,c.in))!=='g')return false;const me=armFrom(n,c.in);
+  return !inside.some(d=>{if(d.in===c.in)return false;const a=armFrom(n,d.in);if(Math.abs(a.dx*me.dx+a.dy*me.dy)<.8)return true;return turns(n,d)||turns(n,c)})}
+ if(n.kind==='stop'&&c.held<.8)return false;
+ return !inside.some(d=>d.in!==c.in)}
+function turns(n,d){const a=armFrom(n,d.in),b=armFrom(n,d.out);return a.dx*b.dy-a.dy*b.dx>.3}
+function stepCars(dt){
+ const want=opt.cars?Math.min(48,Math.ceil(Object.keys(edges).length*.5)):0;
+ while(cars.length>want)cars.pop();
+ if(cars.length<want){const c={col:CCOL[Math.random()*CCOL.length|0],sp:.85+Math.random()*.3,big:Math.random()<.13};if(spawn(c))cars.push(c)}
+ for(const c of cars){
+  const n=nodes.get(c.node),a=armFrom(n,c.in),b=armFrom(n,c.out),p=c.path;c.age+=dt;
+  let v=(c.s<p.len/2?T[a.type].v:T[b.type].v)*c.sp;if(p.slow<1&&c.s>p.len*.12&&c.s<p.len*.85)v*=p.slow;
+  if(p.stop>0&&c.s<=p.stop+1){const d=p.stop-c.s;if(d<2.5)c.held+=dt;if(!mayGo(c,n))v=Math.min(v,Math.max(0,d*2.4))}
+  for(const d of cars){if(d===c||Math.abs(d.pos.h-c.pos.h)>.5)continue;const rx=d.pos.x-c.pos.x,ry=d.pos.y-c.pos.y,f=rx*c.pos.dx+ry*c.pos.dy;if(f<=0||f>40)continue;
+   if(Math.abs(rx*-c.pos.dy+ry*c.pos.dx)<5&&c.pos.dx*d.pos.dx+c.pos.dy*d.pos.dy>.25){const g=f-(c.big||d.big?21:16);v=Math.min(v,Math.max(0,g*2.2+(g>0?d.v*.6:0)))}}
+  c.v+=Math.max(-160*dt,Math.min(55*dt,v-c.v));if(c.v<.2)c.v=0;
+  c.wait=c.v<1?c.wait+dt:0;if(c.wait>25){if(!spawn(c))c.wait=10;continue}
+  c.s+=c.v*dt;
+  if(c.s>=p.len){const m=nodes.get(c.out),o=m&&pickOut(m,c.node);if(!o){if(!spawn(c)){c.s=p.len;c.v=0;c.pos=pose(p,c.s)}continue}
+   const s=c.s-p.len,prev=c.node;c.node=c.out;c.in=prev;c.out=o;c.path=carPath(m,prev,o,c.lane);c.s=s;c.held=0}
+  c.pos=pose(c.path,c.s)}
+}
+function drawCars(c,z){for(const k of cars){const n=nodes.get(k.node);if(!n||n.z!==z||k.pos.h<-.12)continue;const p=k.pos,[x,y]=P(p.x,p.y,p.h);const L=k.big?16:10.5,w=k.big?6.4:5.6;
+ c.save();c.translate(x,y);c.rotate(Math.atan2(p.dy,p.dx));c.globalAlpha=Math.min(1,k.age*3);
+ c.fillStyle='rgba(40,46,56,.25)';c.fillRect(-L/2+1,-w/2+1.6,L,w);
+ c.fillStyle=k.col;c.strokeStyle=INK;c.lineWidth=1.1;c.beginPath();c.roundRect?c.roundRect(-L/2,-w/2,L,w,1.8):c.rect(-L/2,-w/2,L,w);c.fill();c.stroke();
+ c.fillStyle='#56616f';if(k.big){c.fillRect(L/2-4.4,-w/2+1,1.8,w-2);c.beginPath();c.moveTo(L/2-5.4,-w/2);c.lineTo(L/2-5.4,w/2);c.stroke()}else{c.fillRect(1,-w/2+1,1.9,w-2);c.fillRect(-L/2+1.6,-w/2+1,1.3,w-2)}
+ c.restore()}}
+
+// on a slow phone, slide the last drawing around while fingers move and redraw it a few times a second
+let drawn={x:0,y:0,s:1},cost=0,when=0;
+function frame(){
+ const now=performance.now(),moving=(act&&act.kind==='pan')||pinch;
+ if(dirty&&!(moving&&cost>14&&layers.length&&now-when<130)){renderLayers();drawn={...view};when=performance.now();cost=when-now}
+ const k=view.s/drawn.s,ox=(view.x-drawn.x*k)*DPR,oy=(view.y-drawn.y*k)*DPR;
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=PAPER;ctx.fillRect(0,0,cv.width,cv.height);
+ for(const l of layers){ctx.setTransform(k,0,0,k,ox,oy);ctx.drawImage(l.c,0,0);xform(ctx,view,DPR);drawCars(ctx,l.z);drawFurniture(ctx,l.z)}
+ if(stroke)drawPreview(ctx);
+}
+let last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;clock+=dt;stepCars(dt);frame();requestAnimationFrame(loop)}
+
+// ---------- laying roads ----------
+let tool='draw',type='street',cross='join',lineMode='free',stroke=null;
+const levelsAt=(x,y)=>{const o=[];for(let z=ZMIN;z<=ZMAX;z++)if(nodes.has(nk(x,y,z)))o.push(z);return o};
+function xEdges(x0,y0,x1,y1){ // roads on the other diagonal of the same square
+ const o=[];for(let a=ZMIN;a<=ZMAX;a++)for(let b=ZMIN;b<=ZMAX;b++)if(Math.abs(a-b)<2&&edges[ek(nk(x0,y1,a),nk(x1,y0,b))])o.push([a,b]);return o}
+function plan(cells,mode,z0){
+ let c=cells.map(p=>p.slice(0,2));
+ if(mode==='join'){const o=[c[0]];for(let i=1;i<c.length;i++){const p=o[o.length-1],q=c[i];
+   if(p[0]!==q[0]&&p[1]!==q[1]&&xEdges(p[0],p[1],q[0],q[1]).some(e=>Math.max(...e)>=z0&&Math.min(...e)<=z0)){o.push(nodes.has(nk(q[0],p[1],z0))?[q[0],p[1]]:[p[0],q[1]])}
+   o.push(q)}c=o}
+ const n=c.length,z=c.map(()=>z0),fixed=c.map(()=>false);fixed[0]=true;
+ if(mode!=='join')for(let i=0;i<n;i++){
+  const lv=levelsAt(c[i][0],c[i][1]);
+  if(i&&i<n-1&&lv.length){const along=[c[i-1],c[i+1]].some(q=>lv.some(l=>[l-1,l,l+1].some(m=>edges[ek(nk(c[i][0],c[i][1],l),nk(q[0],q[1],m))])));
+   if(!along){z[i]=mode==='over'?Math.max(z[i],Math.max(...lv)+1):Math.min(z[i],Math.min(...lv)-1)}}
+  if(i&&c[i][0]!==c[i-1][0]&&c[i][1]!==c[i-1][1])for(const e of xEdges(c[i-1][0],c[i-1][1],c[i][0],c[i][1]))for(const j of [i-1,i])if(j)z[j]=mode==='over'?Math.max(z[j],Math.max(...e)+1):Math.min(z[j],Math.min(...e)-1)}
+ // slope one level per square
+ const up=mode!=='under';
+ for(let i=1;i<n;i++)z[i]=up?Math.max(z[i],z[i-1]-1):Math.min(z[i],z[i-1]+1);
+ for(let i=n-2;i>0;i--)z[i]=up?Math.max(z[i],z[i+1]-1):Math.min(z[i],z[i+1]+1);
+ // land on whatever road the stroke ends at
+ const el=levelsAt(c[n-1][0],c[n-1][1]);
+ if(el.length&&n>1){let t=el.reduce((a,b)=>Math.abs(b-z0)<Math.abs(a-z0)?b:a);z[n-1]=t;for(let i=n-2;i>0;i--){const lo=z[i+1]-1,hi=z[i+1]+1;if(z[i]>hi&&!(up&&levelsAt(c[i][0],c[i][1]).length))z[i]=hi;else if(z[i]<lo)z[i]=lo;else break}}
+ let ok=true;for(let i=0;i<n;i++){if(z[i]>ZMAX||z[i]<ZMIN)ok=false;if(i&&Math.abs(z[i]-z[i-1])>1)ok=false}
+ return {c,z,ok}}
+function lay(cells,t,mode,z0){
+ if(cells.length<2)return true;const p=plan(cells,mode,z0);if(!p.ok)return false;
+ for(let i=1;i<p.c.length;i++){const a=nk(p.c[i-1][0],p.c[i-1][1],p.z[i-1]),b=nk(p.c[i][0],p.c[i][1],p.z[i]);if(a!==b)edges[ek(a,b)]=t==='ramp'?{t,from:a}:{t}}
+ rebuild();return true}
+function raster(a,b){const o=[];let [x,y]=a;while(x!==b[0]||y!==b[1]){x+=Math.sign(b[0]-x);y+=Math.sign(b[1]-y);o.push([x,y])}return o}
+function elbow(a,b){const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.min(Math.abs(dx),Math.abs(dy)),l=Math.max(Math.abs(dx),Math.abs(dy))-d,o=[a.slice()];let [x,y]=a;
+ const sx=Math.sign(dx),sy=Math.sign(dy),hz=Math.abs(dx)>Math.abs(dy);for(let i=0;i<l;i++){hz?x+=sx:y+=sy;o.push([x,y])}for(let i=0;i<d;i++){x+=sx;y+=sy;o.push([x,y])}return o}
+function drawPreview(c){
+ const p=plan(stroke.cells,cross,stroke.z0),w=T[type].w;
+ c.lineCap='round';c.lineJoin='round';c.strokeStyle=p.ok?'rgba(31,95,214,.42)':'rgba(207,58,52,.45)';c.lineWidth=w;c.beginPath();
+ p.c.forEach((q,i)=>{const [x,y]=P(q[0]*C,q[1]*C,p.z[i],0,0);i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();
+ c.fillStyle='#fff';c.strokeStyle='#1f5fd6';c.lineWidth=2;c.font='700 12px system-ui';c.textAlign='center';c.textBaseline='middle';
+ p.c.forEach((q,i)=>{const [x,y]=P(q[0]*C,q[1]*C,p.z[i],0,0),e=i===0||i===p.c.length-1;c.beginPath();c.arc(x,y,e?7:p.z[i]!==0?6:3,0,7);c.fillStyle='#fff';c.fill();c.stroke();if(p.z[i]){c.fillStyle='#1f5fd6';c.fillText(p.z[i]>0?'\u25B2':'\u25BC',x,y)}})}
+
+// ---------- undo ----------
+let undo=[],redo=[];
+const snap=()=>JSON.stringify({edges,ctrl});
+function load(s){const o=JSON.parse(s);edges=o.edges;ctrl=o.ctrl;rebuild();keep()}
+function commit(before){if(before===snap())return;undo.push(before);if(undo.length>80)undo.shift();redo=[];keep()}
+function keep(){try{localStorage.setItem(KEY,snap())}catch(e){}$('undo').disabled=!undo.length;$('redo').disabled=!redo.length}
+let noteT=0;function note(t){$('note').textContent=t;$('note').classList.add('show');clearTimeout(noteT);noteT=setTimeout(()=>$('note').classList.remove('show'),1700)}
+
+// ---------- editing a point ----------
+function shift(k,d){ // move one point up or down and drag its neighbours so slopes stay legal
+ const move=new Map([[k,d]]),q=[k];
+ while(q.length){const c=q.shift(),n=nodes.get(c),nz=n.z+d;if(nz>ZMAX||nz<ZMIN)return 'That is as far as it goes';
+  for(const a of n.arms)if(!move.has(a.to)&&Math.abs(nz-(n.z+a.dz))>1){move.set(a.to,d);q.push(a.to)}}
+ for(const c of move.keys()){const n=nodes.get(c),t=nk(n.x,n.y,n.z+d);if(nodes.has(t)&&!move.has(t))return 'Another road is in the way'}
+ const mv=c=>{if(!move.has(c))return c;const [x,y,z]=pk(c);return nk(x,y,z+d)},E={},K={};
+ for(const e in edges){const [a,b]=e.split('|'),v=edges[e],A=mv(a),B=mv(b);E[ek(A,B)]=v.from?{t:v.t,from:mv(v.from)}:v}
+ for(const c in ctrl)K[mv(c)]=ctrl[c];edges=E;ctrl=K;rebuild();return ''}
+function split(n){ // four way crossing becomes an overpass
+ if(n.arms.length!==4||n.z>=ZMAX||nodes.has(nk(n.x,n.y,n.z+1)))return false;
+ const A=n.arms;if([0,1].some(i=>A[i].dx*A[i+2].dx+A[i].dy*A[i+2].dy>-.99))return false;
+ const r=i=>T[A[i].type].rank+T[A[i+2].type].rank,g=r(0)<=r(1)?0:1;
+ if([A[g],A[g+2]].some(a=>a.dz<0))return false;
+ const t=nk(n.x,n.y,n.z+1);
+ for(const a of [A[g],A[g+2]]){const e=ek(n.k,a.to),v=edges[e];delete edges[e];edges[ek(t,a.to)]=v.from?{t:v.t,from:v.from===n.k?t:v.from}:v}
+ delete ctrl[n.k];rebuild();return true}
+function tapPoint(x,y){
+ const lv=levelsAt(x,y);if(!lv.length)return;
+ const top=nodes.get(nk(x,y,lv[lv.length-1]));
+ if(top.junction){const i=CTRL.indexOf(top.kind);
+  if(i===CTRL.length-1){if(split(top)){note('Overpass');return}ctrl[top.k]='plain'}else ctrl[top.k]=CTRL[i+1];
+  rebuild();note(CNAME[ctrl[top.k]]);return}
+ if(lv.length>1&&top.z-lv[lv.length-2]===1&&top.arms.length===2){ // overpass back to a crossing
+  const low=nk(x,y,top.z-1);if(top.arms.some(a=>a.dz>0))return;
+  for(const a of top.arms){const e=ek(top.k,a.to),v=edges[e];delete edges[e];edges[ek(low,a.to)]=v.from?{t:v.t,from:v.from===top.k?low:v.from}:v}
+  ctrl[low]='plain';rebuild();note(CNAME.plain)}}
+function hit(wx0,wy0){ // highest road point under the finger
+ let b=null,bd=C*.5;for(const n of nodes.values()){const d=Math.hypot(n.x*C-wx0,n.y*C-Math.max(0,n.z)*H-wy0)-n.z*3;if(d<bd){bd=d;b=n}}return b}
+function eraseAt(x,y){let best=null,bd=C*.3;for(const k in edges){const [a,b]=k.split('|').map(pk);const ax=a[0]*C,ay=a[1]*C-Math.max(0,a[2])*H,bx=b[0]*C,by=b[1]*C-Math.max(0,b[2])*H;
+  const l=(bx-ax)**2+(by-ay)**2,t=Math.max(.1,Math.min(.9,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/l)),d=Math.hypot(ax+(bx-ax)*t-x,ay+(by-ay)*t-y)-(a[2]+b[2])*2;if(d<bd){bd=d;best=k}}
+ if(best){delete edges[best];rebuild()}}
+
+// ---------- fingers ----------
+const ptr=new Map();let act=null,pinch=null;
+const world=(px,py)=>[(px-view.x)/view.s,(py-view.y)/view.s];
+const at=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+function endAct(){ if(act&&act.before&&act.kind==='erase')commit(act.before);act=null;stroke=null}
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ const p=at(e);ptr.set(e.pointerId,p);
+ if(ptr.size===2){endAct();const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],v:{...view}};return}
+ if(ptr.size>2)return;
+ const [x,y]=world(...p);
+ if(tool==='move'||e.button===1){act={kind:'pan',p,v:{...view}};return}
+ if(tool==='erase'){act={kind:'erase',before:snap(),p};eraseAt(x,y);return}
+ if(tool==='raise'||tool==='lower'){act={kind:'tap',p};return}
+ const n=hit(x,y),c=n?[n.x,n.y]:[Math.round(x/C),Math.round(y/C)];
+ act={kind:'draw',p,lift:n?Math.max(0,n.z)*H:0};stroke={cells:[c],z0:n?n.z:0,moved:false}});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const p=at(e),was=ptr.get(e.pointerId);ptr.set(e.pointerId,p);
+ if(pinch&&ptr.size>=2){const [a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],s=Math.max(.12,Math.min(5,pinch.v.s*d/pinch.d)),k=s/pinch.v.s;view={s,x:m[0]-(pinch.m[0]-pinch.v.x)*k,y:m[1]-(pinch.m[1]-pinch.v.y)*k};dirty=true;return}
+ if(!act||pinch)return;
+ if(act.kind==='pan'){view.x=act.v.x+p[0]-act.p[0];view.y=act.v.y+p[1]-act.p[1];dirty=true;return}
+ const steps=Math.max(1,Math.ceil(Math.hypot(p[0]-was[0],p[1]-was[1])/(10*view.s)));
+ for(let i=1;i<=steps;i++){const [x,y]=world(was[0]+(p[0]-was[0])*i/steps,was[1]+(p[1]-was[1])*i/steps);
+  if(act.kind==='erase')eraseAt(x,y);
+  else if(act.kind==='draw'&&stroke){const yy=y+act.lift,c=[Math.round(x/C),Math.round(yy/C)],L=stroke.cells;
+   if(lineMode==='straight'){stroke.cells=elbow(L[0],c);if(stroke.cells.length>1)stroke.moved=true;continue}
+   if(Math.hypot(x/C-c[0],yy/C-c[1])>.4)continue; // only grab a point the finger is close to, so diagonals stay clean
+   const l=L[L.length-1];if(c[0]===l[0]&&c[1]===l[1])continue;
+   if(L.length>1&&L[L.length-2][0]===c[0]&&L[L.length-2][1]===c[1]){L.pop();continue}
+   L.push(...raster(l,c));stroke.moved=true}}});
+function up(e){if(!ptr.has(e.pointerId))return;const p=at(e);ptr.delete(e.pointerId);
+ if(pinch){if(!ptr.size)pinch=null;return}
+ if(!act)return;const a=act,s=stroke;
+ if(e.type==='pointercancel'){endAct();return}
+ if(a.kind==='tap'){const n=hit(...world(...p)),b=snap();if(n){const m=shift(n.k,tool==='raise'?1:-1);if(m)note(m);commit(b)}}
+ if(a.kind==='draw'&&s){const b=snap();
+  if(s.cells.length>1){if(!lay(s.cells,type,cross,s.z0))note('Too steep. Give it more room.');commit(b)}
+  else if(!s.moved){tapPoint(...s.cells[0]);commit(b)}}
+ endAct()}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=at(e),s=Math.max(.12,Math.min(5,view.s*Math.exp(-e.deltaY*.0012))),k=s/view.s;view={s,x:x-(x-view.x)*k,y:y-(y-view.y)*k};dirty=true},{passive:false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+// ---------- starter roads ----------
+const line=(...p)=>{let o=[p[0]];for(let i=1;i<p.length;i++)o=o.concat(raster(o[o.length-1],p[i]));return o};
+const SCENES={
+ diamond(){lay(line([-5,0],[5,0]),'highway','join',0);lay(line([0,-6],[0,6]),'avenue','over',0);
+  lay(line([-4,0],[-1,3],[0,3]),'ramp','join',0);lay(line([0,3],[1,3],[4,0]),'ramp','join',0);
+  lay(line([4,0],[1,-3],[0,-3]),'ramp','join',0);lay(line([0,-3],[-1,-3],[-4,0]),'ramp','join',0);
+  lay(line([-4,5],[4,5]),'street','join',0);lay(line([-4,-5],[4,-5]),'street','join',0);
+  lay(line([-4,5],[-5,6],[-5,7],[-4,8],[4,8],[5,7],[5,6],[4,5]),'street','join',0);lay(line([0,6],[0,8]),'street','join',0);
+  lay(line([4,-5],[5,-6],[5,-7],[4,-8],[-4,-8],[-5,-7],[-5,-6],[-4,-5]),'street','join',0);lay(line([0,-6],[0,-8]),'street','join',0);
+  ctrl={'0,-5,0':'circle','0,8,0':'stop'}},
+ clover(){lay(line([-8,0],[8,0]),'highway','join',0);lay(line([0,-8],[0,8]),'highway','over',0);
+  // outside ramps, then loops
+  lay(line([-6,0],[-3,3],[0,6]),'ramp','join',0);lay(line([0,6],[3,3],[6,0]),'ramp','join',0);
+  lay(line([6,0],[3,-3],[0,-6]),'ramp','join',0);lay(line([0,-6],[-3,-3],[-6,0]),'ramp','join',0);
+  lay(line([2,0],[3,1],[3,2],[2,3],[1,3],[0,2]),'ramp','join',0);lay(line([0,2],[-1,3],[-2,3],[-3,2],[-3,1],[-2,0]),'ramp','join',0);
+  lay(line([-2,0],[-3,-1],[-3,-2],[-2,-3],[-1,-3],[0,-2]),'ramp','join',0);lay(line([0,-2],[1,-3],[2,-3],[3,-2],[3,-1],[2,0]),'ramp','join',0)},
+ town(){for(const x of [-4,-2,2,4])lay(line([x,-5],[x,5]),'street','join',0);for(const y of [-5,-3,3,5])lay(line([-4,y],[4,y]),'street','join',0);
+  lay(line([0,-7],[0,7]),'avenue','join',0);lay(line([-6,0],[6,0]),'avenue','join',0);ctrl={'0,3,0':'circle','2,3,0':'stop','-2,-3,0':'stop'}}};
+function scene(k){edges={};ctrl={};cars=[];rebuild();SCENES[k]();const c={...ctrl};rebuild();ctrl=c;rebuild()}
+function bounds(){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const n of nodes.values()){a=Math.min(a,n.x);c=Math.max(c,n.x);b=Math.min(b,n.y-Math.max(0,n.z)*.3);d=Math.max(d,n.y)}return a>c?[-3,-4,3,4]:[a,b,c,d]}
+function fitView(w,h){const [a,b,c,d]=bounds(),m=.75,s=Math.min(2,w/((c-a+2*m)*C),h/((d-b+2*m)*C));return {s,x:w/2-(a+c)/2*C*s,y:h/2-(b+d)/2*C*s}}
+function fit(){view=fitView(W,Hh);dirty=true}
+
+// ---------- buttons ----------
+function sync(){for(const [a,v] of [['tool',tool],['type',type],['cross',cross],['line',lineMode]])document.querySelectorAll('[data-'+a+']').forEach(b=>{const o=b.dataset[a]===v;b.classList.toggle('on',o);b.setAttribute('aria-pressed',o)});
+ $('tCars').classList.toggle('on',opt.cars);$('tGrid').classList.toggle('on',opt.grid);$('tShade').classList.toggle('on',opt.shade)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.tool)tool=d.tool;if(d.type){type=d.type;tool='draw'}if(d.cross){cross=d.cross;tool='draw'}if(d.line){lineMode=d.line;tool='draw'}
+ if(d.scene)ask('Replace what is on the paper with this one?',()=>{const s=snap();scene(d.scene);commit(s);fit();menu(false)});sync()});
+const menu=o=>$('menu').classList.toggle('open',o);
+$('menuBtn').onclick=()=>menu(true);$('menuX').onclick=()=>menu(false);cv.addEventListener('pointerdown',()=>menu(false));
+$('undo').onclick=()=>{if(undo.length){redo.push(snap());load(undo.pop())}};$('redo').onclick=()=>{if(redo.length){undo.push(snap());load(redo.pop())}};
+$('fit').onclick=()=>{fit();menu(false)};
+$('tCars').onclick=()=>{opt.cars=!opt.cars};$('tGrid').onclick=()=>{opt.grid=!opt.grid;dirty=true};$('tShade').onclick=()=>{opt.shade=!opt.shade;dirty=true};
+let yes=null;function ask(t,f){$('askT').textContent=t;yes=f;$('ask').classList.add('open')}
+$('askNo').onclick=()=>$('ask').classList.remove('open');$('askYes').onclick=()=>{$('ask').classList.remove('open');yes&&yes()};
+$('clear').onclick=()=>ask('Clear every road off the paper?',()=>{const s=snap();edges={};ctrl={};cars=[];rebuild();commit(s);menu(false)});
+$('save').onclick=()=>{const [a,b,c,d]=bounds(),q=2,m=1,w=(c-a+2*m)*C,h=(d-b+2*m)*C,k=Math.min(q,4000/Math.max(w,h)),o=document.createElement('canvas');o.width=w*k;o.height=h*k;const g=o.getContext('2d'),v={s:1,x:(m-a)*C,y:(m-b)*C};xform(g,v,k);g.lineJoin='round';paper(g,v,w,h);
+ for(let z=ZMIN;z<=ZMAX;z++){drawLevel(g,z);if(z>=0){drawCars(g,z);drawFurniture(g,z)}}
+ o.toBlob(f=>{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download='roadsketch-v1-picture.png';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000)})};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}if(e.key==='Escape'){menu(false);$('ask').classList.remove('open')}});
+
+setSize();let kept=null;try{kept=localStorage.getItem(KEY)}catch(e){}
+try{kept?load(kept):scene('diamond')}catch(e){scene('diamond')}
+fit();sync();keep();
+new ResizeObserver(()=>{const w=W,h=Hh;setSize();view.x+=(W-w)/2;view.y+=(Hh-h)/2}).observe($('stage'));
+requestAnimationFrame(loop);
+</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
+</body>
+</html>

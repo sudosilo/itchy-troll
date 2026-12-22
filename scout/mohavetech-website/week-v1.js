@@ -49,12 +49,23 @@
     if (w.innerHTML !== html) w.innerHTML = html;
     if (window.mohaveFitRows) window.mohaveFitRows();
   }
+
+  /* Running total beside the page title: every app row in Category View, counted once. */
+  function total() {
+    var box = document.getElementById("category-view"), h = document.querySelector("h1");
+    if (!box || !h) return;
+    var names = {};
+    Array.prototype.forEach.call(box.querySelectorAll("p > a:first-child"), function (a) { names[a.textContent.trim()] = 1; });
+    var n = Object.keys(names).length, t = document.getElementById("app-total");
+    if (!t) { t = document.createElement("span"); t.id = "app-total"; t.style.cssText = "font-size:.45em;margin-left:.6em;opacity:.75;font-weight:normal;white-space:nowrap"; h.appendChild(t); }
+    t.textContent = n + " apps";
+  }
   // Only shown with the app lists, not on the statistics or other tabs.
   function sync() {
     var w = document.getElementById("week-view"); if (!w) return;
     var on = ["category-view", "alpha-view"].some(function (id) { var v = document.getElementById(id); return v && !v.classList.contains("hidden") && v.style.display !== "none"; });
     w.style.display = on ? "" : "none";
   }
-  window.addEventListener("load", function () { build(); sync(); setTimeout(build, 3000); setTimeout(build, 7000); });
+  window.addEventListener("load", function () { build(); total(); sync(); setTimeout(function () { build(); total(); }, 3000); setTimeout(function () { build(); total(); }, 7000); });
   document.addEventListener("click", function () { setTimeout(sync, 50); });
 })();

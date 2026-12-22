@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone Mirror Flasher</title>
+<script type="module">
+  // Chrome on Android only offers Bluetooth serial ports, which never list a USB board,
+  // so on Android the board's USB serial always goes through WebUSB instead.
+  const android = /Android/i.test(navigator.userAgent);
+  if ("usb" in navigator && (android || !("serial" in navigator))) {
+    const mod = await import("https://cdn.jsdelivr.net/npm/web-serial-polyfill@1.0.15/dist/serial.js");
+    Object.defineProperty(navigator, "serial", { value: mod.serial, configurable: true });
+  }
+  await import("https://unpkg.com/esp-web-tools@10.2.1/dist/web/install-button.js?module");
+</script>
+<style>
+  body { margin: 0; background: #ffffff; color: #111; font-family: system-ui, sans-serif; }
+  header { background: #1565ff; color: #fff; padding: 18px 20px; border-bottom: 4px solid #000; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 1px; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px; }
+  .card { border: 3px solid #000; border-radius: 10px; padding: 18px; margin-bottom: 18px; background: #f4f8ff; }
+  .card h2 { margin: 0 0 10px 0; font-size: 18px; color: #1565ff; }
+  .card p { margin: 0 0 10px 0; line-height: 1.45; }
+  .flash, .get { display: inline-block; background: #1565ff; color: #fff; border: 3px solid #000; border-radius: 8px; padding: 14px 22px; font-size: 18px; font-weight: 700; cursor: pointer; text-decoration: none; }
+  .note { font-size: 14px; color: #333; }
+  .check { display: inline-block; background: #fff; color: #1565ff; border: 3px solid #000; border-radius: 8px; padding: 12px 20px; font-size: 17px; font-weight: 700; cursor: pointer; }
+  #idOut { margin-top: 12px; padding: 12px; border: 2px dashed #1565ff; border-radius: 8px; background: #fff; font-size: 16px; line-height: 1.45; display: none; }
+  #idOut b { color: #1565ff; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .row label { flex: 1 1 140px; font-size: 15px; font-weight: 600; }
+  .row input, .row select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px; font-size: 17px; border: 2px solid #000; border-radius: 6px; background: #fff; color: #111; }
+  #cfgOut { margin-top: 12px; font-size: 15px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header><h1>PHONE MIRROR</h1></header>
+<main>
+  <div class="card">
+    <h2>What is on this board</h2>
+    <p>Plug a board in and press CHECK BOARD to see its board ID and the firmware already on it. The same ID shows at the bottom of the board screen once Phone Mirror is installed.</p>
+    <button class="check" id="checkBtn">CHECK BOARD</button>
+    <div id="idOut"></div>
+  </div>
+  <div class="card">
+    <h2>Board setup</h2>
+    <p>Set where this board sits in the wall, counting from the top left, and what it shows when no phone is sending. The top left board leads. Run a wire from its TX pin to the RX pin of the next board, from that board's TX to the next RX, and so on, with every ground joined. TX is GPIO16 and RX is GPIO17. A board with no wire runs on its own.</p>
+    <div class="row">
+      <label>Spot across<input id="cCol" type="number" min="1" max="40" value="1"></label>
+      <label>Spot down<input id="cRow" type="number" min="1" max="40" value="1"></label>
+    </div>
+    <div class="row">
+      <label>When no phone is sending<select id="cMode"><option value="book">Photo book</option><option value="wall">Wall picture scrolling</option><option value="doors">Doors demo</option><option value="houses">Little houses demo</option><option value="off">Nothing, phone mirror only</option></select></label>
+      <label>Screen frame<select id="cFrame"><option value="tall">Tall</option><option value="square">Square</option></select></label>
+    </div>
+    <div class="row">
+      <label>Seconds per photo<input id="cSecs" type="number" min="2" max="3600" value="8"></label>
+      <label>Wall speed, pixels per second<input id="cSpeed" type="number" min="5" max="600" value="60"></label>
+    </div>
+    <div class="row">
+      <label>WiFi name<input id="wSsid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>WiFi password<input id="wPass" type="password" autocomplete="off"></label>
+    </div>
+    <p class="note">Type the hotspot or WiFi the phone uses once. This page remembers it on this computer only, and SAVE TO BOARD writes it into each board along with its spot, so every board joins that network on its own and FIND BOARDS in the app sees them all.</p>
+    <div class="row">
+      <label>Boards in the demo scene<input id="cCount" type="number" min="1" max="40" value="6"></label>
+    </div>
+    <p class="note">The two demos are drawn by the board, so no SD card is needed. Set Spot across to the board's number in the row, 1 to 6, and Boards in the demo scene to 6 on every board. Board 1 leads and the others follow its clock over WiFi with no setup, or over the wire when one is fitted. A board that hears nothing runs the scene on its own.</p>
+    <button class="check" id="readBtn">READ BOARD</button>
+    <button class="check" id="saveBtn">SAVE TO BOARD</button>
+    <div id="cfgOut"></div>
+    <p class="note">Pictures for the SD cards come from the <a href="2026-12-08-blue-phonemirror-v1-sdpack.html">SD card packer</a>. Flashing erases these settings, so set them after flashing.</p>
+  </div>
+  <div class="card">
+    <h2>Tiny screen firmware</h2>
+    <p>For the ESP32-C6 board with the 1.47 inch screen. Plug the board into this phone or computer with a USB-C data cable, press the button, and pick the board from the list. On a phone, tap OK when Android asks to let Chrome use the USB device.</p>
+    <p class="note">Many Android phones keep the board's USB port for themselves, so the board never shows in the list on a phone. Open this same page in Chrome or Edge on a Windows or Linux computer and flashing works there.</p>
+      <p>After flashing, the page offers to connect the board to WiFi. Skip it, because SAVE TO BOARD in Board setup does that for you. Mirroring runs over the USB cable, and WiFi is only for running the board without a cable.</p>
+    <esp-web-install-button manifest="2026-12-08-blue-phonemirror-v1-manifest.json">
+      <button slot="activate" class="flash">FLASH MY BOARD</button>
+      <span slot="unsupported">This browser cannot flash boards. Open this page in Chrome.</span>
+      <span slot="not-allowed">This page must be opened over https.</span>
+    </esp-web-install-button>
+  </div>
+  <div class="card">
+    <h2>Android app</h2>
+    <p>The app captures your phone screen and sends it to the tiny screen over the USB cable. Plug the board into the phone, open the app, and tap START. With no cable plugged in, the app looks for the board over WiFi or the board's own hotspot named BLUE-MIRROR with password bluemirror.</p>
+    <a class="get" href="2026-12-08-blue-phonemirror-v1.apk">GET THE APP</a>
+  </div>
+  <div class="card note">
+    <p>The board screen shows its hotspot name, its WiFi address, and a prompt to open the app while it waits.</p>
+    <p>If the board does not show up in the list or the flash stops partway, unplug the board, hold its BOOT button, plug it back in, release BOOT, then press FLASH MY BOARD again. When flashing finishes, press RESET on the board.</p>
+  </div>
+</main>
+<script type="module">
+  const LATEST = "9";
+  const out = document.getElementById("idOut");
+  const btn = document.getElementById("checkBtn");
+  const cfgOut = document.getElementById("cfgOut");
+  const show = (html) => { out.style.display = "block"; out.innerHTML = html; };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+
+  // Opens the board, keeps sending what send() returns, and stops once done(text) gives a result.
+  async function talk(port, sends, done, ms) {
+    await port.open({ baudRate: 115200 });
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const reader = port.readable.getReader();
+    let text = "";
+    let stop = false;
+    const pump = (async () => {
+      try {
+        while (!stop) {
+          const { value, done: end } = await reader.read();
+          if (end) break;
+          if (value) text += dec.decode(value, { stream: true });
+        }
+      } catch (e) {}
+    })();
+    const writer = port.writable.getWriter();
+    const end = Date.now() + ms;
+    let found = null;
+    while (Date.now() < end && !found) {
+      for (const m of sends) { try { await writer.write(enc.encode(m)); } catch (e) {} await sleep(150); }
+      await sleep(500);
+      found = done(text);
+    }
+    stop = true;
+    try { await reader.cancel(); } catch (e) {}
+    try { reader.releaseLock(); } catch (e) {}
+    try { writer.releaseLock(); } catch (e) {}
+    await pump;
+    try { await port.close(); } catch (e) {}
+    return found;
+  }
+
+  function parseCfg(text) {
+    const m = text.match(/BOARDCFG ([^\r\n]*)/);
+    if (!m) return null;
+    const c = {};
+    for (const kv of m[1].trim().split(/\s+/)) { const i = kv.indexOf("="); if (i > 0) c[kv.slice(0, i)] = kv.slice(i + 1); }
+    return c;
+  }
+
+  // New firmware answers BIDQ with a BOARDID line and BCFQ with its settings. Older Phone Mirror only answers BHEL.
+  function parseId(text) {
+    const id = text.match(/BOARDID (\S+) (\S+) (\S+) (\S+)/);
+    if (id) return { id: id[1], fw: id[2], ver: id[3], board: id[4], cfg: parseCfg(text) };
+    return null;
+  }
+
+  function fillCfg(c) {
+    if (!c) return;
+    $("cCol").value = c.col; $("cRow").value = c.row; $("cMode").value = c.mode;
+    $("cFrame").value = c.frame; $("cSecs").value = c.secs; $("cSpeed").value = c.speed;
+    if (c.count) $("cCount").value = c.count;
+    let sd = c.sd === "yes"
+      ? "SD card: " + esc(c.tall) + " tall photos, " + esc(c.square) + " square photos, " + esc(c.wall) + " wall pictures made for " + esc(c.grid) + " boards with a " + esc(c.gap) + " pixel gap."
+      : "SD card: no Phone Mirror pictures found. A missing or blank card is left alone.";
+    if (c.mode === "doors" || c.mode === "houses") sd = (c.mode === "doors" ? "Doors" : "Little houses") + " demo, board " + esc(c.col) + " of " + esc(c.count || "6") + ".";
+    if (c.col === "1" && c.row === "1") sd += " This board leads.";
+    if (c.wifi) sd += c.wifi === "joined" ? " WiFi joined." : c.wifi === "set" ? " WiFi saved, joins when the network is in range." : " No WiFi saved.";
+    cfgOut.innerHTML = "<b>Board " + esc(c.id) + "</b> spot " + esc(c.col) + " across, " + esc(c.row) + " down.<br>" + sd;
+  }
+
+  async function pickPort() {
+    if (!("serial" in navigator)) throw new Error("noserial");
+    return await navigator.serial.requestPort();
+  }
+
+  btn.addEventListener("click", async () => {
+    let port;
+    try { port = await pickPort(); } catch (e) { if (e.message === "noserial") show("This browser cannot talk to boards. Open this page in Chrome."); return; }
+    btn.disabled = true;
+    show("Checking the board...");
+    try {
+      let old = null;
+      const f = await talk(port, ["BIDQ", "BCFQ", "BHEL"], (t) => {
+        const hi = t.match(/PHONEMIRROR (\S+) \S+ \S+ \S+ (\S+)/);
+        if (hi) old = { id: hi[2], fw: "2026-12-08-blue-phonemirror", ver: hi[1], board: "ESP32-C6", old: true };
+        const id = parseId(t);
+        if (id && (id.cfg || Number(id.ver) < 7)) return id;
+        return null;
+      }, 5000) || old;
+      if (!f) {
+        show("<b>No Phone Mirror firmware found.</b><br>This board is blank or runs other software. Press FLASH MY BOARD below to install Phone Mirror.");
+      } else {
+        const note = f.ver === LATEST ? "This is the newest version. Flashing again is optional." :
+          "A newer version is ready. Press FLASH MY BOARD below to update." + (f.old ? " This older version does not show its version on screen." : "");
+        show("<b>Board ID " + esc(f.id) + "</b><br>Installed: " + esc(f.fw) + " version " + esc(f.ver) + "<br>Board: " + esc(f.board) + "<br>" + note);
+        fillCfg(f.cfg);
+      }
+    } catch (e) {
+      show("Could not read the board. Unplug it, plug it back in, and press CHECK BOARD again. If FLASH MY BOARD is open, close it first.");
+    }
+    btn.disabled = false;
+  });
+
+  async function cfgTalk(sends, label) {
+    let port;
+    try { port = await pickPort(); } catch (e) { if (e.message === "noserial") cfgOut.textContent = "This browser cannot talk to boards. Open this page in Chrome."; return; }
+    cfgOut.textContent = label;
+    try {
+      const c = await talk(port, sends, parseCfg, 5000);
+      if (c) fillCfg(c);
+      else cfgOut.textContent = "The board did not answer. Board setup needs Phone Mirror version " + LATEST + " or newer, so flash it first.";
+    } catch (e) {
+      cfgOut.textContent = "Could not reach the board. Unplug it, plug it back in, and try again. If FLASH MY BOARD is open, close it first.";
+    }
+  }
+
+  try { const w = JSON.parse(localStorage.getItem("pmWifi") || "{}"); if (w.ssid) { $("wSsid").value = w.ssid; $("wPass").value = w.pass || ""; } } catch (e) {}
+  $("readBtn").addEventListener("click", () => cfgTalk(["BCFQ"], "Reading the board..."));
+  $("saveBtn").addEventListener("click", () => {
+    const n = (id, lo, hi) => Math.min(hi, Math.max(lo, parseInt($(id).value, 10) || lo));
+    const line = "col=" + n("cCol", 1, 40) + " row=" + n("cRow", 1, 40) + " mode=" + $("cMode").value +
+      " frame=" + $("cFrame").value + " secs=" + n("cSecs", 2, 3600) + " speed=" + n("cSpeed", 5, 600) + " count=" + n("cCount", 1, 40) + "\n";
+    const ssid = $("wSsid").value.trim(), pass = $("wPass").value;
+    localStorage.setItem("pmWifi", JSON.stringify({ ssid, pass }));
+    const sends = ["BCFG" + line];
+    if (ssid) sends.push("BWIF" + ssid + "\t" + pass + "\n");
+    cfgTalk(sends, "Saving to the board...");
+  });
+</script>
+</body>
+</html>

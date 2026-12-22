@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Warp Speed</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#f3ead8;color:#3a2a1a;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+h1{margin:10px 0 2px;font-size:26px;letter-spacing:2px}
+.sub{font-size:12px;font-style:italic;margin-bottom:6px}
+#hud{display:flex;gap:6px;font-size:13px;flex-wrap:wrap;justify-content:center;margin:4px 0}
+#hud span{background:#fffaf0;border:1px solid #b89b72;padding:3px 7px;border-radius:4px}
+canvas{display:block;touch-action:manipulation;border:2px solid #7a5a36;border-radius:6px;background:#fffaf0}
+#foreman{min-height:36px;max-width:380px;text-align:center;font-size:13px;margin:6px 8px;font-style:italic}
+.btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:390px;margin-bottom:6px}
+button{font-family:Georgia,serif;font-size:15px;padding:10px 12px;border:2px solid #7a5a36;background:#e9d3a8;color:#3a2a1a;border-radius:6px}
+button:active{background:#d4b67c}
+button:disabled{opacity:.4}
+#throw{background:#c9e2b8;font-weight:bold;min-width:120px}
+.sw{width:30px;height:30px;padding:0;border-radius:50%}
+.sw.on{outline:3px solid #3a2a1a;outline-offset:2px}
+.lab{font-size:12px;align-self:center}
+.hide{display:none!important}
+#overlay{position:fixed;inset:0;background:rgba(243,234,216,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:5;overflow:auto}
+#overlay p{max-width:360px;font-size:15px;line-height:1.4}
+#shopList button{display:block;width:300px;margin:6px auto;text-align:left;font-size:14px}
+footer{margin-top:auto;padding:14px 8px;font-size:12px;text-align:center;border-top:1px solid #b89b72;width:100%}
+footer button{font-size:12px;padding:4px 10px;margin-top:6px}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<h1>WARP SPEED</h1>
+<div class="sub">A Jacquard loom simulator. Est. 1804. Unionized never.</div>
+<div id="hud"><span id="hOrder">Order 1</span><span id="hRow">Row 0/12</span><span id="hTime">90s</span><span id="hPay">Purse 0p</span><span id="hStreak">Streak 0</span><span id="hBest">Best 0p</span></div>
+<canvas id="c"></canvas>
+<div id="foreman"></div>
+<div class="btns" id="orderBtns">
+<button id="clear">Clear hooks</button>
+<button id="repeat">Repeat card</button>
+<button id="twill">Twill shift</button>
+<button id="invert">Flip card</button>
+<button id="auto" class="hide">Card reader (0)</button>
+<button id="throw">THROW SHUTTLE</button>
+</div>
+<div id="freeBtns" class="hide">
+<div class="btns"><span class="lab">Weft</span><span id="weftSw" class="btns" style="margin:0"></span></div>
+<div class="btns"><span class="lab">Warp</span><span id="warpSw" class="btns" style="margin:0"></span></div>
+<div class="btns"><button id="run">Run the cards</button><button id="wipe">Blank design</button><button id="bolt">New bolt</button><button id="quit">Back to mill</button></div>
+</div>
+<div id="overlay">
+<h2 id="oTitle">WARP SPEED</h2>
+<p id="oText">Each hook on top lifts one warp thread. Lifted thread means a blue square in that column, lowered means the gold weft covers it. Tap hooks until your preview row matches the red-boxed row of the customer order, red X marks mean wrong, then throw the shuttle. Perfect rows build a streak. Spend wages on upgrades between orders. Tap any Luddite who wanders in before he throws his clog.</p>
+<div id="shopList"></div>
+<div class="btns" id="oBtns"><button id="start">Clock in</button><button id="free">Free loom</button></div>
+</div>
+
+<script>
+const N=12, ROWS=12;
+const $=id=>document.getElementById(id);
+const cv=$('c'), ctx=cv.getContext('2d');
+const W=Math.min(390,window.innerWidth-12);
+const cell=Math.floor((W-24)/(N*2+1.5));
+const gridW=cell*N, gap=Math.floor(cell*1.5), LEFT=Math.floor((W-gridW*2-gap)/2), RIGHT=LEFT+gridW+gap;
+const hookH=cell*1.6, shedH=cell*3.2, TOP=22;
+const clothTop=TOP+hookH+shedH+12;
+const H=clothTop+cell*ROWS+30;
+const dpr=window.devicePixelRatio||1;
+cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+'px'; cv.style.height=H+'px'; ctx.scale(dpr,dpr);
+
+const COLORS=['#2e5e8c','#d9a441','#b03a2e','#3f7d3a','#6c3483','#f4f1e8','#2b2b2b','#e67e22'];
+let warpColor='#2e5e8c', weftColor='#d9a441';
+
+const patterns=[
+ ['Plain weave, for a vicar who fears joy',(r,c)=>(r+c)%2==0],
+ ['Pinstripes, for a banker',(r,c)=>c%3==0],
+ ['Twill, for denim nobody has invented yet',(r,c)=>((c-r)%4+4)%4<2],
+ ['Checkerboard, for a chess-obsessed duke',(r,c)=>((r>>1)+(c>>1))%2==0],
+ ['Diamond, for a lady with too many diamonds',(r,c)=>{const a=Math.abs(r-5.5),b=Math.abs(c-5.5);return Math.abs(a+b-5)<1.2}],
+ ['Herringbone, for a fish enthusiast',(r,c)=>{const k=(c<6)?(c+r):(c-r);return ((k%4)+4)%4<2}],
+ ['Big X, for a pirate with a treasure map',(r,c)=>r==c||r==N-1-c||r==c+1||r+1==N-1-c],
+ ['Smiley, for the first emoji in recorded history',(r,c)=>{const dx=c-5.5,dy=r-5.5,d=Math.hypot(dx,dy);return (d>4.6&&d<5.8)||((r==3||r==4)&&(c==3||c==8))||(r==8&&c>2&&c<9)||(r==7&&(c==2||c==9))}],
+ ['Random noise, for a modern art gallery that will call it genius',null],
+];
+const lines={
+ start:['The foreman cracks his knuckles. The loom cracks its everything.','Whistle blows. Lungs fill with lint. Lovely day for it.'],
+ good:['Clean row. The foreman nods, which costs him nothing.','Flawless. The mill owner buys a third yacht.','Nice. Somewhere a Luddite sheds a single tear.','Perfect row. Your reward is the next row.'],
+ bad:['Defect! The penny goes to the foreman\'s mustache fund.','That row is wrong. Customers always notice.','Wonky. Sell it as "artisanal" and charge double.'],
+ done:['Order shipped. The customer complained anyway.','Bolt finished. It will be a curtain for 80 years and then a rag for 40.'],
+ late:['Out of time. The foreman finishes the bolt himself and takes all the credit.'],
+ luddite:['A Luddite threw his clog in the works! Hooks scrambled and he took 5p for his trouble.','Sabotage! A wooden clog lands in the loom. Allegedly that is where "sabotage" comes from.'],
+ shoo:['Luddite shooed. He shakes his fist at the future. +5p','You chased off a Luddite. He will write an angry pamphlet. +5p'],
+ streak:['Streak of 5! The foreman almost smiles. Almost.','Streak! You weave like a machine. Management is taking notes on how to replace you.']
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+// sound
+let AC=null;
+function tone(f,d,type='square',v=.05){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={hook:()=>tone(900,.04),clack:()=>{tone(120,.12,'sawtooth',.08);setTimeout(()=>tone(80,.1,'square',.08),60)},ding:()=>{tone(880,.15,'sine',.08);setTimeout(()=>tone(1320,.2,'sine',.08),90)},buzz:()=>tone(90,.25,'sawtooth',.07),coin:()=>{tone(1200,.08,'sine',.07);setTimeout(()=>tone(1600,.1,'sine',.07),70)}};
+
+let mode='orders', hooks=new Array(N).fill(false), woven=[], wovenWeft=[], target=null, row=0, order=0, purse=0, earned=0, timeLeft=90, lastCard=null, running=false, shuttle=null, tick=null, best=0, streak=0, autoQueue=false;
+let up={speed:0,watch:0,union:0,reader:0}, readerLeft=0, luddite=null;
+try{best=+localStorage.getItem('warpBest')||0}catch(e){}
+
+const shop=[
+ ['speed','Steam shuttle: throws twice as fast',15,1],
+ ['watch','Pocket watch: +20 seconds per order',20,3],
+ ['union','Secret union card: defects cost half',25,1],
+ ['reader','Card reader: 2 auto-perfect rows per order',40,3],
+];
+const orderTime=()=>90+up.watch*20;
+
+function say(t){$('foreman').textContent=t}
+function hud(){
+ $('hOrder').textContent=mode=='free'?'Free loom':'Order '+(order+1);
+ $('hRow').textContent='Row '+row+'/'+ROWS;
+ $('hTime').textContent=mode=='free'?'no clock':timeLeft+'s';
+ $('hPay').textContent='Purse '+purse+'p';
+ $('hStreak').textContent='Streak '+streak;
+ $('hBest').textContent='Best '+best+'p';
+ $('auto').classList.toggle('hide',up.reader==0||mode=='free');
+ $('auto').textContent='Card reader ('+readerLeft+')';
+}
+function makeTarget(i){
+ const p=patterns[i%patterns.length];const t=[];
+ for(let r=0;r<ROWS;r++){t.push([]);for(let c=0;c<N;c++)t[r].push(p[1]?!!p[1](r,c):Math.random()<.5)}
+ return t;
+}
+function newOrder(){
+ target=makeTarget(order);woven=[];wovenWeft=[];row=0;hooks.fill(false);lastCard=null;timeLeft=orderTime();readerLeft=up.reader*2;
+ say('New order: '+patterns[order%patterns.length][0]+'.');running=true;hud();
+}
+function show(title,text,btns){
+ $('oTitle').textContent=title;$('oText').textContent=text;$('shopList').innerHTML='';$('oBtns').innerHTML='';
+ btns.forEach(([l,f])=>{const b=document.createElement('button');b.textContent=l;b.onclick=f;$('oBtns').appendChild(b)});
+ $('overlay').classList.remove('hide');
+}
+function hideO(){$('overlay').classList.add('hide')}
+function startGame(){
+ mode='orders';order=0;purse=0;earned=0;streak=0;up={speed:0,watch:0,union:0,reader:0};weftColor='#d9a441';warpColor='#2e5e8c';
+ $('orderBtns').classList.remove('hide');$('freeBtns').classList.add('hide');
+ newOrder();say(pick(lines.start)+' First order: '+patterns[0][0]+'.');
+ clearInterval(tick);tick=setInterval(secTick,1000);hideO();
+}
+function secTick(){
+ if(!running||mode!='orders')return;timeLeft--;
+ if(!luddite&&row>0&&Math.random()<.03)luddite={x:-20,t:performance.now()};
+ if(timeLeft<=0){running=false;endGame(pick(lines.late))}hud();
+}
+function endGame(msg){
+ clearInterval(tick);running=false;
+ if(earned>best){best=earned;try{localStorage.setItem('warpBest',best)}catch(e){}}
+ show('Shift over',msg+' You finished '+order+' order'+(order==1?'':'s')+' and earned '+earned+' pence total, which in 1804 buys roughly one turnip and a stern look. Best shift: '+best+'p.',[['Clock in again',startGame],['Free loom',startFree]]);hud();
+}
+function openShop(){
+ running=false;
+ show('Payday','Order shipped. Time bonus paid. The company store is open, prices set by the company, naturally.',[['Next order',()=>{hideO();newOrder()}]]);
+ const list=$('shopList');
+ shop.forEach(([k,label,cost,max])=>{
+  const b=document.createElement('button');const owned=up[k];
+  b.textContent=label+'  ('+(owned>=max?'maxed':cost+'p')+')'+(owned?' owned '+owned:'');
+  b.disabled=owned>=max||purse<cost;
+  b.onclick=()=>{purse-=cost;up[k]++;sfx.coin();hud();openShop()};list.appendChild(b);
+ });
+}
+function startFree(){
+ mode='free';running=true;clearInterval(tick);luddite=null;
+ target=[];for(let r=0;r<ROWS;r++)target.push(new Array(N).fill(false));
+ woven=[];wovenWeft=[];row=0;hooks.fill(false);streak=0;
+ $('orderBtns').classList.add('hide');$('freeBtns').classList.remove('hide');
+ $('orderBtns').classList.remove('hide');
+ ['clear','repeat','twill','invert'].forEach(id=>$(id).classList.remove('hide'));
+ say('Free loom. Paint a design on the right card, pick yarn colors, then run the cards and watch the machine take your job.');hideO();hud();
+}
+function throwShuttle(){
+ if(!running||shuttle||row>=ROWS)return;
+ shuttle={t:performance.now(),dur:up.speed?220:450};sfx.hook();
+}
+function landRow(){
+ sfx.clack();
+ const r=hooks.slice();woven.push(r);wovenWeft.push(weftColor);lastCard=r.slice();
+ if(mode=='free'){row++;hud();if(row>=ROWS){autoQueue=false;say('Bolt finished. Hang it on a wall and call it heritage.')}return}
+ let ok=0;for(let c=0;c<N;c++)if(r[c]==target[row][c])ok++;
+ const defects=N-ok;
+ if(defects==0){streak++;const gain=N+Math.min(streak,10);purse+=gain;earned+=gain;sfx.ding();
+  say((streak%5==0?pick(lines.streak):pick(lines.good))+' +'+gain+'p')}
+ else{streak=0;const loss=defects*(up.union?1:2);const gain=ok-loss;purse=Math.max(0,purse+gain);earned=Math.max(0,earned+gain);sfx.buzz();
+  say(pick(lines.bad)+' '+defects+' defect'+(defects>1?'s':'')+'.')}
+ row++;
+ if(row>=ROWS){purse+=timeLeft;earned+=timeLeft;order++;running=false;say(pick(lines.done)+' Time bonus '+timeLeft+'p.');
+  if(order>=patterns.length*2)setTimeout(()=>endGame('You wove every order twice. The mill replaces you with a steam engine out of spite.'),900);
+  else setTimeout(openShop,900);}
+ hud();
+}
+cv.addEventListener('pointerdown',e=>{
+ if(!running)return;const b=cv.getBoundingClientRect();const x=e.clientX-b.left,y=e.clientY-b.top;
+ if(luddite){const lx=luddite.x,ly=TOP-6;if(Math.abs(x-lx)<26&&y<TOP+30){luddite=null;purse+=5;earned+=5;sfx.coin();say(pick(lines.shoo));hud();return}}
+ if(y<clothTop&&x>=LEFT&&x<LEFT+gridW){const c=Math.floor((x-LEFT)/cell);hooks[c]=!hooks[c];sfx.hook();return}
+ if(mode=='free'&&y>=clothTop&&y<clothTop+cell*ROWS&&x>=RIGHT&&x<RIGHT+gridW){
+  const c=Math.floor((x-RIGHT)/cell),r=ROWS-1-Math.floor((y-clothTop)/cell);target[r][c]=!target[r][c];sfx.hook()}
+});
+$('throw').onclick=throwShuttle;
+$('clear').onclick=()=>{hooks.fill(false)};
+$('repeat').onclick=()=>{if(lastCard)hooks=lastCard.slice()};
+$('twill').onclick=()=>{hooks=hooks.map((_,i)=>hooks[(i+N-1)%N])};
+$('invert').onclick=()=>{hooks=hooks.map(v=>!v)};
+$('auto').onclick=()=>{if(readerLeft>0&&running&&row<ROWS){readerLeft--;hooks=target[row].slice();hud()}};
+$('start').onclick=startGame;$('free').onclick=startFree;
+$('run').onclick=()=>{if(row<ROWS){autoQueue=true;say('The cards are running. Please do not put your hand in the machine. Seriously.')}};
+$('wipe').onclick=()=>{target.forEach(r=>r.fill(false))};
+$('bolt').onclick=()=>{woven=[];wovenWeft=[];row=0;autoQueue=false;hud()};
+$('quit').onclick=()=>{running=false;autoQueue=false;$('freeBtns').classList.add('hide');$('orderBtns').classList.remove('hide');
+ show('WARP SPEED','Back at the mill gate. The foreman is waiting with a pocket watch and no sense of humor.',[['Clock in',startGame],['Free loom',startFree]])};
+function swatches(el,get,set){
+ COLORS.forEach(col=>{const b=document.createElement('button');b.className='sw';b.style.background=col;
+  b.onclick=()=>{set(col);[...el.children].forEach(x=>x.classList.toggle('on',x===b))};
+  if(col==get())b.classList.add('on');el.appendChild(b)});
+}
+swatches($('weftSw'),()=>weftColor,c=>weftColor=c);
+swatches($('warpSw'),()=>warpColor,c=>warpColor=c);
+
+function cellDraw(x,y,upv,weft){
+ ctx.fillStyle=upv?warpColor:weft;ctx.fillRect(x+1,y+1,cell-2,cell-2);
+ ctx.fillStyle='rgba(255,255,255,.25)';
+ if(upv)ctx.fillRect(x+cell*0.3,y+1,cell*0.15,cell-2);else ctx.fillRect(x+1,y+cell*0.3,cell-2,cell*0.15);
+}
+function draw(now){
+ ctx.clearRect(0,0,W,H);
+ if(!target){requestAnimationFrame(draw);return}
+ // auto run in free mode
+ if(mode=='free'&&autoQueue&&!shuttle&&row<ROWS){hooks=target[row].slice();throwShuttle()}
+ // hooks and warp
+ for(let c=0;c<N;c++){
+  const x=LEFT+c*cell+cell/2,u=hooks[c];
+  ctx.fillStyle=u?'#3a2a1a':'#cdb48a';ctx.fillRect(x-cell*0.35,TOP,cell*0.7,hookH*0.6);
+  ctx.strokeStyle=u?warpColor:'#a9bccf';ctx.lineWidth=Math.max(2,cell*0.18);
+  ctx.beginPath();ctx.moveTo(x,TOP+hookH*0.6);ctx.lineTo(x,u?TOP+hookH+shedH*0.25:TOP+hookH+shedH*0.75);ctx.lineTo(x,clothTop);ctx.stroke();
+ }
+ // shuttle
+ if(shuttle){const t=(now-shuttle.t)/shuttle.dur;
+  const sx=LEFT-cell+t*(gridW+cell*2),sy=TOP+hookH+shedH*0.5;
+  ctx.strokeStyle=weftColor;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(LEFT-cell,sy);ctx.lineTo(sx,sy);ctx.stroke();
+  ctx.fillStyle='#6b3f1d';ctx.beginPath();ctx.ellipse(sx,sy,cell*0.9,cell*0.3,0,0,Math.PI*2);ctx.fill();
+  if(t>=1){shuttle=null;landRow()}}
+ ctx.fillStyle='#7a5a36';ctx.fillRect(LEFT-4,clothTop-8,gridW+8,4);
+ // your cloth
+ ctx.fillStyle='#efe2c4';ctx.fillRect(LEFT,clothTop,gridW,cell*ROWS);
+ for(let r=0;r<woven.length;r++)for(let c=0;c<N;c++)cellDraw(LEFT+c*cell,clothTop+(ROWS-1-r)*cell,woven[r][c],wovenWeft[r]);
+ if(row<ROWS){const y=clothTop+(ROWS-1-row)*cell;ctx.globalAlpha=.55;
+  for(let c=0;c<N;c++)cellDraw(LEFT+c*cell,y,hooks[c],weftColor);ctx.globalAlpha=1;
+  if(mode=='orders')for(let c=0;c<N;c++)if(hooks[c]!=target[row][c]){const x=LEFT+c*cell;ctx.strokeStyle='#c0392b';ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(x+3,y+3);ctx.lineTo(x+cell-3,y+cell-3);ctx.moveTo(x+cell-3,y+3);ctx.lineTo(x+3,y+cell-3);ctx.stroke()}
+  ctx.strokeStyle='#7a5a36';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.strokeRect(LEFT+.5,y+.5,gridW-1,cell-1);ctx.setLineDash([])}
+ ctx.strokeStyle='#7a5a36';ctx.lineWidth=1;ctx.strokeRect(LEFT+.5,clothTop+.5,gridW-1,cell*ROWS-1);
+ // target / design
+ ctx.fillStyle='#efe2c4';ctx.fillRect(RIGHT,clothTop,gridW,cell*ROWS);
+ for(let r=0;r<ROWS;r++)for(let c=0;c<N;c++)cellDraw(RIGHT+c*cell,clothTop+(ROWS-1-r)*cell,target[r][c],mode=='free'?'#efe2c4':weftColor);
+ if(mode=='free'){ctx.strokeStyle='rgba(122,90,54,.3)';for(let i=1;i<N;i++){ctx.beginPath();ctx.moveTo(RIGHT+i*cell,clothTop);ctx.lineTo(RIGHT+i*cell,clothTop+cell*ROWS);ctx.stroke();ctx.beginPath();ctx.moveTo(RIGHT,clothTop+i*cell);ctx.lineTo(RIGHT+gridW,clothTop+i*cell);ctx.stroke()}}
+ ctx.strokeStyle='#7a5a36';ctx.strokeRect(RIGHT+.5,clothTop+.5,gridW-1,cell*ROWS-1);
+ if(row<ROWS){const y=clothTop+(ROWS-1-row)*cell;ctx.strokeStyle='#c0392b';ctx.lineWidth=2;ctx.strokeRect(RIGHT+1,y+1,gridW-2,cell-2)}
+ ctx.fillStyle='#3a2a1a';ctx.font='12px Georgia';ctx.textAlign='center';
+ ctx.fillText('Your cloth',LEFT+gridW/2,clothTop+cell*ROWS+16);
+ ctx.fillText(mode=='free'?'Your design (tap to paint)':'Customer order',RIGHT+gridW/2,clothTop+cell*ROWS+16);
+ // luddite
+ if(luddite&&running){luddite.x+=1.1;const lx=luddite.x,ly=TOP-4;
+  ctx.fillStyle='#3a2a1a';ctx.fillRect(lx-6,ly-16,12,9);ctx.fillRect(lx-9,ly-8,18,2);
+  ctx.fillStyle='#e8c49a';ctx.beginPath();ctx.arc(lx,ly-1,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#8b5a2b';ctx.fillRect(lx-5,ly+4,10,10);
+  ctx.fillStyle='#c0392b';ctx.font='bold 10px Georgia';ctx.fillText('TAP!',lx,ly+24);
+  if(lx>LEFT+gridW*0.8){luddite=null;for(let i=0;i<4;i++){const k=Math.floor(Math.random()*N);hooks[k]=!hooks[k]}purse=Math.max(0,purse-5);streak=0;sfx.buzz();say(pick(lines.luddite));hud()}}
+ requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);hud();
+</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
+</body>
+</html>

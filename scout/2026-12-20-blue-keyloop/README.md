@@ -6,6 +6,6 @@ You tap Call to dial in and a metronome counts in for one full loop. Every pick 
 
 Live at sudosilo.github.io/2026-12-20-blue-keyloop/2026-12-20-blue-keyloop-v1.html
 
-Latest change. 2026-12-20, v2026.12.20. Released Keyloop v1, a looper where you dial in and stack sound loops under a metronome. Added MIDI input so note numbers pick loops.
+Latest change. 2026-12-21, v2026.12.21. Released Keyloop v2 with twelve phones, four lines, math, games and a band room. Added a voicemail lab with voices, chop pads, a choir and band messages. The bare address now opens the app.
 
 See CHANGELOG.md for the full history.

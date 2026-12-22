@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ether Wand</title>
+<style>
+/* Layout: one-screen tube-amp console. Readout on top, scope in the middle, controls at the thumb. Light theme. */
+:root{
+  --bg:#faf6f0; --panel:#ffffff; --line:#e6d8c6; --ink:#2a1d14; --dim:#7a6552;
+  --amber:#c96a00; --ember:#e5502a;
+  --display:"Arial Narrow",Impact,sans-serif;
+  --mono:ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--mono);margin:0;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.app{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;
+  padding-inline:16px;padding-block:14px;max-width:560px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1{font-family:var(--display);font-weight:800;font-size:1.9rem;letter-spacing:.04em;margin:0;text-transform:uppercase;color:var(--amber)}
+.mode{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.mode b{color:var(--ink);font-weight:600}
+.readout{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.note{font-family:var(--display);font-weight:800;font-size:clamp(4rem,22vw,6.5rem);line-height:.85;color:var(--ink);
+  text-shadow:0 0 calc(var(--v,0)*28px) var(--ember)}
+.note small{font-size:.42em;color:var(--dim);margin-left:2px}
+.meters{display:flex;flex-direction:column;gap:6px;flex:1;max-width:200px;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.hz{font-size:1rem;color:var(--amber);text-align:right;font-variant-numeric:tabular-nums;letter-spacing:0}
+.meter{display:grid;grid-template-columns:4.2em 1fr;align-items:center;gap:8px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--ember))}
+.scope{position:relative;flex:1;min-height:160px;border:1px solid var(--line);border-radius:14px;background:
+  radial-gradient(120% 80% at 50% 100%,#fde9cf 0%,var(--panel) 60%);overflow:hidden;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.hint{position:absolute;left:12px;right:12px;bottom:10px;font-size:.72rem;color:var(--dim);line-height:1.45;pointer-events:none}
+.axes{position:absolute;top:10px;left:12px;right:76px;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-width:0;background:transparent;color:var(--dim);border:0;font:600 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:11px 4px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--line);color:var(--amber)}
+.btn{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;font:600 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:11px 12px;cursor:pointer}
+.power{width:100%;font-family:var(--display);font-weight:800;font-size:1.5rem;letter-spacing:.12em;text-transform:uppercase;
+  padding:14px;border-radius:14px;border:0;cursor:pointer;color:#ffffff;background:linear-gradient(180deg,#e88a1a,var(--amber))}
+.power.on{background:var(--panel);color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.field{flex:2;min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+  font:600 .8rem var(--mono);letter-spacing:.06em;padding:11px 12px;-webkit-user-select:text;user-select:text}
+.field:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.roomline{font-size:.7rem;line-height:1.45;color:var(--dim);letter-spacing:.04em}
+.roomline b{color:var(--amber);font-weight:600}
+@media (prefers-reduced-motion:reduce){.note{text-shadow:none}}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head><body>
+
+<div class="app">
+  <header>
+    <h1>Ether Wand</h1>
+    <div class="mode">Input: <b id="modeLabel">Tilt</b></div>
+  </header>
+
+  <div class="readout">
+    <div class="note" id="note">A<small>4</small></div>
+    <div class="meters">
+      <div class="hz" id="hz">440.0 Hz</div>
+      <div class="meter"><span>Pitch</span><div class="bar"><i id="mP"></i></div></div>
+      <div class="meter"><span>Volume</span><div class="bar"><i id="mV"></i></div></div>
+      <div class="meter"><span>Vibrato</span><div class="bar"><i id="mS"></i></div></div>
+    </div>
+  </div>
+
+  <div class="scope" id="pad">
+    <canvas id="cv"></canvas>
+    <div class="axes" id="axes">Y tilt: pitch · X roll: volume · shake: vibrato</div>
+    <div class="hint" id="hint">Tap Play, then tilt the top of the phone toward you to drop the pitch and away to raise it. Roll right for louder, left to fade out. Shake for vibrato.</div>
+  </div>
+
+  <div class="row">
+    <div class="seg" id="rangeSeg" role="group" aria-label="Range">
+      <button id="rLow" data-r="low" aria-pressed="false">Low</button>
+      <button id="rMid" data-r="mid" aria-pressed="true">Mid</button>
+      <button id="rHigh" data-r="high" aria-pressed="false">High</button>
+    </div>
+    <div class="seg" id="snapSeg" role="group" aria-label="Pitch mode">
+      <button id="sGlide" data-s="glide" aria-pressed="true">Glide</button>
+      <button id="sChrom" data-s="chrom" aria-pressed="false">Notes</button>
+      <button id="sPent" data-s="pent" aria-pressed="false">Penta</button>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn" id="center" style="flex:1">Re-center</button>
+    <button class="btn" id="invert" style="flex:1" aria-pressed="false">Flip pitch</button>
+    <button class="btn" id="modeBtn" style="flex:1">Use touch</button>
+  </div>
+  <div class="row">
+    <input class="field" id="roomIn" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="room code" aria-label="Room code">
+    <button class="btn" id="joinBtn" style="flex:1">Join</button>
+  </div>
+  <div class="roomline" id="roomLine"></div>
+  <button class="power" id="power">Play</button>
+</div>
+
+<script>
+(() => {
+  const NAMES = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+  const RANGES = { low:[65.41,523.25], mid:[130.81,1046.5], high:[261.63,2093] }; // C2-C5, C3-C6, C4-C7
+  const PENTA = [0,2,4,7,9];
+  const $ = id => document.getElementById(id);
+
+  let ctx=null, osc, vca, lfo, lfoAmt, filt, master, running=false;
+  let range="mid", snap="glide", invert=false, mode="tilt";
+  let pitchN=0.5, volN=0, shake=0;         // normalized controls 0..1
+  let center=null, gotMotion=false, motionTimer=null, wake=null;
+  let lastMag=1, dly=null, voiceIdx=0;
+  const hist=[];
+
+  // ---------- audio ----------
+  function buildAudio(){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    // theremin-ish timbre: mostly sine with a touch of 2nd and 3rd harmonic
+    osc=ctx.createOscillator(); setVoice(voiceIdx);
+    osc.frequency.value=440;
+    lfo=ctx.createOscillator(); lfo.frequency.value=5.6;
+    lfoAmt=ctx.createGain(); lfoAmt.gain.value=4; lfo.connect(lfoAmt); lfoAmt.connect(osc.detune);
+    filt=ctx.createBiquadFilter(); filt.type="lowpass"; filt.frequency.value=3200; filt.Q.value=0.4;
+    vca=ctx.createGain(); vca.gain.value=0;
+    master=ctx.createGain(); master.gain.value=0.6;
+    // small tape-style echo for air
+    dly=ctx.createDelay(1); const fb=ctx.createGain(), wet=ctx.createGain();
+    dly.delayTime.value=0.23; fb.gain.value=0.28; wet.gain.value=0.22;
+    osc.connect(filt); filt.connect(vca); vca.connect(master);
+    vca.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(master);
+    master.connect(ctx.destination);
+    osc.start(); lfo.start();
+  }
+
+  // Each seat in a room gets its own harmonic recipe, so two wands in one room sound different.
+  const VOICES=[
+    {name:"Classic", real:[0,1,0.18,0.09,0.03,0.015]},
+    {name:"Hollow",  real:[0,1,0,0.3,0,0.12,0,0.05]},
+    {name:"Bright",  real:[0,1,0.5,0.33,0.25,0.2,0.16]},
+    {name:"Glass",   real:[0,1,0.05,0.02,0.35,0,0,0,0.12]}
+  ];
+  function setVoice(i){
+    voiceIdx=i;
+    if(!osc) return;
+    const real=new Float32Array(VOICES[i].real), imag=new Float32Array(real.length);
+    osc.setPeriodicWave(ctx.createPeriodicWave(real,imag));
+  }
+
+  function freqFor(n){
+    const [lo,hi]=RANGES[range];
+    const midiLo=69+12*Math.log2(lo/440), midiHi=69+12*Math.log2(hi/440);
+    let m=midiLo+(midiHi-midiLo)*n;
+    if(snap==="chrom") m=Math.round(m);
+    if(snap==="pent"){ const r=Math.round(m), pc=((r%12)+12)%12;
+      let best=r, d=99; for(let k=-3;k<=3;k++){const c=r+k,p=((c%12)+12)%12; if(PENTA.includes(p)&&Math.abs(c-m)<d){d=Math.abs(c-m);best=c;}} m=best; }
+    return {f:440*Math.pow(2,(m-69)/12), midi:m};
+  }
+
+  function apply(){
+    const {f,midi}=freqFor(pitchN);
+    const r=Math.round(midi), name=NAMES[((r%12)+12)%12], oct=Math.floor(r/12)-1;
+    $("note").innerHTML=name+"<small>"+oct+"</small>";
+    $("hz").textContent=f.toFixed(1)+" Hz";
+    $("mP").style.width=(pitchN*100)+"%"; $("mV").style.width=(volN*100)+"%"; $("mS").style.width=(Math.min(1,shake)*100)+"%";
+    $("note").style.setProperty("--v",running?volN:0);
+    if(!ctx||!running) return;
+    const t=ctx.currentTime;
+    osc.frequency.setTargetAtTime(f,t,snap==="glide"?0.035:0.012);
+    vca.gain.setTargetAtTime(Math.pow(volN,1.6)*0.9,t,0.04);
+    lfoAmt.gain.setTargetAtTime(3+Math.min(1,shake)*45,t,0.08);
+    lfo.frequency.setTargetAtTime(5.2+Math.min(1,shake)*2,t,0.2);
+  }
+
+  // ---------- motion (all three axes) ----------
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  function onMotion(e){
+    const g=e.accelerationIncludingGravity; if(!g||g.x==null) return;
+    gotMotion=true;
+    if(mode!=="tilt") return;
+    const x=g.x/9.81, y=g.y/9.81, z=g.z/9.81;
+    const pitchDeg=Math.atan2(y,z)*180/Math.PI;                    // Y/Z: tip toward/away
+    const rollDeg=Math.atan2(x,Math.hypot(y,z))*180/Math.PI;       // X: roll left/right
+    if(!center) center={p:pitchDeg,r:rollDeg};
+    let dp=(pitchDeg-center.p); if(invert) dp=-dp;
+    pitchN=clamp(0.5 - dp/80);                                     // ±40° spans the range
+    volN=clamp(0.55 + (rollDeg-center.r)/60);
+    const mag=Math.hypot(x,y,z), jolt=Math.abs(mag-lastMag); lastMag=mag;
+    shake=shake*0.9 + Math.min(1.5,jolt*3)*0.1;                     // smoothed shake energy
+    apply();
+  }
+
+  async function startMotion(){
+    try{
+      if(typeof DeviceMotionEvent!=="undefined" && typeof DeviceMotionEvent.requestPermission==="function"){
+        const s=await DeviceMotionEvent.requestPermission(); if(s!=="granted") throw new Error("denied");
+      }
+      window.addEventListener("devicemotion",onMotion);
+    }catch(_){}
+    clearTimeout(motionTimer);
+    motionTimer=setTimeout(()=>{ if(!gotMotion && mode==="tilt"){ setMode("touch",true); } },1600);
+  }
+
+  // ---------- touch fallback ----------
+  const pad=$("pad");
+  function padPoint(e){
+    if(mode!=="touch") return;
+    const r=pad.getBoundingClientRect(), p=e.touches?e.touches[0]:e;
+    pitchN=clamp((p.clientX-r.left)/r.width);
+    volN=clamp(1-(p.clientY-r.top)/r.height);
+    apply();
+  }
+  let down=false, lastX=0, lastY=0;
+  pad.addEventListener("pointerdown",e=>{down=true;lastX=e.clientX;lastY=e.clientY;padPoint(e);});
+  pad.addEventListener("pointermove",e=>{ if(!down) return;
+    const d=Math.hypot(e.clientX-lastX,e.clientY-lastY); lastX=e.clientX; lastY=e.clientY;
+    shake=shake*0.85+Math.min(1,d/40)*0.15; padPoint(e);});
+  const lift=()=>{ if(mode==="touch"&&down){down=false; volN=0; shake=0; apply();} down=false; };
+  pad.addEventListener("pointerup",lift); pad.addEventListener("pointercancel",lift); pad.addEventListener("pointerleave",lift);
+
+  function setMode(m,auto){
+    mode=m; $("modeLabel").textContent=m==="tilt"?"Tilt":"Touch";
+    $("modeBtn").textContent=m==="tilt"?"Use touch":"Use tilt";
+    $("axes").textContent=m==="tilt"?"Y tilt: pitch · X roll: volume · shake: vibrato":"Left–right: pitch · up–down: volume · wiggle: vibrato";
+    $("hint").textContent=m==="tilt"
+      ? "Tilt the top of the phone toward you to drop the pitch, away to raise it. Roll right for louder, left to fade out. Shake for vibrato."
+      : (auto?"Motion sensors aren't reaching this page, so it switched to touch. ":"")+"Drag across the scope: left to right is pitch, bottom to top is volume. Lift your finger to go silent.";
+    if(m==="touch"){ volN=0; } else { center=null; }
+    apply();
+  }
+
+  // ---------- controls ----------
+  $("power").addEventListener("click",async()=>{
+    if(!ctx) buildAudio();
+    if(!running){
+      await ctx.resume(); running=true; $("power").textContent="Stop"; $("power").classList.add("on");
+      if(mode==="tilt") startMotion();
+      if(live && loopState && !loopState.playing) wsSend({type:"transport",action:"start"});
+      heartbeat();
+      try{ wake=await navigator.wakeLock?.request("screen"); }catch(_){}
+    }else{
+      running=false; vca.gain.setTargetAtTime(0,ctx.currentTime,0.05);
+      $("power").textContent="Play"; $("power").classList.remove("on");
+      try{ wake&&wake.release(); }catch(_){}
+    }
+    apply();
+  });
+  $("rangeSeg").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return; range=b.dataset.r;
+    [...$("rangeSeg").children].forEach(x=>x.setAttribute("aria-pressed",x===b)); apply();});
+  $("snapSeg").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return; snap=b.dataset.s;
+    [...$("snapSeg").children].forEach(x=>x.setAttribute("aria-pressed",x===b)); apply();});
+  $("center").addEventListener("click",()=>{center=null;});
+  $("invert").addEventListener("click",()=>{invert=!invert; $("invert").setAttribute("aria-pressed",invert);
+    $("invert").style.color=invert?"var(--amber)":"";});
+  $("modeBtn").addEventListener("click",()=>{ setMode(mode==="tilt"?"touch":"tilt"); if(mode==="tilt"&&running){gotMotion=false;startMotion();} });
+
+
+  // ---------- room, Stompbox Lab API ----------
+  // One WebSocket to the stompbox lab API on Railway. This page joins as app "ether-wand".
+  // It shares the room clock, tempo and loop with every other phone that typed the same room code.
+  const SYNC_URL="wss://stompbox-lab-api-production.up.railway.app";
+  const APP="ether-wand";
+  function keep(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(_){} return null; }
+  let device=keep(APP+"-device-id");
+  if(!device){ device=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(16)+Math.random().toString(16).slice(2); keep(APP+"-device-id",device); }
+  const cleanRoom=r=>String(r||"").trim().toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,24);
+  let room=cleanRoom(keep(APP+"-room")), sock=null, live=false, retry=0, retryTimer=null, note="";
+  let loopState=null, phones=0, seat=-1, lastTempo=0;
+  let offset=0, bestRtt=Infinity, pingLeft=0, pingTimer=null, burstTimer=null;
+  const local=()=>(performance.timeOrigin||0)+performance.now();
+  const serverNow=()=>local()+offset;
+
+  function wsSend(m){ if(sock&&sock.readyState===1){ sock.send(JSON.stringify(m)); return true; } return false; }
+  // Clock: a burst of pings, the fastest round trip sets the offset to the server clock.
+  function pingBurst(n){
+    clearTimeout(pingTimer); pingLeft=n; bestRtt=Infinity;
+    (function step(){ if(pingLeft--<=0) return; wsSend({type:"ping",t0:local()}); pingTimer=setTimeout(step,150); })();
+  }
+  // Heartbeat: while this wand is playing and on screen, it keeps the room loop alive.
+  function heartbeat(){ if(running&&live&&document.visibilityState==="visible") wsSend({type:"beat"}); }
+  setInterval(heartbeat,10000);
+  document.addEventListener("visibilitychange",heartbeat);
+
+  function connect(){
+    clearTimeout(retryTimer); clearInterval(burstTimer);
+    if(sock){ const old=sock; sock=null; old.close(); }
+    live=false; loopState=null; seat=-1; note="";
+    if(!room){ renderRoom(); syncTempo(); return; }
+    const s=new WebSocket(SYNC_URL+"?app="+APP+"&room="+encodeURIComponent(room)+"&device="+encodeURIComponent(device));
+    sock=s; note="connecting"; renderRoom();
+    s.onopen=()=>{ if(sock!==s) return; retry=0; live=true; note="";
+      pingBurst(8); burstTimer=setInterval(()=>pingBurst(4),30000); heartbeat(); renderRoom(); };
+    s.onmessage=e=>{ if(sock===s) onRoomMsg(e.data); };
+    s.onerror=()=>s.close();
+    s.onclose=e=>{ if(sock!==s) return;
+      sock=null; live=false; loopState=null; seat=-1; clearInterval(burstTimer);
+      note=e.reason==="room full"?"room full":e.reason==="sign in"?"this room needs a login":e.reason==="origin"?"this page is not on the server origin list":"reconnecting";
+      renderRoom(); syncTempo();
+      retryTimer=setTimeout(connect,Math.min(15000,500*Math.pow(2,retry++))); };
+  }
+
+  function onRoomMsg(text){
+    let m; try{ m=JSON.parse(text); }catch(_){ return; }
+    if(!m||m.app!==APP) return;
+    if(m.type==="pong"){
+      const t3=local(), trip=t3-m.t0;
+      if(trip>=0&&typeof m.t1==="number"&&trip<bestRtt){ bestRtt=trip; offset=m.t1+trip/2-t3; }
+      return;
+    }
+    if(m.type==="loop"){ loopState=m.state; phones=m.phones|0; syncTempo(); renderRoom(); return; }
+    if(m.type==="seat"){ seat=m.seat; setVoice(((seat%VOICES.length)+VOICES.length)%VOICES.length); renderRoom(); return; }
+  }
+
+  // Where the room loop is right now, worked out from the server clock. A queued change takes over at its bar line.
+  const barMs=t=>240000/t;
+  function timeline(){
+    const st=loopState; if(!st||!st.playing) return null;
+    const now=serverNow(); let ep=st.epoch, off=st.barOffset, tempo=st.tempo; const p=st.pending;
+    if(p){ const at=st.epoch+(p.atBar-st.barOffset)*barMs(st.tempo); if(now>=at){ ep=at; off=p.atBar; tempo=p.tempo; } }
+    const beats=(now-ep)/(60000/tempo);
+    if(beats<0) return {tempo, bar:off, beat:-1, frac:0};
+    return {tempo, bar:off+Math.floor(beats/4), beat:Math.floor(beats)%4, frac:beats%1};
+  }
+  // The echo locks to a dotted eighth of the room tempo while the loop runs, and goes back to its own time otherwise.
+  function syncTempo(){
+    const tl=timeline(), tempo=tl?tl.tempo:0;
+    if(tempo===lastTempo) return;
+    lastTempo=tempo; renderRoom();
+    if(!ctx||!dly) return;
+    dly.delayTime.setTargetAtTime(tempo?Math.min(0.95,0.75*60/tempo):0.23,ctx.currentTime,0.05);
+  }
+
+  const roomIn=$("roomIn"), joinBtn=$("joinBtn"), roomLine=$("roomLine");
+  roomIn.value=room;
+  function renderRoom(){
+    joinBtn.textContent=room?"Leave":"Join";
+    roomIn.disabled=!!room;
+    if(!room){ roomLine.textContent="Solo. Type the same room code as the Stompbox Lab phones and tap Join."; return; }
+    if(!live){ roomLine.innerHTML="Room <b>"+room+"</b>, "+(note||"connecting"); return; }
+    const st=loopState, tl=timeline();
+    const parts=["Room <b>"+room+"</b>"];
+    if(seat>=0) parts.push("seat "+(seat+1)+", "+VOICES[voiceIdx].name);
+    if(st) parts.push(tl?tl.tempo+" bpm, loop running":st.idle?"loop paused, no player":"loop stopped, Play starts it");
+    if(phones) parts.push(phones+(phones===1?" phone":" phones"));
+    roomLine.innerHTML=parts.join(" · ");
+  }
+  joinBtn.addEventListener("click",()=>{
+    if(room){ room=""; keep(APP+"-room",""); connect(); return; }
+    const r=cleanRoom(roomIn.value); if(!r){ roomIn.focus(); return; }
+    room=r; roomIn.value=r; keep(APP+"-room",r); connect();
+  });
+  roomIn.addEventListener("keydown",e=>{ if(e.key==="Enter") joinBtn.click(); });
+
+  // ---------- scope ----------
+  const cv=$("cv"), g2=cv.getContext("2d");
+  function size(){ const r=cv.getBoundingClientRect(), d=devicePixelRatio||1; cv.width=r.width*d; cv.height=r.height*d; g2.setTransform(d,0,0,d,0,0); }
+  addEventListener("resize",size); size();
+  const css=getComputedStyle(document.documentElement);
+  const AMBER=css.getPropertyValue("--amber").trim(), LINE=css.getPropertyValue("--line").trim(), DIM=css.getPropertyValue("--dim").trim();
+  function draw(){
+    const w=cv.clientWidth, h=cv.clientHeight;
+    hist.push({p:pitchN,v:running?volN:0}); if(hist.length>180) hist.shift();
+    g2.clearRect(0,0,w,h);
+    // octave lines at each C in the current range
+    const [lo,hi]=RANGES[range], oct=Math.round(Math.log2(hi/lo));
+    g2.strokeStyle=LINE; g2.lineWidth=1; g2.fillStyle=DIM; g2.font="10px "+css.getPropertyValue("--mono");
+    for(let i=0;i<=oct;i++){ const y=h-(i/oct)*(h-40)-20; g2.beginPath(); g2.moveTo(0,y); g2.lineTo(w,y); g2.stroke();
+      const o=Math.round(Math.log2(lo/16.35))+i; g2.fillText("C"+o,w-24,y-4); }
+    // pitch trail, brightness = volume
+    const step=w/179;
+    for(let i=1;i<hist.length;i++){ const a=hist[i-1], b=hist[i];
+      g2.strokeStyle=AMBER; g2.globalAlpha=0.12+b.v*0.88; g2.lineWidth=1+b.v*4;
+      g2.beginPath(); g2.moveTo((i-1)*step,h-a.p*(h-40)-20); g2.lineTo(i*step,h-b.p*(h-40)-20); g2.stroke(); }
+    g2.globalAlpha=1;
+    // room beat: four dots, top right, the current beat lit
+    const tl=timeline(); syncTempo();
+    if(tl){ for(let i=0;i<4;i++){ const on=i===tl.beat;
+      g2.fillStyle=on?AMBER:LINE; g2.globalAlpha=on?1-tl.frac*0.6:1;
+      g2.beginPath(); g2.arc(w-16-(3-i)*14,16,i===0?5:4,0,Math.PI*2); g2.fill(); }
+      g2.globalAlpha=1; }
+    const last=hist[hist.length-1], lx=(hist.length-1)*step, ly=h-last.p*(h-40)-20;
+    g2.fillStyle=AMBER; g2.shadowColor=AMBER; g2.shadowBlur=running?12+last.v*20:0;
+    g2.beginPath(); g2.arc(lx,ly,4+last.v*5,0,Math.PI*2); g2.fill(); g2.shadowBlur=0;
+    requestAnimationFrame(draw);
+  }
+  apply(); renderRoom(); draw(); if(room) connect();
+})();
+</script>
+  <!-- =====================================================================
+       MOHAVE TECHNOLOGY GROUP // CREATOR SEAL
+       Drop this ONE block into any HTML page, anywhere before </body>.
+       The only thing you edit is the CONFIG object on the next few lines.
+       ===================================================================== -->
+  <script>
+  (function () {
+
+    /* RED PHONE: Pajamastan flag as a data URI. Self-contained so the seal
+       stays a single drop-in block with no external image to host. */
+    var FLAG_SRC = "data:image/jpeg;base64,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";
+
+    /* ---------- CONFIG: the only part you change ---------- */
+    var CONFIG = {
+      org:      "Mohave Technology Group",
+      monogram: "MTG",
+      mission:  "Practical software and hardware, built in the field.",
+
+      // RED PHONE: Pajamastan export homage.
+      nation:   "Pajamastan",
+      site:     "https://pajamastan.vercel.app",
+      flag:     FLAG_SRC,
+
+      // BLUE PHONE: one money donate link (Stripe live payment link).
+      donate:   "https://buy.stripe.com/28EeV64rb6ga7fneyp6AM00",
+
+      github:   "https://github.com/sudosilo",
+      linkedin: "https://www.linkedin.com/in/dicktemple"
+    };
+    /* ----------------------------------------------------- */
+
+
+    /* ---------- LAYER 1: the signature pressed into the source ---------- */
+    var head = document.head || document.getElementsByTagName("head")[0];
+
+    head.appendChild(document.createComment(
+      " Made by " + CONFIG.org + " // " + CONFIG.github + " // " + CONFIG.linkedin + " "
+    ));
+    // RED PHONE: export origin banner in the source.
+    head.appendChild(document.createComment(
+      " Certified export of " + CONFIG.nation + " // " + CONFIG.site + " "
+    ));
+
+    var metaAuthor = document.createElement("meta");
+    metaAuthor.setAttribute("name", "author");
+    metaAuthor.setAttribute("content", CONFIG.org);
+    head.appendChild(metaAuthor);
+
+    // RED PHONE: export-origin meta tag.
+    var metaOrigin = document.createElement("meta");
+    metaOrigin.setAttribute("name", "x-export-origin");
+    metaOrigin.setAttribute("content", CONFIG.nation);
+    head.appendChild(metaOrigin);
+
+    [CONFIG.github, CONFIG.linkedin].forEach(function (url) {
+      var l = document.createElement("link");
+      l.setAttribute("rel", "me");
+      l.setAttribute("href", url);
+      head.appendChild(l);
+    });
+
+    var ld = document.createElement("script");
+    ld.type = "application/ld+json";
+    ld.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": CONFIG.org,
+      "url": CONFIG.site,
+      "sameAs": [CONFIG.github, CONFIG.linkedin]
+    });
+    head.appendChild(ld);
+
+
+    /* ---------- LAYER 2: the visible seal ---------- */
+
+    // Round Mohave Technology Group seal, kept beside the Pajamastan flag.
+    function buildSeal() {
+      var org = CONFIG.org.toUpperCase();
+      return ''
+        + '<svg class="mtg-seal-svg" viewBox="0 0 120 120" width="58" height="58" '
+        +   'role="img" aria-label="' + CONFIG.org + ' seal">'
+        +   '<defs>'
+        +     '<path id="mtgTop" d="M 23,60 A 37,37 0 0 1 97,60" fill="none"/>'
+        +   '</defs>'
+        +   '<circle cx="60" cy="60" r="55" fill="none" stroke="#7a2e28" stroke-width="2.5"/>'
+        +   '<circle cx="60" cy="60" r="48" fill="none" stroke="#7a2e28" stroke-width="1"/>'
+        +   '<text font-family="Georgia,serif" font-size="8" fill="#7a2e28">'
+        +     '<textPath href="#mtgTop" startOffset="50%" text-anchor="middle" '
+        +     'textLength="106" lengthAdjust="spacingAndGlyphs">'
+        +     org + '</textPath>'
+        +   '</text>'
+        +   '<text x="60" y="60" text-anchor="middle" dominant-baseline="central" '
+        +     'font-family="Georgia,serif" font-weight="700" font-size="27" '
+        +     'fill="#7a2e28">' + CONFIG.monogram + '</text>'
+        +   '<g fill="#7a2e28">'
+        +     '<rect x="58" y="83.5" width="4" height="4"/>'
+        +     '<rect x="63" y="88.5" width="4" height="4"/>'
+        +     '<rect x="53" y="93.5" width="4" height="4"/>'
+        +     '<rect x="58" y="93.5" width="4" height="4"/>'
+        +     '<rect x="63" y="93.5" width="4" height="4"/>'
+        +   '</g>'
+        + '</svg>';
+    }
+
+
+    var css = ''
+      + '.mtg-seal{box-sizing:border-box;width:100%;background:#efe9da;'
+      + 'border-top:1px solid #cabfa3;color:#2b2620;'
+      + 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
+      + 'padding:18px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;}'
+      + '.mtg-seal-row{display:flex;align-items:center;gap:14px;}'
+      // RED PHONE: round flag badge, brand-red ring to echo the old seal.
+      + '.mtg-flag-btn{background:none;border:0;padding:0;margin:0;cursor:pointer;'
+      + 'display:flex;align-items:center;line-height:0;'
+      + 'transition:transform .18s ease;}'
+      + '.mtg-seal.open .mtg-flag-btn{transform:scale(.94);}'
+      + '.mtg-flag{width:48px;height:72px;border-radius:8px;object-fit:cover;'
+      + 'display:block;border:2px solid #7a2e28;box-shadow:0 1px 3px rgba(43,38,32,.25);}'
+      + '.mtg-seal-btn{background:none;border:0;padding:0;margin:0;cursor:pointer;'
+      + 'display:flex;align-items:center;line-height:0;transition:transform .18s ease;}'
+      + '.mtg-seal.open .mtg-seal-btn{transform:rotate(-8deg) scale(.94);}'
+      + '.mtg-seal-svg{display:block;}'
+      + '.mtg-seal-label{text-align:left;line-height:1.35;}'
+      + '.mtg-seal-org{display:block;font-family:Georgia,"Times New Roman",serif;'
+      + 'font-size:14px;letter-spacing:.3px;color:#2b2620;}'
+      // RED PHONE: export subtitle with an inline linkable nation word.
+      + '.mtg-seal-export{display:block;font-family:Georgia,"Times New Roman",serif;'
+      + 'font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#4a443b;margin:2px 0;}'
+      + '.mtg-seal-link{color:#7a2e28;text-decoration:underline;}'
+      + '.mtg-seal-link:hover{color:#5f231e;}'
+      + '.mtg-seal-ask{display:inline-block;background:none;border:0;padding:0;margin:0;'
+      + 'font:inherit;font-size:12px;color:#7a2e28;text-decoration:underline;cursor:pointer;}'
+      + '.mtg-seal-panel{overflow:hidden;max-height:0;opacity:0;'
+      + 'transition:max-height .25s ease,opacity .25s ease;width:100%;max-width:360px;}'
+      + '.mtg-seal.open .mtg-seal-panel{max-height:300px;opacity:1;}'
+      + '.mtg-seal-mission{font-style:italic;color:#4a443b;font-size:13px;'
+      + 'text-align:center;margin:0 0 12px;line-height:1.5;}'
+      + '.mtg-seal-links{display:flex;justify-content:center;gap:10px;}'
+      + '.mtg-seal-links a{flex:1;text-align:center;text-decoration:none;'
+      + 'font-size:13px;color:#2b2620;background:#faf7ef;border:1px solid #cabfa3;'
+      + 'border-radius:6px;padding:8px 10px;transition:background .15s ease;}'
+      + '.mtg-seal-links a:hover{background:#fff;}'
+      + '.mtg-flag-btn:focus-visible,.mtg-seal-btn:focus-visible,.mtg-seal-ask:focus-visible,'
+      + '.mtg-seal-link:focus-visible{outline:2px solid #7a2e28;outline-offset:3px;border-radius:4px;}'
+      + '.mtg-seal-links a:focus-visible{outline:2px solid #7a2e28;outline-offset:2px;}'
+      // BLUE PHONE: support the micronation donate pill with a coin icon.
+      + '.mtg-donate{display:inline-flex;align-items:center;gap:10px;text-decoration:none;'
+      + 'background:linear-gradient(180deg,#fffaf0,#f3e7cc);color:#2b2620;'
+      + 'border:1px solid #b89a5a;border-radius:999px;padding:6px 16px 6px 6px;'
+      + 'box-shadow:0 1px 0 #fff inset,0 2px 6px rgba(122,46,40,.18);'
+      + 'transition:transform .15s ease,box-shadow .15s ease;}'
+      + '.mtg-donate:hover{transform:translateY(-1px);box-shadow:0 1px 0 #fff inset,0 4px 10px rgba(122,46,40,.25);}'
+      + '.mtg-donate:active{transform:translateY(0);}'
+      + '.mtg-donate-coin{display:block;flex:none;}'
+      + '.mtg-donate-text{display:flex;flex-direction:column;line-height:1.2;text-align:left;}'
+      + '.mtg-donate-main{font-family:Georgia,"Times New Roman",serif;font-size:13px;color:#7a2e28;letter-spacing:.2px;}'
+      + '.mtg-donate-sub{font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#6b6255;}'
+      + '.mtg-donate:focus-visible{outline:2px solid #7a2e28;outline-offset:3px;}'
+      + '@media (prefers-reduced-motion: reduce){.mtg-donate{transition:none;}}'
+      + '@media (prefers-reduced-motion: reduce){'
+      + '.mtg-flag-btn,.mtg-seal-btn,.mtg-seal-panel{transition:none;}}';
+
+    var style = document.createElement("style");
+    style.textContent = css;
+    head.appendChild(style);
+
+    var seal = document.createElement("footer");
+    seal.className = "mtg-seal";
+    seal.innerHTML = ''
+      + '<div class="mtg-seal-row">'
+      +   '<button class="mtg-flag-btn" type="button" aria-label="Toggle maker details">'
+      +     '<img class="mtg-flag" src="' + CONFIG.flag + '" alt="' + CONFIG.nation + ' flag">'
+      +   '</button>'
+      +   '<button class="mtg-seal-btn" type="button" aria-label="Toggle maker details">'
+      +     buildSeal()
+      +   '</button>'
+      +   '<span class="mtg-seal-label">'
+      +     '<span class="mtg-seal-org">' + CONFIG.org + '</span>'
+      +     '<span class="mtg-seal-export">Certified export of '
+      +       '<a class="mtg-seal-link" href="' + CONFIG.site + '" target="_blank" rel="noopener">'
+      +       CONFIG.nation + '</a></span>'
+      +     '<button class="mtg-seal-ask" type="button" aria-expanded="false">Who made this?</button>'
+      +   '</span>'
+      + '</div>'
+      // BLUE PHONE: donate pill, always visible under the seal row.
+      + '<a class="mtg-donate" href="' + CONFIG.donate + '?client_reference_id=' + ((location.hostname.replace(/\.vercel\.app$/,'').replace(/[^A-Za-z0-9_-]/g,'-')) || 'unknown') + '" target="_blank" rel="noopener">'
+      +   '<svg class="mtg-donate-coin" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">'
+      +       '<circle cx="20" cy="20" r="19" fill="#d9b25a" stroke="#8a6a24" stroke-width="1.5"/>'
+      +       '<circle cx="20" cy="20" r="14.5" fill="#f2d68a" stroke="#b08a3a" stroke-width="1"/>'
+      +       '<path d="M11 24c2-1 3-4 3-7M29 24c-2-1-3-4-3-7" fill="none" stroke="#8a6a24" stroke-width="1.2" stroke-linecap="round"/>'
+      +       '<text x="20" y="25.5" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="bold" fill="#7a2e28">1</text>'
+      +     '</svg>'
+      +   '<span class="mtg-donate-text">'
+      +     '<span class="mtg-donate-main">Support the Micronation of ' + CONFIG.nation + '</span>'
+      +     '<span class="mtg-donate-sub">Give one money</span>'
+      +   '</span>'
+      + '</a>'
+      + '<div class="mtg-seal-panel">'
+      +   '<p class="mtg-seal-mission">' + CONFIG.mission + '</p>'
+      +   '<div class="mtg-seal-links">'
+      +     '<a href="' + CONFIG.site + '" target="_blank" rel="noopener">' + CONFIG.nation + '</a>'
+      +     '<a href="' + CONFIG.github + '" target="_blank" rel="noopener me">GitHub</a>'
+      +     '<a href="' + CONFIG.linkedin + '" target="_blank" rel="noopener me">LinkedIn</a>'
+      +   '</div>'
+      + '</div>';
+
+    // RED PHONE: flag badge and "Who made this?" both toggle the panel.
+    var ask = seal.querySelector(".mtg-seal-ask");
+    var flagBtn = seal.querySelector(".mtg-flag-btn");
+    function toggle() {
+      var nowOpen = seal.classList.toggle("open");
+      ask.setAttribute("aria-expanded", nowOpen ? "true" : "false");
+    }
+    ask.addEventListener("click", toggle);
+    flagBtn.addEventListener("click", toggle);
+    seal.querySelector(".mtg-seal-btn").addEventListener("click", toggle);
+
+    // RED PHONE: drop this block into a page with no seal container and it
+    // still lands at the bottom of body exactly like before. Give a page a
+    // <div id="mtgSealContainer"> anywhere and the seal lands there instead,
+    // which is how the landing screen pins it to its own bottom edge rather
+    // than the bottom of the whole document.
+    var sealContainer = document.getElementById("mtgSealContainer") || document.body;
+    sealContainer.appendChild(seal);
+
+  })();
+  </script>
+  <!-- ===================== END CREATOR SEAL ===================== -->
+</body></html>

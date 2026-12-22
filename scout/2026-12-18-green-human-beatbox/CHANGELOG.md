@@ -1,5 +1,7 @@
 Human Beatbox changelog
 
+2026-12-21, v2026.12.21. The bare repo address and any wrong address in it now open Human Beatbox instead of a 404 page.
+
 2026-12-19, v2026.12.19.3. Added thirty more jungle and break beats, for 56 beats in all, and a switch between a beats page and a sounds page.
 
 2026-12-19, v2026.12.19.2. Added ten more beats with a real drum break chopped up inside each one.

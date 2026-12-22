@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f1ea">
+<title>Prism Wall</title>
+<style>
+*{box-sizing:border-box;font-weight:400}
+html,body{margin:0;background:#f6f1ea;color:#3b332b;font:16px/1.4 system-ui,sans-serif}
+#wall{display:block;width:100%;height:68vh;height:68svh;touch-action:none;background:#d9d2c8}
+#panel{max-width:640px;margin:0 auto;padding:14px 16px 0}
+.row{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:12px;min-height:44px}
+.row label{font-size:15px}
+input[type=range]{width:100%;height:36px;margin:0;-webkit-appearance:none;appearance:none;background:transparent}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#e2d5c5}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:#e8751a}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#e8751a}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#e2d5c5}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:#e8751a}
+select,button{font:inherit;color:inherit;background:#fff;border:1px solid #dccfbf;border-radius:10px;height:42px;padding:0 12px;width:100%}
+button{background:#e8751a;border-color:#e8751a;color:#fff}
+button:active{background:#c95f0c}
+:focus-visible{outline:2px solid #e8751a;outline-offset:2px}
+#hint{font-size:14px;color:#6d6155;margin:0 0 8px}
+#space{height:180px}
+</style>
+</head>
+<body>
+<canvas id="wall" aria-label="Wall with prism light patterns"></canvas>
+<div id="panel">
+<p id="hint">Drag a prism to move it. Tap a prism to flick it. Drag bare wall to aim the light.</p>
+<div class="row"><span></span><button id="shuffle">Shuffle</button></div>
+<div class="row"><label for="shape">Glass</label><select id="shape"><option value="mix">Mixed</option><option value="bar">Triangle bars</option><option value="gem">Cut gems</option><option value="pyr">Pyramids</option><option value="hex">Six sided drops</option></select></div>
+<div class="row"><label for="layout">Layout</label><select id="layout"><option value="ring">Ring</option><option value="grid">Grid</option><option value="scatter">Scatter</option></select></div>
+<div class="row"><label for="motion">Motion</label><select id="motion"><option value="sway">Sway</option><option value="jiggle">Jiggle</option><option value="spin">Spin</option></select></div>
+<div class="row"><label for="lamps">Light</label><select id="lamps"><option value="one">One white lamp</option><option value="two">Warm and cool lamps</option><option value="three">Three color lamps</option></select></div>
+<div class="row"><label for="count">Prisms</label><input id="count" type="range" min="1" max="24" step="1"></div>
+<div class="row"><label for="amount">Movement</label><input id="amount" type="range" min="0" max="1" step="0.01"></div>
+<div class="row"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="2" step="0.01"></div>
+<div class="row"><label for="spread">Rainbow</label><input id="spread" type="range" min="0" max="0.4" step="0.005"></div>
+<div class="row"><label for="dist">Wall distance</label><input id="dist" type="range" min="0.25" max="2" step="0.01"></div>
+<div class="row"><label for="soft">Softness</label><input id="soft" type="range" min="0.003" max="0.12" step="0.001"></div>
+<div class="row"><label for="wash">Color wash</label><input id="wash" type="range" min="0" max="1" step="0.01"></div>
+<div class="row"><label for="glass">Show glass</label><input id="glass" type="range" min="0" max="1" step="0.01"></div>
+</div>
+<div id="space"></div>
+<script>
+'use strict';
+// ORANGE PHONE EDIT: first build
+const $=id=>document.getElementById(id);
+const cv=$('wall');
+const gl=cv.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:false});
+const S={shape:'bar',layout:'ring',motion:'sway',lamps:'one',count:10,amount:.4,speed:.6,spread:.2,dist:.75,soft:.03,wash:.4,glass:.4};
+const N_MID=1.52,MAXV=8,MAXB=30;
+let lightX=.1,lightY=-.14,seed=7,asp=.6;
+const Q={bands:22,scale:.6};
+
+// Glass shapes: each is a list of planes, turned into facet polygons once
+function norm(v){const l=Math.hypot(v[0],v[1],v[2]);return[v[0]/l,v[1]/l,v[2]/l]}
+function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function clipPoly(p,n,k){ // keep n.x<=k
+  const out=[],m=p.length;
+  for(let i=0;i<m;i++){
+    const a=p[i],b=p[(i+1)%m],da=dot(n,a)-k,db=dot(n,b)-k;
+    if(da<=0)out.push(a);
+    if((da<0&&db>0)||(da>0&&db<0)){const t=da/(da-db);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}
+  }
+  return out;
+}
+function solid(planes){
+  planes=planes.map(q=>({n:norm(q[0]),k:q[1]}));
+  const faces=[];
+  planes.forEach((q,i)=>{
+    const u=norm(cross(Math.abs(q.n[1])<.9?[0,1,0]:[1,0,0],q.n)),w=cross(q.n,u);
+    let p=[[-9,-9],[9,-9],[9,9],[-9,9]].map(c=>[0,1,2].map(j=>q.n[j]*q.k+u[j]*c[0]+w[j]*c[1]));
+    planes.forEach((r,j)=>{if(j!==i&&p.length)p=clipPoly(p,r.n,r.k)});
+    if(p.length>2)faces.push({n:q.n,k:q.k,v:p});
+  });
+  return faces;
+}
+const TAU=Math.PI*2;
+function around(n,off,tilt,k){return Array.from({length:n},(_,i)=>{const a=off+i*TAU/n;return[[Math.cos(a),tilt,Math.sin(a)],k]})}
+const SHAPES={
+  bar:solid([...around(3,Math.PI/2,0,.42),[[0,1,0],1.15],[[0,-1,0],1.15]]),
+  gem:solid([...around(6,.2,.75,.72),...around(6,.72,-.75,.72),[[0,1,0],.8],[[0,-1,0],.8]]),
+  pyr:solid([...around(4,.4,.5,.46),[[0,-1,0],.62]]),
+  hex:solid([...around(6,0,.32,.6),...around(6,0,-.9,.66),[[0,1,0],1.0]])
+};
+const KINDS=['bar','gem','pyr','hex'];
+
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let prisms=[];
+function build(){
+  const r=rng(seed),n=S.count;prisms=[];
+  const w=asp*.8,h=.8;
+  const size=Math.min(.2,.34*Math.sqrt(4*w*h/n)*.75);
+  const cols=Math.max(1,Math.round(Math.sqrt(n*w/h))),rows=Math.ceil(n/cols);
+  const twist=(r()-.5)*.8;
+  for(let i=0;i<n;i++){
+    let x,y,ph;
+    if(S.layout==='ring'){
+      const inner=n>12?Math.floor(n/3):0,isIn=i<inner,m=isIn?inner:n-inner,j=isIn?i:i-inner,a=j/m*TAU+Math.PI/2,k=n===1?0:isIn?.36:.8;
+      x=Math.cos(a)*w*k;y=Math.sin(a)*Math.min(h,w*1.25)*k;ph=j/m*TAU*2+(isIn?1:0);
+    }else if(S.layout==='grid'){
+      const row=Math.floor(i/cols),inRow=row===rows-1?n-cols*(rows-1):cols;
+      x=((i%cols)+.5-inRow/2)*(2*w/cols);y=(rows/2-row-.5)*(2*h/rows);ph=(i%cols)*.9+row*.7;
+    }else{x=(r()*2-1)*w;y=(r()*2-1)*h;ph=r()*TAU}
+    const symmetric=S.layout==='ring',kind=S.shape==='mix'?KINDS[symmetric?i%4:Math.floor(r()*4)]:S.shape;
+    // bars and pyramids start turned about 48 degrees to the lamp, where glass splits color best
+    const lean=kind==='bar'?.84:kind==='pyr'?.4:r()*TAU;
+    prisms.push({x,y,size:size*(S.layout==='scatter'?.7+r()*.7:1),ph,
+      kind,
+      base:[(r()-.5)*(symmetric?.15:.6),lean,symmetric?Math.atan2(y,x)+twist:r()*TAU],
+      f:[.7+r()*.6,.7+r()*.6,.7+r()*.6],p:[r()*TAU,r()*TAU,r()*TAU],
+      kick:[0,0,0],vel:[0,0,0],R:new Float64Array(9)});
+  }
+}
+function pose(p,t,dt){
+  const a=S.amount,m=S.motion,o=p.o||(p.o=[0,0,0]);
+  for(let i=0;i<3;i++){
+    p.vel[i]+=(-90*p.kick[i]-2.2*p.vel[i])*dt;p.kick[i]+=p.vel[i]*dt;
+    let s;
+    if(m==='jiggle')s=a*.55*(Math.sin(t*5.1*p.f[i]+p.p[i])*.6+Math.sin(t*8.7*p.f[(i+1)%3]+p.p[(i+2)%3])*.4);
+    else s=a*(i===2?.45:.8)*Math.sin(t*(.8+.23*i)+p.ph+i*1.9);
+    o[i]=p.base[i]+s+p.kick[i];
+  }
+  if(m==='spin')o[1]+=t*.9*(.2+a);
+  const cx=Math.cos(o[0]),sx=Math.sin(o[0]),cy=Math.cos(o[1]),sy=Math.sin(o[1]),cz=Math.cos(o[2]),sz=Math.sin(o[2]),R=p.R;
+  // Rz * Rx * Ry
+  R[0]=cz*cy-sz*sx*sy;R[1]=-sz*cx;R[2]=cz*sy+sz*sx*cy;
+  R[3]=sz*cy+cz*sx*sy;R[4]=cz*cx;R[5]=sz*sy-cz*sx*cy;
+  R[6]=-cx*sy;R[7]=sx;R[8]=cx*cy;
+  const ps=[p.x,p.y,S.dist];
+  p.faces=SHAPES[p.kind].map(f=>{
+    const rot=v=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+    const n=rot(f.n);
+    return{n,k:f.k*p.size+dot(n,ps),v:f.v.map(v=>{const q=rot(v);return[q[0]*p.size+ps[0],q[1]*p.size+ps[1],q[2]*p.size+ps[2]]})};
+  });
+}
+
+// Beam tracing: whole facet shaped beams are carried through the glass and clipped at every surface
+const STRIDE=44,MAXBEAM=3000;
+const beams=new Float32Array(STRIDE*MAXBEAM),shades=new Float32Array(STRIDE*128);
+let nBeam=0,nShade=0;
+function refract(d,n,eta){ // n faces against d
+  const c=-dot(d,n),k=1-eta*eta*(1-c*c);if(k<0)return null;
+  const q=eta*c-Math.sqrt(k);return[eta*d[0]+q*n[0],eta*d[1]+q*n[1],eta*d[2]+q*n[2]];
+}
+function fresnel(ci,ct,n1,n2){const a=(n1*ci-n2*ct)/(n1*ci+n2*ct),b=(n1*ct-n2*ci)/(n1*ct+n2*ci);return(a*a+b*b)/2}
+function area(p){let x=0,y=0,z=0;const o=p[0];for(let i=1;i<p.length-1;i++){const a=p[i],b=p[i+1],ax=a[0]-o[0],ay=a[1]-o[1],az=a[2]-o[2],bx=b[0]-o[0],by=b[1]-o[1],bz=b[2]-o[2];x+=ay*bz-az*by;y+=az*bx-ax*bz;z+=ax*by-ay*bx}return Math.hypot(x,y,z)/2}
+function dist2(a,b){return(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2}
+function fit(p){ // exactly MAXV corners, none doubled up
+  p=p.filter((v,i)=>dist2(v,p[(i+1)%p.length])>1e-9);
+  if(p.length<3)return null;
+  while(p.length>MAXV){let b=0,bd=1e9;for(let i=0;i<p.length;i++){const d=dist2(p[i],p[(i+1)%p.length]);if(d<bd){bd=d;b=i}}p.splice(b,1)}
+  while(p.length<MAXV){let b=0,bd=-1;for(let i=0;i<p.length;i++){const d=dist2(p[i],p[(i+1)%p.length]);if(d>bd){bd=d;b=i}}const u=p[b],v=p[(b+1)%p.length];p.splice(b+1,0,[(u[0]+v[0])/2,(u[1]+v[1])/2,(u[2]+v[2])/2])}
+  return p;
+}
+const ZERO=[0,0,0];
+function emit(buf,i,p,nE,nX,r1,r2,d,flux,lamp){
+  let o=i*STRIDE;
+  for(let j=0;j<MAXV;j++){buf[o++]=p[j][0];buf[o++]=p[j][1];buf[o++]=p[j][2]}
+  buf[o++]=nE[0];buf[o++]=nE[1];buf[o++]=nE[2];buf[o++]=flux;
+  buf[o++]=nX[0];buf[o++]=nX[1];buf[o++]=nX[2];buf[o++]=lamp;
+  buf[o++]=r1[0];buf[o++]=r1[1];buf[o++]=r1[2];buf[o++]=0;
+  buf[o++]=r2[0];buf[o++]=r2[1];buf[o++]=r2[2];buf[o++]=0;
+  buf[o++]=d[0];buf[o++]=d[1];buf[o++]=d[2];buf[o++]=0;
+}
+function carry(P,poly,from,dir,frac,nE,r1,r2,depth,d0,lamp,minA){
+  for(let g=0;g<P.length;g++){
+    if(g===from)continue;
+    const G=P[g],c=dot(dir,G.n);if(c<1e-3)continue;
+    let q=poly.map(v=>{const t=(G.k-dot(G.n,v))/c;return[v[0]+dir[0]*t,v[1]+dir[1]*t,v[2]+dir[2]*t]});
+    for(let j=0;j<P.length&&q.length>2;j++)if(j!==g)q=clipPoly(q,P[j].n,P[j].k);
+    if(q.length<3)continue;
+    const cs=area(q)*c;if(cs<minA)continue;
+    const inv=[-G.n[0],-G.n[1],-G.n[2]],out=refract(dir,inv,N_MID);
+    let R=1;
+    if(out){
+      R=fresnel(c,dot(out,G.n),N_MID,1);
+      if(out[2]<-.08&&nBeam<MAXBEAM){const e=fit(q.slice());if(e)emit(beams,nBeam++,e,nE,G.n,r1,r2,d0,cs*frac*(1-R),lamp)}
+    }
+    if(depth<2&&R*frac>.3){
+      const rd=[dir[0]-2*c*G.n[0],dir[1]-2*c*G.n[1],dir[2]-2*c*G.n[2]];
+      carry(P,q,g,rd,frac*R,nE,depth?r1:G.n,depth?G.n:r2,depth+1,d0,lamp,minA);
+    }
+  }
+}
+function hull(pts){
+  pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const half=s=>{const h=[];for(const p of s){while(h.length>1){const a=h[h.length-2],b=h[h.length-1];if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])<=1e-9)h.pop();else break}h.push(p)}h.pop();return h};
+  return half(pts).concat(half(pts.slice().reverse()));
+}
+let lampList=[];
+function setLamps(){
+  const a=[lightX,lightY];
+  const L=S.lamps==='one'?[[a[0],a[1],[1,1,1]]]
+   :S.lamps==='two'?[[a[0]+.28,a[1],[.62,.44,.28]],[a[0]-.28,a[1],[.38,.56,.72]]]
+   :[[a[0],a[1]+.3,[.8,.1,.12]],[a[0]-.3,a[1]-.18,[.1,.75,.13]],[a[0]+.3,a[1]-.18,[.1,.15,.75]]];
+  lampList=L.map(l=>({d:norm([l[0],l[1],-1]),c:l[2]}));
+}
+function trace(){
+  nBeam=nShade=0;
+  for(const p of prisms){
+    const P=p.faces,minA=p.size*p.size*.006;
+    lampList.forEach((L,li)=>{
+      const d=L.d,pts=[];
+      for(const f of P)for(const v of f.v){const t=v[2]/-d[2];pts.push([v[0]+d[0]*t,v[1]+d[1]*t])}
+      const h=fit(hull(pts).map(v=>[v[0]-d[0]/-d[2]*S.dist,v[1]-d[1]/-d[2]*S.dist,S.dist]));
+      if(h&&nShade<128)emit(shades,nShade++,h,ZERO,[0,0,-1],ZERO,ZERO,d,area(h)*-d[2],li);
+      for(let i=0;i<P.length;i++){
+        const f=P[i],c=-dot(d,f.n);if(c<.02)continue;
+        const inside=refract(d,f.n,1/N_MID);
+        const ci=-dot(inside,f.n),T=1-fresnel(c,ci,1,N_MID);
+        // outside cross section over inside cross section is c/ci
+        carry(P,f.v,i,inside,T*c/ci,f.n,ZERO,ZERO,0,d,li,minA);
+      }
+    });
+  }
+}
+
+// GPU side
+function prog(vs,fs){
+  const p=gl.createProgram();
+  for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i).name;u[a.replace('[0]','')]=gl.getUniformLocation(p,a)}
+  return{p,u};
+}
+const LIGHT_VS=`
+layout(location=0) in vec3 aT; // corner, ring, band
+layout(location=1) in vec4 a0;layout(location=2) in vec4 a1;layout(location=3) in vec4 a2;
+layout(location=4) in vec4 a3;layout(location=5) in vec4 a4;layout(location=6) in vec4 a5;
+layout(location=7) in vec4 aE;layout(location=8) in vec4 aX;layout(location=9) in vec4 aR1;layout(location=10) in vec4 aR2;layout(location=11) in vec4 aD;
+uniform float uAsp,uBands,uSpread,uSoft,uShade;uniform vec3 uNorm,uLamp[3];
+out vec3 vC;
+float g(float t,float m,float s){t=(t-m)/s;return exp(-t*t);}
+vec3 hue(float t){return vec3(g(t,.06,.23)+.32*g(t,1.,.14),g(t,.43,.17),g(t,.79,.18));}
+vec3 path(float t){
+  if(uShade>.5)return aD.xyz;
+  float n=${N_MID}+uSpread*(t*t*.4+t*.6-.45);
+  vec3 d=refract(aD.xyz,aE.xyz,1./n);
+  if(dot(aR1.xyz,aR1.xyz)>.5)d=reflect(d,aR1.xyz);
+  if(dot(aR2.xyz,aR2.xyz)>.5)d=reflect(d,aR2.xyz);
+  return refract(d,-aX.xyz,n);
+}
+void main(){
+  vec3 V[8]=vec3[8](a0.xyz,vec3(a0.w,a1.xy),vec3(a1.zw,a2.x),a2.yzw,a3.xyz,vec3(a3.w,a4.xy),vec3(a4.zw,a5.x),a5.yzw);
+  gl_Position=vec4(2.,2.,2.,1.);vC=vec3(0.);
+  float t=uShade>.5?.5:(aT.z+.5)/uBands;
+  vec3 d=path(t);
+  if(d.z>-.06)return;
+  vec2 W[8];vec2 c=vec2(0.);float far=0.;
+  for(int i=0;i<8;i++){float k=V[i].z/-d.z;W[i]=V[i].xy+d.xy*k;c+=W[i]/8.;far+=k/8.;}
+  float A=0.,P=0.;
+  for(int i=0;i<8;i++){vec2 a=W[i]-c,b=W[(i+1)&7]-c;A+=a.x*b.y-a.y*b.x;P+=distance(a,b);}
+  float turn=A<0.?-1.:1.;A=abs(A)*.5;
+  float w=uSoft*far+.001;
+  if(uShade<.5){vec3 e=path(t+1./uBands);if(e.z<-.06)w=max(w,.62*length(e.xy/-e.z-d.xy/-d.z)*V[0].z);}
+  w=min(w,.35);
+  float s=max(0.,1.-w*P/max(2.*A,1e-7));
+  int i=int(aT.x);
+  vec2 pos=c;
+  if(aT.y>.5){
+    vec2 q=W[i],e1=normalize(q-W[(i+7)&7]+1e-7),e2=normalize(W[(i+1)&7]-q+1e-7);
+    vec2 n1=vec2(e1.y,-e1.x)*turn,n2=vec2(e2.y,-e2.x)*turn;
+    vec2 m=(n1+n2)/max(1.+dot(n1,n2),.45);
+    pos=aT.y>1.5?q+m*w:c+(q-c)*s;
+  }
+  float ai=A*s*s,ao=A+P*w+3.5*w*w,eff=(ai+ao+sqrt(ai*ao))/3.;
+  float I=aE.w/eff*step(aT.y,1.5);
+  vec3 lamp=uLamp[int(aX.w)];
+  vC=uShade>.5?-lamp*I*.85:lamp*I*hue(t)*uNorm;
+  gl_Position=vec4(pos.x/uAsp,pos.y,0.,1.);
+}`;
+const QUAD_VS=`out vec2 vU;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);vU=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+let pl,pw,pf,pg,vaoB,vaoS,bufB,bufS,vaoG,bufG,vaoN,rt,idxPer;
+function hueSum(n){const g=(t,m,s)=>Math.exp(-(((t-m)/s)**2));let r=[0,0,0];for(let i=0;i<n;i++){const t=(i+.5)/n;r[0]+=g(t,.06,.23)+.32*g(t,1,.14);r[1]+=g(t,.43,.17);r[2]+=g(t,.79,.18)}return r.map(x=>1/x)}
+function initGL(){
+  pl=prog(LIGHT_VS,`in vec3 vC;out vec4 o;void main(){o=vec4(vC,1.);}`);
+  pw=prog(QUAD_VS,`in vec2 vU;uniform sampler2D uA,uB;uniform float uK;out vec4 o;void main(){o=mix(texture(uA,vU),texture(uB,vU),uK);}`);
+  pf=prog(QUAD_VS,`in vec2 vU;uniform sampler2D uA;uniform vec3 uSum;uniform float uAsp;out vec4 o;
+  float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  void main(){
+    vec2 p=(vU*2.-1.)*vec2(uAsp,1.);
+    vec3 lit=max(uSum+texture(uA,vU).rgb,0.);
+    float mid=dot(lit,vec3(.36,.4,.24));lit=max(mid+(lit-mid)*1.7,0.);
+    float grain=1.+.035*(n(p*70.)+.6*n(p*150.)-.8);
+    vec3 wall=vec3(.98,.95,.905)*grain;
+    vec3 c=wall*(vec3(.36,.34,.335)+lit*.38);
+    c*=1.-.07*dot(p,p)/(1.+uAsp*uAsp);
+    float m=max(c.r,max(c.g,c.b)),k=m<.7?m:.7+.3*(1.-exp(-(m-.7)/.45));
+    c*=k/m;
+    c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
+    o=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1.);
+  }`);
+  pg=prog(`layout(location=0) in vec4 a;uniform float uAsp;out float s;void main(){s=a.w;gl_Position=vec4(a.x/uAsp,a.y,0.,1.);}`,`in float s;uniform float uK;out vec4 o;void main(){o=s>=0.?vec4(1.,1.,1.,s*uK):vec4(.32,.36,.42,-s*uK);}`);
+  const tv=[],ti=[];
+  for(let b=0;b<MAXB;b++){
+    const s=tv.length/3;tv.push(0,0,b);
+    for(let r=1;r<3;r++)for(let i=0;i<8;i++)tv.push(i,r,b);
+    for(let i=0;i<8;i++){const j=(i+1)&7,a=s+1+i,c=s+1+j;ti.push(s,a,c,a,a+8,c,c,a+8,c+8)}
+  }
+  idxPer=72;
+  const vb=gl.createBuffer(),ib=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tv),gl.STATIC_DRAW);
+  const mk=size=>{
+    const v=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(v);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,size,gl.DYNAMIC_DRAW);
+    for(let i=0;i<11;i++){gl.enableVertexAttribArray(1+i);gl.vertexAttribPointer(1+i,4,gl.FLOAT,false,STRIDE*4,i*16);gl.vertexAttribDivisor(1+i,1)}
+    return[v,b];
+  };
+  [vaoB,bufB]=mk(beams.byteLength);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ti),gl.STATIC_DRAW);
+  [vaoS,bufS]=mk(shades.byteLength);
+  vaoG=gl.createVertexArray();bufG=gl.createBuffer();gl.bindVertexArray(vaoG);gl.bindBuffer(gl.ARRAY_BUFFER,bufG);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
+  vaoN=gl.createVertexArray();gl.bindVertexArray(null);
+}
+function makeRT(w,h){
+  if(rt)rt.forEach(r=>{gl.deleteTexture(r.t);gl.deleteFramebuffer(r.f)});
+  rt=[0,1,2].map(()=>{
+    const t=gl.createTexture(),f=gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA16F,w,h);
+    for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+    gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+    return{t,f,w,h};
+  });
+  fresh=true;
+}
+let fresh=true,flip=1;
+function resize(){
+  const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
+  const w=Math.max(2,Math.round(r.width*dpr)),h=Math.max(2,Math.round(r.height*dpr));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const a=w/h;
+  if(Math.abs(a-asp)>.001){const k=a/asp;asp=a;prisms.forEach(p=>p.x*=k)}
+  const rw=Math.max(2,Math.round(w*Q.scale)),rh=Math.max(2,Math.round(h*Q.scale));
+  if(!rt||rt[0].w!==rw||rt[0].h!==rh)makeRT(rw,rh);
+}
+function drawLight(vao,buf,data,n,bands,shade){
+  if(!n)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,n*STRIDE);
+  gl.bindVertexArray(vao);gl.uniform1f(pl.u.uShade,shade);gl.uniform1f(pl.u.uBands,bands);
+  gl.drawElementsInstanced(gl.TRIANGLES,bands*idxPer,gl.UNSIGNED_SHORT,0,n);
+}
+function drawGlass(){
+  if(S.glass<.02)return;
+  const tri=[],lin=[];
+  for(const p of prisms)for(const f of p.faces){
+    if(f.n[2]<0)continue;
+    const s=.05+.5*Math.pow(Math.max(0,f.n[0]*-.4+f.n[1]*.6+f.n[2]*.69),6);
+    for(let i=1;i<f.v.length-1;i++)for(const v of[f.v[0],f.v[i],f.v[i+1]])tri.push(v[0],v[1],0,s);
+    for(let i=0;i<f.v.length;i++)for(const v of[f.v[i],f.v[(i+1)%f.v.length]])lin.push(v[0],v[1],0,-.55);
+  }
+  gl.useProgram(pg.p);gl.uniform1f(pg.u.uAsp,asp);gl.uniform1f(pg.u.uK,S.glass);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindVertexArray(vaoG);gl.bindBuffer(gl.ARRAY_BUFFER,bufG);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tri.concat(lin)),gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES,0,tri.length/4);gl.drawArrays(gl.LINES,tri.length/4,lin.length/4);
+}
+let clock=0,last=0,slow=0,frames=0;
+function frame(dt){
+  resize();clock+=dt*S.speed;setLamps();
+  const steps=Math.max(1,Math.ceil(dt/.012));
+  for(const p of prisms){for(let i=1;i<steps;i++)for(let j=0;j<3;j++){p.vel[j]+=(-90*p.kick[j]-2.2*p.vel[j])*dt/steps;p.kick[j]+=p.vel[j]*dt/steps}pose(p,clock,dt/steps)}
+  trace();
+  const sum=[0,1,2].map(i=>lampList.reduce((s,l)=>s+l.c[i]*-l.d[2],0));
+  // new light
+  gl.bindFramebuffer(gl.FRAMEBUFFER,rt[0].f);gl.viewport(0,0,rt[0].w,rt[0].h);
+  gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  gl.useProgram(pl.p);const u=pl.u;
+  gl.uniform1f(u.uAsp,asp);gl.uniform1f(u.uSpread,S.spread);gl.uniform1f(u.uSoft,S.soft);
+  gl.uniform3fv(u.uNorm,hueSum(Q.bands));
+  const lc=new Float32Array(9);lampList.forEach((l,i)=>lc.set(l.c,i*3));gl.uniform3fv(u.uLamp,lc);
+  drawLight(vaoS,bufS,shades,nShade,1,1);
+  // glass gathers the light, so beams get a little extra strength to read against a pale wall
+  gl.uniform3fv(u.uNorm,hueSum(Q.bands).map(x=>x*3));
+  drawLight(vaoB,bufB,beams,nBeam,Q.bands,0);
+  gl.disable(gl.BLEND);gl.bindVertexArray(vaoN);
+  // wash: old light lingers
+  const from=rt[flip],to=rt[3-flip];flip=3-flip;
+  const life=S.wash*S.wash*4,k=fresh||life<.004?1:1-Math.exp(-Math.max(dt,.001)/life);fresh=false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,to.f);gl.useProgram(pw.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,from.t);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,rt[0].t);
+  gl.uniform1i(pw.u.uA,0);gl.uniform1i(pw.u.uB,1);gl.uniform1f(pw.u.uK,k);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
+  gl.useProgram(pf.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,to.t);
+  gl.uniform1i(pf.u.uA,0);gl.uniform1f(pf.u.uAsp,asp);gl.uniform3fv(pf.u.uSum,sum);gl.drawArrays(gl.TRIANGLES,0,3);
+  drawGlass();
+}
+function tune(ms){ // match the drawing load to the phone
+  slow+=(ms-slow)*.08;if(++frames<45)return;
+  if(slow>30&&(Q.bands>12||Q.scale>.3)){Q.bands=Math.max(12,Q.bands-3);Q.scale=Math.max(.3,Q.scale-.08);frames=0}
+  else if(slow<19&&Q.bands<22&&frames>600){Q.bands=Math.min(22,Q.bands+2);frames=0}
+}
+let dead=false,seen=true;
+function loop(now){
+  requestAnimationFrame(loop);
+  if(dead||!seen){last=now;return}
+  const ms=now-last;last=now;if(ms<250)tune(ms);
+  frame(Math.min(.05,Math.max(0,ms/1000)));
+}
+
+// touch
+const live=new Map();
+function at(e){const r=cv.getBoundingClientRect();return[((e.clientX-r.left)/r.width*2-1)*asp,1-(e.clientY-r.top)/r.height*2]}
+function flick(p){for(let i=0;i<3;i++)p.vel[i]+=(Math.random()<.5?-1:1)*(5+Math.random()*5)}
+cv.addEventListener('pointerdown',e=>{
+  const[x,y]=at(e);let best=null,bd=1e9;
+  for(const p of prisms){const d=Math.hypot(p.x-x,p.y-y);if(d<Math.max(p.size*1.3,.1)&&d<bd){bd=d;best=p}}
+  live.set(e.pointerId,{x,y,p:best,moved:0});try{cv.setPointerCapture(e.pointerId)}catch(_){}
+});
+cv.addEventListener('pointermove',e=>{
+  const g=live.get(e.pointerId);if(!g)return;const[x,y]=at(e),dx=x-g.x,dy=y-g.y;g.moved+=Math.hypot(dx,dy);g.x=x;g.y=y;
+  if(g.p){g.p.x+=dx;g.p.y+=dy}
+  else{lightX=Math.max(-1.1,Math.min(1.1,lightX+dx*.8));lightY=Math.max(-1.1,Math.min(1.1,lightY+dy*.8))}
+});
+const up=e=>{const g=live.get(e.pointerId);live.delete(e.pointerId);if(g&&g.p&&g.moved<.03&&e.type==='pointerup')flick(g.p)};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+// controls
+const REBUILD=new Set(['shape','layout','count']);
+for(const k in S){const el=$(k);el.value=S[k];el.addEventListener('input',()=>{S[k]=typeof S[k]==='number'?+el.value:el.value;if(REBUILD.has(k))build()})}
+$('shuffle').addEventListener('click',()=>{
+  seed=Math.random()*1e9|0;const r=Math.random,pick=a=>a[Math.floor(r()*a.length)];
+  Object.assign(S,{shape:pick(['mix','bar','gem','pyr','hex']),layout:pick(['ring','grid','scatter']),motion:pick(['sway','sway','jiggle','spin']),lamps:pick(['one','one','two','three']),count:4+Math.floor(r()*12),spread:.08+r()*.24,dist:.4+r()*1.1,soft:.008+r()*r()*.07,wash:r()*.7});
+  lightX=(r()-.5)*.9;lightY=(r()-.5)*.9;
+  for(const k in S)$(k).value=S[k];build();
+});
+function start(){
+  if(!gl||!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'))){$('hint').textContent='This browser cannot draw the light. It needs WebGL 2 with float color.';return}
+  initGL();resize();build();
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();dead=true});
+  cv.addEventListener('webglcontextrestored',()=>location.reload());
+  if('IntersectionObserver'in window)new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting}).observe(cv);
+  requestAnimationFrame(t=>{last=t;loop(t)});
+}
+start();
+</script>
+</body>
+</html>

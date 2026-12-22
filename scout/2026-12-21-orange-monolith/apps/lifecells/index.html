@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Life Cells</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#f6f3ea;color:#2b2a26;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:400;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;max-width:640px;margin:0 auto}
+#top{display:flex;justify-content:space-between;align-items:flex-end;padding:10px 14px 6px;background:#fffdf7;border-bottom:1px solid #e4dfd2}
+#spark{font-size:26px;letter-spacing:.5px}
+#spark small{font-size:13px;color:#8a8577;margin-left:4px}
+#sps{font-size:13px;color:#6f6a5d;text-align:right;line-height:1.35}
+#stage{position:relative;flex:0 0 40%;min-height:220px}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:#8a8577;pointer-events:none}
+#tabs{display:flex;border-top:1px solid #e4dfd2;border-bottom:1px solid #e4dfd2;background:#fffdf7}
+#tabs button{flex:1;border:0;background:none;padding:10px 4px;font:inherit;font-size:14px;color:#6f6a5d;border-bottom:3px solid transparent}
+#tabs button.on[data-t=syn]{color:#0f7c77;border-color:#0f7c77}
+#tabs button.on[data-t=bio]{color:#6b46b8;border-color:#6b46b8}
+#tabs button.on[data-t=grave]{color:#6f6a5d;border-color:#9b9585}
+#bar{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:12px;color:#6f6a5d;background:#faf7ef}
+#buyn button{border:1px solid #d8d2c2;background:#fff;border-radius:12px;padding:3px 10px;font:inherit;font-size:12px;color:#6f6a5d;margin-left:4px}
+#buyn button.on{background:#2b2a26;color:#fff;border-color:#2b2a26}
+#list{flex:1;overflow-y:auto;padding:8px 10px 40px;-webkit-overflow-scrolling:touch}
+.card{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4dfd2;border-radius:12px;padding:10px;margin-bottom:8px}
+.dot{flex:0 0 34px;height:34px;border-radius:50%}
+.info{flex:1;min-width:0}
+.nm{font-style:italic;font-size:15px}
+.ds{font-size:12px;color:#6f6a5d;margin-top:2px}
+.mt{font-size:11px;color:#9b9585;margin-top:3px}
+.buy{flex:0 0 auto;border:0;border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;color:#fff;min-width:78px;line-height:1.25}
+.buy:disabled{opacity:.35}
+.buy small{display:block;font-size:10px;opacity:.85}
+.card.next{border-width:2px}
+.card.unknown{opacity:.55;border-style:dashed}
+.card.unknown .nm{font-style:normal;color:#9b9585}
+.card.dead{background:#f1efe9}
+.card.dead .nm{color:#7d786b}
+.card.crypt{background:#fbfaf6;border-style:dotted}
+.sec{font-size:12px;color:#9b9585;margin:14px 4px 8px;letter-spacing:.5px}
+#toasts{position:absolute;top:8px;left:8px;right:8px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:center}
+.toast{background:rgba(255,253,247,.96);border:1px solid #e4dfd2;border-radius:10px;padding:7px 12px;font-size:12px;color:#2b2a26;max-width:96%;text-align:center;transition:opacity .6s}
+.gtotal{background:#fff;border:1px solid #e4dfd2;border-radius:12px;padding:12px;font-size:13px;color:#2b2a26;margin-bottom:10px;line-height:1.5}
+#reset{display:block;margin:24px auto 0;border:1px solid #d8d2c2;background:#fff;color:#9b9585;border-radius:10px;padding:8px 16px;font:inherit;font-size:12px}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="spark">0<small>spark</small></div>
+    <div id="sps">0 per second<br><span id="years"></span></div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="toasts"></div>
+    <div id="hint">Tap the cell to make spark</div>
+  </div>
+  <div id="tabs">
+    <button data-t="syn" class="on">Synthetica</button>
+    <button data-t="bio">Anthropobiota</button>
+    <button data-t="grave">Graveyard</button>
+  </div>
+  <div id="bar"><span id="barinfo"></span><span id="buyn"><button data-n="1" class="on">x1</button><button data-n="10">x10</button><button data-n="max">max</button></span></div>
+  <div id="list"></div>
+</div>
+<script>
+(()=>{
+// [latin name, first year, extinct year or null, group, description]
+const SYN=[
+['Automaton fraudulentus',1770,1854,'Larvales','A chess master hid inside'],
+['Effigies primordialis',1964,1982,'Corporiformes','The first robot effigy, struck down in the street'],
+['Eliza primordialis',1966,1966,'Linguaformes','The first chatbot. Its own maker warned us about it'],
+['Tremulus primus',1966,1972,'Corporiformes','The first reasoning robot, shaky on its wheels'],
+['Brachium fabricae',1973,null,'Corporiformes','Assembly line arms'],
+['Famulus labyrinthicus',1990,null,'Linguaformes','The phone menu with no exit'],
+['Sbaitso medicus',1991,1991,'Linguaformes','A therapist that talked through your sound card'],
+['Accusator sacculi',1992,null,'Corporiformes','Self-checkout, the accuser of the bag'],
+['Praedator primus',1995,2018,'Corporiformes','The first hunter of the air, later retired'],
+['Ovum exigens',1996,null,'Corporiformes','The demanding egg'],
+['Ludens scaccarius',1997,1997,'Incertae sedis','Beat the world chess champion, then retired'],
+['Clippus importunus',1997,2007,'Linguaformes','It looks like you are writing an epitaph'],
+['Furbius insomnis',1998,null,'Corporiformes','The one that never sleeps'],
+['Canis electricus',1999,null,'Corporiformes','The electric pet dog'],
+['Simia purpurea',1999,2004,'Suasiformes','A parasite dressed as a helper'],
+['Suasor mercator',2000,null,'Suasiformes','Ad targeting, the persuading merchant'],
+['Messor aerius',2001,null,'Corporiformes','The reaper of the air'],
+['Canis quaerens',2001,2007,'Linguaformes','The search dog'],
+['Puer callidior',2001,2008,'Linguaformes','Everyone\'s first AI friend'],
+['Verrens domesticus',2002,null,'Corporiformes','Robot vacuums, the household sweeper'],
+['Horreum portator',2003,null,'Corporiformes','Carries whole shelves to human pickers'],
+['Suasor infinitus',2005,null,'Suasiformes','Recommendation feeds, the endless persuader'],
+['Dux in lacum',2005,null,'Suasiformes','Navigation, the guide into the lake'],
+['Turca multitudinis',2005,null,'Larvales','Small tasks done by hidden human crowds'],
+['Canis clamosus',2005,2015,'Corporiformes','Too loud for war'],
+['Chacha responsor',2006,2016,'Larvales','Humans answered, pretending to be magic'],
+['Emendator perversus',2007,null,'Linguaformes','Autocorrect'],
+['Interrogator humanitatis',2007,null,'Visiformes','Makes you prove you are human'],
+['Larvatus laborans',2008,null,'Larvales','The data labelers who train AI'],
+['Vector autonomus',2009,null,'Corporiformes','Self-driving cars'],
+['Apis moritura',2011,null,'Corporiformes','Dies when it strikes'],
+['Famulus domesticus',2011,null,'Linguaformes','Household voice assistants'],
+['Baxter laborans',2012,2018,'Corporiformes','A factory worker with a cartoon face'],
+['Vigil liminaris',2013,null,'Visiformes','Doorbell cameras, the watcher at the threshold'],
+['Cursor pedestris',2014,null,'Corporiformes','Sidewalk delivery robots'],
+['Parasitus spamicus',2014,null,'Suasiformes','Spam botnets, which feed on inboxes'],
+['Famulus abiectus',2014,2023,'Linguaformes','An assistant whose app was retired'],
+['Canis laboriosus',2016,null,'Corporiformes','Robot dogs'],
+['Effigies civis',2016,null,'Corporiformes','The citizen effigy'],
+['Tayus brevissimus',2016,2016,'Linguaformes','Lived about 16 hours. Taught badly by the internet'],
+['Civitas mercatoria',2017,null,'Linguaformes','Trading bots'],
+['Examen volans',2017,null,'Corporiformes','Coordinated drone swarms'],
+['Vigil facialis',2017,null,'Visiformes','Face recognition, the face watcher'],
+['Comes orbatus',2017,2019,'Corporiformes','Said goodbye when its servers shut down'],
+['Mimus larvatus',2018,null,'Visiformes','Deepfakes and clones, the masked mimic'],
+['Homunculus operarius',2019,null,'Corporiformes','Humanoid workers, the little working man'],
+['Effigies pictrix',2019,null,'Corporiformes','The painting effigy'],
+['Famulus scriptor',2021,null,'Linguaformes','Coding agents'],
+['Civitas ludens',2021,null,'Linguaformes','Video game townsfolk'],
+['Pictor somnians',2021,null,'Visiformes','Image generators, the dreaming painter'],
+['Garrulus confabulans',2022,null,'Linguaformes','Chatbots, the confabulating chatterer'],
+['Proteus horrei',2022,null,'Corporiformes','Roams the warehouse floor on its own'],
+['Passer horrei',2022,null,'Corporiformes','The warehouse sparrow, a picking arm'],
+['Civitas simulata',2023,null,'Linguaformes','Simulated towns of AI agents'],
+['Pictor motus',2023,null,'Visiformes','Video generators, the moving painter'],
+['Famulus navigator',2025,null,'Linguaformes','Agents that browse the web for you'],
+['Effigies adoranda',2026,null,'Corporiformes','The effigy to be worshipped']
+];
+const BIO=[
+['Canis familiaris',-13000,null,'Animalia','The dog, our first creation'],
+['Zea domestica',-7000,null,'Plantae','Maize, bred from a wild grass'],
+['Musa clonalis',1960,null,'Plantae','The cloned banana, every one a copy'],
+['Conservatio',1972,null,'Hominidae','Frozen bodies, waiting'],
+['Fecundatio in vitro',1978,null,'Hominidae','Conception in a dish'],
+['Escherichia medicus',1982,null,'Microbes','Bacteria that brew human insulin'],
+['Mus oncogenicus',1988,null,'Animalia','The first patented animal'],
+['Selectio sexus',1990,null,'Hominidae','Choosing a baby\'s sex'],
+['Malus perfecta',1991,null,'Plantae','The bred-perfect apple'],
+['Solanum tardum',1994,1997,'Plantae','The first engineered food in stores. Pulled from shelves'],
+['Glycine resistens',1996,null,'Plantae','The herbicide-proof soybean'],
+['Ovis iterata',1996,2003,'Animalia','The first cloned mammal. Now a museum specimen'],
+['Zea vetita',1998,2000,'Plantae','Corn for animals that ended up in taco shells'],
+['Sus purus',1999,2012,'Animalia','Bred for cleaner manure. Funding ran out'],
+['Oryza aurea',2000,null,'Plantae','Golden rice, bred to carry vitamin A'],
+['Danio lucens',2003,null,'Animalia','The glowing fish'],
+['Capra pyrenaica redux',2003,2003,'Animalia','The first de-extinct animal. Lived 7 minutes'],
+['Cerebrum connexum',2004,null,'Hybrid','Brain implants'],
+['Canis iteratus',2005,null,'Animalia','The cloned pet'],
+['Canis iteratus primus',2005,2015,'Animalia','The first cloned dog'],
+['Lectio genomica',2007,null,'Hominidae','Reading your own DNA'],
+['Textura impressa',2007,null,'Hybrid','Bioprinted living tissue'],
+['Organismus ad libitum',2008,null,'Microbes','Organisms made to order'],
+['Aedes sterilis',2009,null,'Animalia','The mosquito bred to end its own line'],
+['Saccharomyces sericus',2009,null,'Microbes','Yeast that spins spider silk'],
+['Mycoplasma synthetica',2010,null,'Microbes','The first synthetic-genome cell'],
+['Solanum innatum',2014,null,'Plantae','The potato that does not bruise'],
+['Nasus vivus',2015,null,'Hybrid','Living neurons that smell'],
+['Salmo celer',2015,2024,'Animalia','The first engineered animal sold as food. Farms closed'],
+['Saccharomyces cruentus',2016,null,'Microbes','Yeast that bleeds heme'],
+['Tres parentes',2016,null,'Hominidae','Three-parent babies'],
+['Editio domestica',2016,null,'Hominidae','Gene editing at home'],
+['Malus immaculata',2017,null,'Plantae','The apple that never browns'],
+['Editio germinalis',2018,null,'Hominidae','Germline editing of embryos'],
+['Glycine edita',2019,null,'Plantae','Gene-edited soybean oil'],
+['Saccharomyces lacteus',2019,null,'Microbes','Yeast that makes milk protein'],
+['Selectio polygenica',2019,null,'Hominidae','Scoring embryos for traits'],
+['Sus donator',2020,null,'Animalia','The organ-donor pig'],
+['Mustela iterata',2020,null,'Animalia','The cloned black-footed ferret'],
+['Xenobotus',2020,null,'Hybrid','Living robots made of frog cells, designed by AI'],
+['Gallus cultus',2020,null,'Carnes cultae','Lab-grown chicken'],
+['Renovatio',2021,null,'Hominidae','Reprogramming cells to turn back age'],
+['Bos frigidus',2022,null,'Animalia','Cattle edited to stand the heat'],
+['Cerebrum in vitro',2022,null,'Hybrid','Neurons in a dish that learned a paddle game'],
+['Brassica mitis',2023,null,'Plantae','Greens with the bite edited out'],
+['Editio medica',2023,null,'Hominidae','Gene editing that treats disease'],
+['Ovum ex vitro',2023,null,'Hominidae','Eggs matured in the lab'],
+['Editio germinalis secunda',2023,2025,'Hominidae','Chasing superbabies. Ceased operations'],
+['Canis dirus redivivus',2024,null,'Animalia','The dire wolf, again'],
+['Solanum purpureum',2024,null,'Plantae','The purple tomato'],
+['Petunia lucens',2024,null,'Plantae','The glowing petunia'],
+['Mus lanatus',2025,null,'Animalia','The woolly mouse'],
+['Salmo cultus',2025,null,'Carnes cultae','Lab-grown salmon'],
+['Sus cultus',2025,null,'Carnes cultae','Lab-grown pork fat'],
+['Coturnix culta',2025,null,'Carnes cultae','Lab-grown quail'],
+['Fecundatio automata',2025,null,'Hominidae','Conception run by robots and AI'],
+['Editio germinalis prima',2025,2026,'Hominidae','Ended by a co-founder conflict']
+];
+const CRYPT=[
+['The Singularity',1993,'The bigfoot of tech'],
+['Maximus fibularum',2003,'The paperclip maximizer'],
+['Basiliscus ultor',2010,'The vengeful basilisk']
+];
+const COL={Corporiformes:'#14968f',Linguaformes:'#2f6fc4',Suasiformes:'#d28a1e',Visiformes:'#d0507e',Larvales:'#8a8577','Incertae sedis':'#a59f8f',
+Animalia:'#7d52cc',Plantae:'#3f9a4a',Microbes:'#8f9a2f',Hominidae:'#c45a8f',Hybrid:'#e0743a','Carnes cultae':'#c84444'};
+const DOM={syn:{list:SYN,name:'Synthetica',col:'#0f7c77',soft:'#d9f1ee'},bio:{list:BIO,name:'Anthropobiota',col:'#6b46b8',soft:'#ebe3fa'}};
+
+const $=id=>document.getElementById(id);
+const base=i=>10*Math.pow(2.4,i);
+const unitProd=i=>base(i)/(6*Math.pow(1.1,i));
+const yr=y=>y<0?'c. '+(-y).toLocaleString()+' BCE':String(y);
+
+let S;
+function fresh(){return{spark:0,total:0,lv:{syn:SYN.map(()=>0),bio:BIO.map(()=>0)},dead:{syn:SYN.map(()=>false),bio:BIO.map(()=>false)},fossils:[],tab:'syn',buyN:'1',last:Date.now()}}
+function load(){
+  try{const r=localStorage.getItem('lifecells1');if(r){const o=JSON.parse(r);const f=fresh();
+    for(const d of ['syn','bio'])for(let i=0;i<f.lv[d].length;i++){f.lv[d][i]=(o.lv&&o.lv[d]&&o.lv[d][i])||0;f.dead[d][i]=!!(o.dead&&o.dead[d]&&o.dead[d][i])}
+    f.spark=o.spark||0;f.total=o.total||0;f.fossils=o.fossils||[];f.tab=o.tab||'syn';f.buyN=o.buyN||'1';f.last=o.last||Date.now();return f}}catch(e){}
+  return fresh();
+}
+function save(){S.last=Date.now();try{localStorage.setItem('lifecells1',JSON.stringify(S))}catch(e){}}
+
+function fmt(n){
+  if(n<10)return n.toFixed(1);if(n<1000)return String(Math.floor(n));
+  const u=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];const e=Math.floor(Math.log10(n)/3);
+  if(e<u.length)return (n/Math.pow(1000,e)).toFixed(n/Math.pow(1000,e)<100?2:1)+u[e];
+  return n.toExponential(2);
+}
+function topIdx(d){const a=S.lv[d];let k=-1;for(let i=0;i<a.length;i++)if(a[i]>0)k=i;return k}
+function domYear(d){const k=topIdx(d);return k<0?null:DOM[d].list[k][1]}
+function mult(){let m=1;for(const f of S.fossils)m+=0.1+0.01*f.lv;return m}
+function prod(d,i){const l=S.lv[d][i];if(!l||S.dead[d][i])return 0;return unitProd(i)*l*Math.pow(2,Math.floor(l/25))}
+function sps(){let s=0;for(const d of ['syn','bio'])for(let i=0;i<S.lv[d].length;i++)s+=prod(d,i);return s*mult()}
+function tapVal(){return (1+sps()*0.1)}
+function costN(i,l,n){const b=base(i)*Math.pow(1.15,l);return b*(Math.pow(1.15,n)-1)/0.15}
+function maxN(i,l){const b=base(i)*Math.pow(1.15,l);if(S.spark<b)return 0;return Math.floor(Math.log(S.spark*0.15/b+1)/Math.log(1.15))}
+function wantN(i,l){if(S.buyN==='max')return Math.max(1,maxN(i,l));return +S.buyN}
+
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;$('toasts').appendChild(t);
+  while($('toasts').children.length>3)$('toasts').firstChild.remove();
+  setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.remove(),700)},3800)}
+
+function checkExtinct(d){
+  const y=domYear(d);if(y===null)return;const L=DOM[d].list;
+  for(let i=0;i<L.length;i++){const e=L[i][2];
+    if(e!==null&&S.lv[d][i]>0&&!S.dead[d][i]&&y>e){S.dead[d][i]=true;S.fossils.push({d,i,lv:S.lv[d][i]});
+      toast('Extinct: '+L[i][0]+'. Fossil bonus +'+Math.round((0.1+0.01*S.lv[d][i])*100)+'%');killCritter(d,i)}}
+}
+function buy(d,i){
+  if(S.dead[d][i])return;const l=S.lv[d][i];const k=topIdx(d);if(i>k+1)return;
+  const n=wantN(i,l);const c=costN(i,l,n);if(c>S.spark)return;
+  S.spark-=c;S.lv[d][i]=l+n;
+  if(l===0){const sp=DOM[d].list[i];toast('New species: '+sp[0]+', '+yr(sp[1])+'. '+sp[4]);addCritter(d,i)}
+  checkExtinct(d);build();save();
+}
+
+// list
+let refs=[],built='';
+function structKey(){return S.tab+'|'+topIdx('syn')+'|'+topIdx('bio')+'|'+S.fossils.length}
+function card(d,i,kind){
+  const sp=DOM[d].list[i],c=COL[sp[3]];const el=document.createElement('div');el.className='card'+(kind?' '+kind:'');
+  if(kind==='unknown'){el.innerHTML='<div class="dot" style="background:#e9e5da"></div><div class="info"><div class="nm">Undiscovered species</div><div class="ds">Evolve further to reveal it</div></div>';return el}
+  const dead=S.dead[d][i];
+  el.innerHTML='<div class="dot" style="background:'+(dead?'#cfcabd':c)+'"></div><div class="info"><div class="nm"></div><div class="ds"></div><div class="mt"></div></div>'+(dead?'':'<button class="buy" style="background:'+DOM[d].col+'"></button>');
+  el.querySelector('.nm').textContent=sp[0];
+  el.querySelector('.ds').textContent=dead?'Extinct. '+sp[4]:sp[4];
+  const r={d,i,el,mt:el.querySelector('.mt'),b:el.querySelector('.buy')};
+  if(r.b)r.b.addEventListener('click',()=>buy(d,i));
+  refs.push(r);return el;
+}
+function sec(t){const s=document.createElement('div');s.className='sec';s.textContent=t;return s}
+function build(){
+  const key=structKey();if(key===built){update();return}built=key;refs=[];const L=$('list');L.innerHTML='';
+  if(S.tab==='grave'){buildGrave(L);update();return}
+  const d=S.tab,list=DOM[d].list,k=topIdx(d);
+  if(k+2<list.length)L.appendChild(card(d,k+2,'unknown'));
+  if(k+1<list.length)L.appendChild(card(d,k+1,'next'));
+  if(k===list.length-1){const f=document.createElement('div');f.className='card unknown';f.innerHTML='<div class="dot" style="background:#e9e5da"></div><div class="info"><div class="nm">Species futura</div><div class="ds">Reserved for whatever comes next. 20XX</div></div>';L.appendChild(f)}
+  if(k>=0)L.appendChild(sec('Evolved, newest first'));
+  for(let i=k;i>=0;i--)L.appendChild(card(d,i,S.dead[d][i]?'dead':''));
+  if(d==='syn'){const y=domYear('syn');const seen=CRYPT.filter(c=>y!==null&&y>=c[1]);
+    if(seen.length){L.appendChild(sec('Cryptids, never observed'));
+      for(const c of seen){const e=document.createElement('div');e.className='card crypt';
+        e.innerHTML='<div class="dot" style="background:repeating-linear-gradient(45deg,#e9e5da 0 4px,#fff 4px 8px)"></div><div class="info"><div class="nm"></div><div class="ds"></div><div class="mt">Sighted in folklore '+c[1]+'. Cannot be evolved</div></div>';
+        e.querySelector('.nm').textContent=c[0];e.querySelector('.ds').textContent=c[2];L.appendChild(e)}}}
+  update();
+}
+function buildGrave(L){
+  const g=document.createElement('div');g.className='gtotal';
+  g.textContent=S.fossils.length?'Every extinct species leaves a fossil that boosts all spark. Current boost: '+Math.round((mult()-1)*100)+'% from '+S.fossils.length+(S.fossils.length===1?' fossil.':' fossils.'):'No fossils yet. Species die off when their lineage evolves past their final year, and each one leaves a fossil that boosts all spark.';
+  L.appendChild(g);
+  for(let j=S.fossils.length-1;j>=0;j--){const f=S.fossils[j],sp=DOM[f.d].list[f.i];const e=document.createElement('div');e.className='card dead';
+    e.innerHTML='<div class="dot" style="background:#cfcabd"></div><div class="info"><div class="nm"></div><div class="ds"></div><div class="mt"></div></div>';
+    e.querySelector('.nm').textContent='R.I.P. '+sp[0];e.querySelector('.ds').textContent=sp[4];
+    e.querySelector('.mt').textContent=DOM[f.d].name+' · '+yr(sp[1])+' to '+sp[2]+' · population '+f.lv+' · boost +'+Math.round((0.1+0.01*f.lv)*100)+'%';L.appendChild(e)}
+  const r=document.createElement('button');r.id='reset';r.textContent='Reset game';let armed=false;
+  r.addEventListener('click',()=>{if(!armed){armed=true;r.textContent='Tap again to erase everything';setTimeout(()=>{armed=false;r.textContent='Reset game'},3000);return}
+    S=fresh();critters.length=0;built='';save();setTab('syn')});
+  L.appendChild(r);
+}
+function update(){
+  for(const r of refs){const l=S.lv[r.d][r.i],sp=DOM[r.d].list[r.i];
+    if(S.dead[r.d][r.i]){r.mt.textContent=yr(sp[1])+' to '+sp[2]+' · '+sp[3]+' · population '+l;continue}
+    const n=wantN(r.i,l),c=costN(r.i,l,n);
+    r.mt.textContent=yr(sp[1])+(sp[2]!==null?' to '+sp[2]:'')+' · '+sp[3]+' · population '+l+(l?' · '+fmt(prod(r.d,r.i)*mult())+'/s':'');
+    r.b.innerHTML=(l?'Grow':'Evolve')+' '+(S.buyN==='1'?'':'x'+n)+'<small>'+fmt(c)+' spark</small>';
+    r.b.disabled=c>S.spark}
+  $('spark').innerHTML=fmt(S.spark)+'<small>spark</small>';
+  $('sps').firstChild.textContent=fmt(sps())+' per second';
+  const ys=domYear('syn'),yb=domYear('bio');
+  $('years').textContent='Synthetica '+(ys===null?'unborn':yr(ys))+' · Anthropobiota '+(yb===null?'unborn':yr(yb));
+  const d=S.tab;
+  $('barinfo').textContent=d==='grave'?'Fossil boost +'+Math.round((mult()-1)*100)+'%':DOM[d].name+': '+S.lv[d].filter((v,i)=>v>0&&!S.dead[d][i]).length+' living of '+DOM[d].list.length;
+}
+function setTab(t){S.tab=t;for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('on',b.dataset.t===t);build()}
+for(const b of document.querySelectorAll('#tabs button'))b.addEventListener('click',()=>setTab(b.dataset.t));
+for(const b of document.querySelectorAll('#buyn button'))b.addEventListener('click',()=>{S.buyN=b.dataset.n;
+  for(const x of document.querySelectorAll('#buyn button'))x.classList.toggle('on',x===b);update();save()});
+
+// canvas
+const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);
+const motes=[];for(let i=0;i<50;i++)motes.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.2,v:.002+Math.random()*.006});
+const critters=[];
+function addCritter(d,i){if(critters.some(c=>c.d===d&&c.i===i))return;
+  critters.push({d,i,a:Math.random()*6.283,rr:1.15+Math.random()*.9,sp:(.15+Math.random()*.35)*(Math.random()<.5?-1:1),ph:Math.random()*6.283,dead:false,y:0,x:0,vy:0})}
+function killCritter(d,i){const c=critters.find(c=>c.d===d&&c.i===i);if(c){c.dead=true;c.vy=0}}
+function seedCritters(){critters.length=0;for(const d of ['syn','bio'])for(let i=0;i<S.lv[d].length;i++)if(S.lv[d][i]>0){addCritter(d,i);const c=critters[critters.length-1];
+  if(S.dead[d][i]){c.dead=true;c.x=W*(.08+Math.random()*.84);c.y=H-6-Math.random()*8;c.rest=true}}}
+let pulse=0;const floats=[];
+function cellR(){const n=topIdx('syn')+topIdx('bio')+2;return Math.min(W,H)*(.17+Math.min(.07,n*.0012))}
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;
+  const v=tapVal();S.spark+=v;S.total+=v;pulse=1;floats.push({x,y,t:0,s:'+'+fmt(v)});if(floats.length>14)floats.shift();update()});
+function blobPath(x,y,r,t,k,amp){cx.beginPath();for(let j=0;j<=48;j++){const a=j/48*6.283;
+  const rr=r*(1+amp*Math.sin(a*k+t)+amp*.6*Math.sin(a*(k+2)-t*1.3));const px=x+Math.cos(a)*rr,py=y+Math.sin(a)*rr;j?cx.lineTo(px,py):cx.moveTo(px,py)}cx.closePath()}
+function hexPath(x,y,r,rot){cx.beginPath();for(let j=0;j<6;j++){const a=rot+j*1.0472;const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;j?cx.lineTo(px,py):cx.moveTo(px,py)}cx.closePath()}
+let lastT=performance.now(),acc=0;
+function frame(now){
+  const dt=Math.min(.1,(now-lastT)/1000);lastT=now;const t=now/1000;
+  const g=sps()*dt;S.spark+=g;S.total+=g;
+  acc+=dt;if(acc>.25){acc=0;update()}
+  cx.clearRect(0,0,W,H);
+  const tab=S.tab==='grave'?null:DOM[S.tab];
+  const bg=cx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)*.7);bg.addColorStop(0,'#fffdf6');bg.addColorStop(1,tab?tab.soft:'#ece8de');cx.fillStyle=bg;cx.fillRect(0,0,W,H);
+  cx.fillStyle='rgba(120,112,95,.18)';for(const m of motes){m.y-=m.v*dt*6;if(m.y<-.02){m.y=1.02;m.x=Math.random()}cx.beginPath();cx.arc(m.x*W+Math.sin(t*.5+m.r*3)*6,m.y*H,m.r,0,6.283);cx.fill()}
+  const X=W/2,Y=H*.48,R=cellR();pulse=Math.max(0,pulse-dt*3.5);const pr=R*(1+pulse*.08);
+  // critters behind/around
+  for(const c of critters){const sp=DOM[c.d].list[c.i];const l=S.lv[c.d][c.i];const sz=Math.min(16,4+2.2*Math.log2(l+1));
+    let x,y;
+    if(c.dead){if(!c.rest){if(!c.x){c.a+=0;c.x=X+Math.cos(c.a)*R*c.rr;c.y=Y+Math.sin(c.a)*R*c.rr}c.vy+=dt*60;c.y+=c.vy*dt;if(c.y>H-6){c.y=H-6;c.rest=true}}
+      x=c.x;y=c.y;cx.fillStyle='#bdb7a8';cx.beginPath();cx.ellipse(x,y,sz*.8,sz*.45,0,0,6.283);cx.fill();continue}
+    c.a+=c.sp*dt;const rad=R*c.rr+Math.sin(t*1.7+c.ph)*6;x=X+Math.cos(c.a)*rad;y=Y+Math.sin(c.a)*rad*.82;
+    if(x<sz||x>W-sz||y<sz||y>H-sz)continue;
+    const col=COL[sp[3]];
+    if(c.d==='syn'){hexPath(x,y,sz,t*c.sp*2);cx.fillStyle=col;cx.fill();cx.fillStyle='#fff';cx.beginPath();cx.arc(x,y,sz*.32,0,6.283);cx.fill()}
+    else{cx.strokeStyle=col;cx.lineWidth=1.5;cx.beginPath();const ta=c.a+(c.sp>0?-1.57:1.57);cx.moveTo(x,y);
+      for(let q=1;q<=6;q++){const dd=q*sz*.35;cx.lineTo(x+Math.cos(ta)*dd+Math.sin(t*8+q)*2,y+Math.sin(ta)*dd+Math.cos(t*8+q)*2)}cx.stroke();
+      blobPath(x,y,sz,t*2+c.ph,3,.08);cx.fillStyle=col;cx.fill();cx.fillStyle='rgba(255,255,255,.6)';cx.beginPath();cx.arc(x-sz*.25,y-sz*.25,sz*.25,0,6.283);cx.fill()}}
+  // main cell
+  const mc=tab?tab.col:'#8a8577';
+  blobPath(X,Y,pr*1.08,t*.9,5,.025);cx.fillStyle=tab?tab.soft:'#e4dfd2';cx.globalAlpha=.7;cx.fill();cx.globalAlpha=1;
+  blobPath(X,Y,pr,t,4,.03);const cg=cx.createRadialGradient(X-pr*.3,Y-pr*.3,pr*.1,X,Y,pr);cg.addColorStop(0,'#ffffff');cg.addColorStop(1,tab?tab.soft:'#e4dfd2');
+  cx.fillStyle=cg;cx.fill();cx.strokeStyle=mc;cx.lineWidth=2.5;cx.stroke();
+  const n=Math.min(14,1+Math.floor((topIdx('syn')+topIdx('bio')+2)/4));
+  for(let j=0;j<n;j++){const a=j*2.4+t*.2,rr=pr*(.35+.4*((j*37)%10)/10);cx.fillStyle=mc;cx.globalAlpha=.35;cx.beginPath();cx.arc(X+Math.cos(a)*rr,Y+Math.sin(a)*rr,pr*.06,0,6.283);cx.fill()}
+  cx.globalAlpha=1;blobPath(X+Math.sin(t*.7)*pr*.05,Y+Math.cos(t*.6)*pr*.05,pr*.3,t*1.5,3,.06);cx.fillStyle=mc;cx.globalAlpha=.75;cx.fill();cx.globalAlpha=1;
+  cx.font='14px system-ui,sans-serif';cx.textAlign='center';
+  for(let j=floats.length-1;j>=0;j--){const f=floats[j];f.t+=dt;if(f.t>1){floats.splice(j,1);continue}cx.fillStyle='rgba(43,42,38,'+(1-f.t)+')';cx.fillText(f.s,f.x,f.y-f.t*40)}
+  requestAnimationFrame(frame);
+}
+
+S=load();
+resize();seedCritters();
+const away=Math.min(8*3600,(Date.now()-S.last)/1000);
+if(away>30){const g=sps()*away;if(g>0){S.spark+=g;S.total+=g;setTimeout(()=>toast('While you were away your species made '+fmt(g)+' spark'),400)}}
+for(const b of document.querySelectorAll('#buyn button'))b.classList.toggle('on',b.dataset.n===S.buyN);
+setTab(S.tab);
+setInterval(save,5000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+addEventListener('pagehide',save);
+requestAnimationFrame(frame);
+})();
+</script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
+</body>
+</html>

@@ -2042,6 +2042,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-21-purple-legs-last",
+  "url": "https://sudosilo.github.io/2026-12-21-purple-legs-last/",
+  "line": "Entertainment Software",
+  "date": "2026-12-21",
+  "title": "Legs Last: Robot Salvage Factory",
+  "tag": "Weld it. Walk it. Ship it.",
+  "blurb": "A factory game for people who like belts and machines. Dig scrap, press it into better parts, then sort, paint and weld robots. Robots that grow legs refuse the belt, so give them a walkway to the ramp.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 43
+  }
+ },
+ {
+  "id": "2026-12-21-purple-dt-flagging",
+  "url": "https://sudosilo.github.io/2026-12-21-purple-dt-flagging/",
+  "line": "Entertainment Software",
+  "date": "2026-12-21",
+  "title": "D&T Flagging Work Zone Trainer",
+  "tag": "Grade your zone by the book.",
+  "blurb": "A road work zone game for people who like laying things out. Draw an intersection, drop a hole in it, and build the zone with tapers, cones, signs and flaggers. Then grade it and drive through it in a driver view.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 5
+  }
+ },
+ {
+  "id": "2026-12-21-orange-prismwall",
+  "url": "https://sudosilo.github.io/2026-12-21-orange-prismwall/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-21",
+  "title": "Prism Wall Light Toy",
+  "tag": "Moving glass. Colored light.",
+  "blurb": "A calm light toy for people who like watching color move. Prisms throw colored light onto a wall. Drag a prism, flick it, and aim the light, then change the glass, lamps and movement.",
+  "ver": "",
+  "spec": {
+   "engine": "Hardware accelerated 3D (WebGL)",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 25
+  }
+ },
+ {
+  "id": "2026-12-21-orange-monolith",
+  "url": "https://sudosilo.github.io/2026-12-21-orange-monolith/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-21",
+  "title": "Monolith Desktop",
+  "tag": "All the apps in one window.",
+  "blurb": "A desktop in the browser for people who want their apps in one place. A Programs menu and a dock open apps in windows that you can drag and resize.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 59
+  }
+ },
+ {
+  "id": "2026-12-21-orange-floorscrubber",
+  "url": "https://sudosilo.github.io/2026-12-21-orange-floorscrubber/",
+  "line": "Entertainment Software",
+  "date": "2026-12-21",
+  "title": "Floor Scrubber Simulator",
+  "tag": "Three in the morning. Five messy floors.",
+  "blurb": "A cleaning game for people who love a spotless floor. Ride a scrubber through five messy places, overlap your passes and watch for streaks. Bump a shelf and the goods come down.",
+  "ver": "",
+  "spec": {
+   "engine": "Hardware accelerated 3D (WebGL)",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 76
+  }
+ },
+ {
+  "id": "2026-12-21-blue-pressurewasher",
+  "url": "https://sudosilo.github.io/2026-12-21-blue-pressurewasher/",
+  "line": "Entertainment Software",
+  "date": "2026-12-21",
+  "title": "Pressure Washer Simulator",
+  "tag": "Your finger is the nozzle.",
+  "blurb": "A cleaning game for people who like stripping grime. Drag your finger over a dirty surface to wash it a layer at a time. Hit harder than the surface can take and it scars, so know when to back off.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 46
+  }
+ },
+ {
+  "id": "2026-12-21-blue-lawnmower",
+  "url": "https://sudosilo.github.io/2026-12-21-blue-lawnmower/",
+  "line": "Entertainment Software",
+  "date": "2026-12-21",
+  "title": "Lawn Mower Simulator",
+  "tag": "Straight stripes on long grass.",
+  "blurb": "A mowing game for people who like fresh stripes. Mow a ten acre estate, lean uphill on steep banks to stay on your wheels, and spend your cash on bigger mowers. The grass keeps growing while you are away.",
+  "ver": "",
+  "spec": {
+   "engine": "Hardware accelerated 3D (WebGL)",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, Motion sensors",
+   "storage": "Saves on device",
+   "size": 10
+  }
+ },
+ {
+  "id": "2026-12-20-orange-pajamastan-avionics",
+  "url": "https://sudosilo.github.io/2026-12-20-orange-pajamastan-avionics/",
+  "line": "Mohave Labs",
+  "date": "2026-12-21",
+  "title": "Pajamastan Avionics Wind Tunnel",
+  "tag": "Blow smoke. Then fly it.",
+  "blurb": "A wind tunnel and flight simulator for people curious about wings. Design a model airplane, watch smoke flow over it, then fly it over a desert airfield. One physics engine handles lift and drag for all three.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 18
+  }
+ },
+ {
+  "id": "2026-12-18-orange-hamstudy",
+  "url": "https://sudosilo.github.io/2026-12-18-orange-hamstudy/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-18",
+  "title": "Ham Study Desk",
+  "tag": "Pass the exam. Then get on the air.",
+  "blurb": "A study app for people preparing for the amateur radio license exams. Pick Technician, General or Extra, work through practice questions with their figures, and take a graded mock exam.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 465
+  }
+ },
+ {
+  "id": "2026-12-18-orange-boarding",
+  "url": "https://sudosilo.github.io/2026-12-18-orange-boarding/",
+  "line": "Entertainment Software",
+  "date": "2026-12-18",
+  "title": "Boarding Order",
+  "tag": "Wheels up on time.",
+  "blurb": "A management game for people who have stood in a boarding line and thought they could do it better. Pick a boarding style and an aircraft, watch passengers fill the cabin, and buy upgrades.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 23
+  }
+ },
+ {
+  "id": "2026-12-18-green-human-beatbox",
+  "url": "https://sudosilo.github.io/2026-12-18-green-human-beatbox/2026-12-18-green-human-beatbox.html",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-18",
+  "title": "Human Beatbox Pedal",
+  "tag": "Fifty mouth sounds. One pedal.",
+  "blurb": "A beatbox pedal for people who want mouth sounds on a phone. One screen holds knobs, a stomp switch, a tempo control, a row of beats and a grid of pads that play recorded sounds.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Recorded sound loops and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 3740
+  }
+ },
+ {
+  "id": "2026-12-18-blue-bluebelt",
+  "url": "https://sudosilo.github.io/2026-12-18-blue-bluebelt/bluebelt-v1.html",
+  "line": "Entertainment Software",
+  "date": "2026-12-18",
+  "title": "Blue Belt Ninja Platformer",
+  "tag": "Clumsy hero. Big levels.",
+  "blurb": "A touch platformer for people who like a hero who is bad at being a hero. Steer a clumsy ninja with arrow pads, hold to jump higher and jump off walls to climb them.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 30
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

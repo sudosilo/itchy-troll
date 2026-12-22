@@ -46,7 +46,7 @@ async function getProjects() {
   return out;
 }
 
-const SKIP = new Set(['mohavetech-website', 'db-stumbler-blue']);
+const SKIP = new Set(['mohavetech-website', 'db-stumbler-blue', 'mission-operator']); // retired apps stay off the hub
 
 function prodUrl(p) {
   const a = p.aliases.filter(x => x.endsWith('.vercel.app') && !x.includes('sudosilo') && !x.includes('-git-'));
