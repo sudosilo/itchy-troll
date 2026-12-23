@@ -1,5 +1,7 @@
 App Index changelog
 
+2026-12-22, v2026.12.22. Every app row has a YouTube square: gray until the app has a video, red and tappable once its link is in youtube-v1.json.
+
 2026-12-21, v2026.12.21. GitHub Pages apps now link to their actual page instead of the bare repo address, which was a 404 for every app without an index page. The Pages scan also runs whenever its own code changes.
 
 2026-11-19, v2026.11.19b. Sticky notes can now be dragged anywhere, then arranged newest first, A to Z, or shuffled, and the layouts are saved. The five newest apps now sort to the top. The app list is now kept in sync with Vercel by GitHub every three hours.

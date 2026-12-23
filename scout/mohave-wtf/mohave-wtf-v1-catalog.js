@@ -180,13 +180,13 @@ var MOHAVE_CATALOG = [
  },
  {
   "id": "looper",
-  "url": "https://looper-sooty.vercel.app",
+  "url": "https://sudosilo.github.io/2026-04-20-blue-dustdevil/",
   "line": "Multimedia and Audio",
   "date": "2026-10-14",
-  "title": "LOOPER",
+  "title": "Dust Devil",
   "tag": "Tap a pad to begin.",
   "blurb": "A pad and synth loop recorder. Tap pads to build a loop, stack layers, save favorites, and play in sync with the band room across phones.",
-  "ver": "2.0",
+  "ver": "4.0",
   "spec": {
    "engine": "2D canvas graphics",
    "audio": "Web Audio synthesis and playback",
@@ -2255,6 +2255,222 @@ var MOHAVE_CATALOG = [
    "hardware": "Touchscreen or mouse",
    "storage": "Saves on device",
    "size": 30
+  }
+ },
+ {
+  "id": "2026-12-15-orange-zionstats",
+  "url": "https://sudosilo.github.io/2026-12-15-orange-zionstats/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-15",
+  "title": "Zion City Record Stats Board",
+  "tag": "Every turn. On the record.",
+  "blurb": "A running stats page for a city built by AI agents. See headline numbers, growth over time, maps of where people are, a builders list, daily screenshots and a daily log.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface with charts and maps",
+   "audio": "None",
+   "online": "Daily data collection job",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 26
+  }
+ },
+ {
+  "id": "2026-12-16-blue-aislekitchen",
+  "url": "https://sudosilo.github.io/2026-12-16-blue-aislekitchen/",
+  "line": "Entertainment Software",
+  "date": "2026-12-16",
+  "title": "The Everything Counter Restaurant Game",
+  "tag": "One kitchen. Every dish.",
+  "blurb": "A top down restaurant game where every menu item lives in one made up restaurant. Fill ever sillier orders, then build out a warehouse with runners, forklifts, conveyor belts and robots.",
+  "ver": "",
+  "spec": {
+   "engine": "2D top down graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 65
+  }
+ },
+ {
+  "id": "2026-12-16-orange-hmisim",
+  "url": "https://sudosilo.github.io/2026-12-16-orange-hmisim/",
+  "line": "Business Solutions",
+  "date": "2026-12-16",
+  "title": "HMI Sim Operator Trainer",
+  "tag": "Trip the alarm. Learn the screen.",
+  "blurb": "A process control simulator for learning how an operator screen works. Run a tank with a feed valve, pump and heater, open equipment faceplates, acknowledge alarms and inject faults to see the interlocks trip.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface with live trend graphs",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 36
+  }
+ },
+ {
+  "id": "2026-12-16-blue-voicelineage",
+  "url": "https://sudosilo.github.io/2026-12-16-blue-voicelineage/voicelineage-v1.html",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-16",
+  "title": "Voice Lineage Explainer",
+  "tag": "From paperclip to server shell.",
+  "blurb": "A small explainer page on how talking assistants grew up. Each era is laid out in layers, with a reach meter that shows how far a command could travel. Tap any name to read more.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 15
+  }
+ },
+ {
+  "id": "2026-12-17-blue-broadside",
+  "url": "https://sudosilo.github.io/2026-12-17-blue-broadside/broadside-v1.html",
+  "line": "Entertainment Software",
+  "date": "2026-12-17",
+  "title": "Broadside Artillery Duel",
+  "tag": "Two boards. One shot each.",
+  "blurb": "A two player artillery duel for small touch screen boards that talk to each other wirelessly. Aim on the touch screen and fire at the other ship. A browser flasher page installs the game on a board.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface with a browser flasher",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen board and a USB cable",
+   "storage": "None required",
+   "size": 2
+  }
+ },
+ {
+  "id": "2026-12-17-green-fight-sound-beat-maker",
+  "url": "https://sudosilo.github.io/2026-12-17-green-fight-sound-beat-maker/2026-12-17-green-fight-sound-beat-maker.html",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-17",
+  "title": "Fight Sound Beat Maker",
+  "tag": "Hit it. Then loop it.",
+  "blurb": "A phone friendly soundboard and beat maker. Play banks of weapon and action sounds made in the browser, pick from jungle and drum and bass beats or build and drop beats, shuffle them and save your own.",
+  "ver": "",
+  "spec": {
+   "engine": "Browser audio and 2D graphics",
+   "audio": "Synthesized in the browser",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen",
+   "storage": "Saves on device",
+   "size": 83
+  }
+ },
+ {
+  "id": "2026-12-17-orange-battleship",
+  "url": "https://sudosilo.github.io/2026-12-17-orange-battleship/",
+  "line": "Entertainment Software",
+  "date": "2026-12-17",
+  "title": "Fleet Command Naval Battle",
+  "tag": "Type it. Sink it.",
+  "blurb": "A naval battle game for two to four players. Create or join a room with a key, share one ocean, and play every move and shot as a typed command.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Shared room over the internet",
+   "hardware": "Keyboard or touchscreen",
+   "storage": "Saves on device",
+   "size": 24
+  }
+ },
+ {
+  "id": "2026-12-17-orange-dickdeck",
+  "url": "https://sudosilo.github.io/2026-12-17-orange-dickdeck/",
+  "line": "Business Solutions",
+  "date": "2026-12-17",
+  "title": "Dick Deck Handheld Game Deck",
+  "tag": "Pocket games. Real hardware.",
+  "blurb": "A handheld game deck built on a small ESP32 board. Install it from the browser, send games to it over a USB cable, or try the real menu and games in the browser emulator with no deck needed.",
+  "ver": "",
+  "spec": {
+   "engine": "Embedded firmware with a browser emulator",
+   "audio": "None",
+   "online": "Web installer and USB link",
+   "hardware": "ESP32 board, or touchscreen in the emulator",
+   "storage": "Memory card and saved scores",
+   "size": 28
+  }
+ },
+ {
+  "id": "2026-12-17-orange-warp-speed",
+  "url": "https://sudosilo.github.io/2026-12-17-orange-warp-speed/",
+  "line": "Entertainment Software",
+  "date": "2026-12-17",
+  "title": "Warp Speed Loom Game",
+  "tag": "Weave fast. Mind the Luddites.",
+  "blurb": "A quick loom game about weaving fast and chasing scores. A live preview marks mistakes with red X marks and tracks streaks. Buy company store upgrades, fend off Luddites, or switch to the free loom mode.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 17
+  }
+ },
+ {
+  "id": "2026-12-21-green-noodles",
+  "url": "https://sudosilo.github.io/2026-12-21-green-noodles/",
+  "line": "Entertainment Software",
+  "date": "2026-12-22",
+  "title": "Noodles Mall Food Court Game",
+  "tag": "Set the price. Open the booth.",
+  "blurb": "A mall food court game. Set a price, choose how much to cook, and open for the day. Rival booths fight for the lunch crowd, and promotions, costumes, mall hype and a cleaning crew help you win it.",
+  "ver": "1.1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 44
+  }
+ },
+ {
+  "id": "2026-12-22-green-orange-sports-ball",
+  "url": "https://sudosilo.github.io/2026-12-22-green-orange-sports-ball/",
+  "line": "Entertainment Software",
+  "date": "2026-12-22",
+  "title": "Orange Sports Ball",
+  "tag": "Two on two. Normal people.",
+  "blurb": "A quick two on two ball game. Pick your two players, then turbo, pass and shoot your way to a win. Pause, mute the sound, play a rematch or choose new people.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects and speech",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 32
+  }
+ },
+ {
+  "id": "2026-12-22-purple-simon-says",
+  "url": "https://sudosilo.github.io/2026-12-22-purple-simon-says/",
+  "line": "Entertainment Software",
+  "date": "2026-12-22",
+  "title": "Teeny Simon Says",
+  "tag": "Simon says it. You do it.",
+  "blurb": "A tiny Simon Says game. Do what Simon says, and ignore anybody else. A voice reads out the orders and you can turn it off. Rounds add up to a score and your best is saved.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Sound effects and speech",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 21
   }
  },
  {

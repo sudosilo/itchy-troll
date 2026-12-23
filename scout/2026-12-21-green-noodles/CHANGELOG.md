@@ -1,0 +1,1 @@
+2026-12-22, v2026.12.22. Created Noodles, a mall food court game. Set a price, choose how much to cook, and open for the day. Leftovers get tossed at closing. Version 1.1 added a holler, promotions, costumes, mall hype and a cleaning crew.

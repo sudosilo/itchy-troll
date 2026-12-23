@@ -1,3 +1,17 @@
+2026-12-22, v2026.12.22g. Old MacDonald's URL now reads ee-eye-ee.io, with the listing, design pack and screen print vectors rebuilt to match.
+
+2026-12-22, v2026.12.22f. Added Old MacDonald's URL, eiei.io in an address bar with a red barn, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
+
+2026-12-22, v2026.12.22e. Added the company slogan series, eleven Mohave Technology Group shirts where the brag is missing, each with an Etsy draft listing, a one dollar design pack and one ink screen print vectors.
+
+2026-12-22, v2026.12.22d. Corrected the third Mohave Technology Group shirt to One of the ______ technology companies of the world, with an open line to fill in, and rebuilt its listing, design pack and screen print vectors.
+
+2026-12-22, v2026.12.22c. Added One Of Them Technology Companies Of The World, the Mohave Technology Group seal and wordmark with the line underneath, with an Etsy draft listing, a one dollar design pack and one ink screen print vectors.
+
+2026-12-22, v2026.12.22b. Added One Of The World's Most Blank Technology Companies, the second fill in the blank shirt with the same seal and wordmark, with an Etsy draft listing, a one dollar design pack and one ink screen print vectors.
+
+2026-12-22, v2026.12.22. Added One Of The World's Blank Technology Companies, the Mohave Technology Group seal and wordmark with an open line to fill in, with an Etsy draft listing, a one dollar design pack and one ink screen print vectors.
+
 2026-12-21, v2026.12.21. Added USB C To Shining C, a short cable with a C plug on both ends, and Oh Really, a sweating person and a broken thermometer in a puddle of mercury, both as finished designs with print files and screen print vectors.
 
 2026-12-20, v2026.12.20e. Added Rotisserie Chicken Merry-Go-Round as an idea: a rotisserie chicken as a chicken on a merry-go-round, going around in circles.
