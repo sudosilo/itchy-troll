@@ -2474,6 +2474,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-23-purple-pajamastanradio",
+  "url": "https://sudosilo.github.io/2026-12-23-purple-pajamastanradio/",
+  "line": "Mohave Labs",
+  "date": "2026-12-23",
+  "title": "Pajamastan Radio Station Kit",
+  "tag": "Your songs. Your DJ. On air.",
+  "blurb": "Run your own internet radio station. Listeners get a play button, a live listener count and a volume slider. The owner signs in to a desk page to skip songs, make the DJ talk, add music and send the station to other streaming sites.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface with a station server",
+   "audio": "Streamed music, promos and DJ speech",
+   "online": "Needs a station server",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Songs kept on the server",
+   "size": 6
+  }
+ },
+ {
+  "id": "2026-12-23-orange-foldwall",
+  "url": "https://sudosilo.github.io/2026-12-23-orange-foldwall/",
+  "line": "Business Solutions",
+  "date": "2026-12-23",
+  "title": "Fold Wall Display Kit",
+  "tag": "Nine screens. One sheet.",
+  "blurb": "See a wall of nine screens running one folded sheet, with touch on the middle one. Install the program on ESP32 boards with a screen from the page over USB. Then set how many screens go across and down, place each one and close up the gaps.",
+  "ver": "",
+  "spec": {
+   "engine": "Embedded firmware with a browser emulator",
+   "audio": "None",
+   "online": "Browser installer over USB",
+   "hardware": "ESP32 boards with a screen and a USB cable",
+   "storage": "None required",
+   "size": 11
+  }
+ },
+ {
+  "id": "2026-12-15-orange-plc3d",
+  "url": "https://sudosilo.github.io/2026-12-15-orange-plc3d/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-15",
+  "title": "PLC 3D Trainer",
+  "tag": "Scan the ladder. Watch the cell.",
+  "blurb": "Learn how a programmable logic controller thinks. Edit a ladder program, force inputs on and off and watch a simulated 3D work cell respond. Tap Start, Stop, E-Stop and the pump selector right in the 3D view, and save, load or share your programs.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics with a ladder editor",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 30
+  }
+ },
+ {
+  "id": "2026-12-13-orange-shirts",
+  "url": "https://sudosilo.github.io/2026-12-13-orange-shirts/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-13",
+  "title": "Shirts Design Workshop",
+  "tag": "From idea to print file.",
+  "blurb": "Track every shirt from idea to design to draft to live on a stage board. Keep print files, build sellable design packs and listings, and use a library tab that checks sources for overlap.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 18
+  }
+ },
+ {
+  "id": "2026-12-13-orange-pressrun",
+  "url": "https://sudosilo.github.io/2026-12-13-orange-pressrun/",
+  "line": "Entertainment Software",
+  "date": "2026-12-13",
+  "title": "Press Run Print Plant Puzzle",
+  "tag": "Route the job. Beat the strikes.",
+  "blurb": "Guide a poster print job through a print plant one hop at a time. Pick the network line, then the right machine on the map, and watch out for cut cables, offline servers and tripped emergency stops. Play five modes and a campaign of eight shifts.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "None",
+   "online": "Shared score board over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 39
+  }
+ },
+ {
+  "id": "2026-12-13-blue-snowball",
+  "url": "https://sudosilo.github.io/2026-12-13-blue-snowball/snowball-v1.html",
+  "line": "Financial Software",
+  "date": "2026-12-13",
+  "title": "Snowball Dividend Learning Game",
+  "tag": "Let the dividends pile up.",
+  "blurb": "Learn how dividends can build on themselves over time. The game uses price and dividend data that is refreshed every weekday evening.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Loads fresh prices from the site",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 38
+  }
+ },
+ {
+  "id": "2026-12-12-orange-roboshipper",
+  "url": "https://sudosilo.github.io/2026-12-12-orange-roboshipper/",
+  "line": "Entertainment Software",
+  "date": "2026-12-12",
+  "title": "Packbot Depot Warehouse Game",
+  "tag": "Orders tick. Robots run.",
+  "blurb": "Run a robot drop shipping warehouse with no humans. Order cards count down while you send battery powered robots to fetch parcels from six shelf zones. Three late orders end the shift.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "None",
+   "online": "Shared score board over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 68
+  }
+ },
+ {
+  "id": "2026-12-12-orange-botwarehouse",
+  "url": "https://sudosilo.github.io/2026-12-12-orange-botwarehouse/",
+  "line": "Entertainment Software",
+  "date": "2026-12-12",
+  "title": "Bot Warehouse Builder",
+  "tag": "Build the floor. Ship the orders.",
+  "blurb": "Place shelves, packing stations, conveyors and docks on a grid and let robots pick, pack and ship the orders. Play marathon, battery marathon and campaign modes against rival warehouses.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Shared score board over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 75
+  }
+ },
+ {
+  "id": "2026-12-12-green-mathsynth",
+  "url": "https://sudosilo.github.io/2026-12-12-green-mathsynth/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-17",
+  "title": "Math Synth Equation Studio",
+  "tag": "Every sound is one equation.",
+  "blurb": "Make music from equations. Each track is a function of time that scrolls past a dot while it plays. Tap a line to edit it, draw a sound with your finger or generate one, then export the mix or each track as audio.",
+  "ver": "",
+  "spec": {
+   "engine": "Browser audio and graphing",
+   "audio": "Synthesized in the browser",
+   "online": "Runs in the browser, with optional room sync",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 52
+  }
+ },
+ {
+  "id": "2026-12-11-orange-retailtherapy",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-retailtherapy/",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Retail Therapy Shopping Game",
+  "tag": "Walk the aisle. Press Use.",
+  "blurb": "Walk an aisle of machines in first person with your thumbs or the WASD keys. Buy items from the coils, complete missions from a board of cards and fill your binder. Machines that are powered off wake up after enough purchases.",
+  "ver": "",
+  "spec": {
+   "engine": "First person graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or keyboard",
+   "storage": "Saves on device",
+   "size": 41
+  }
+ },
+ {
+  "id": "2026-12-11-orange-rack-rot",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-rack-rot/",
+  "line": "Entertainment Software",
+  "date": "2026-12-17",
+  "title": "Rack Rot Cable Puzzle",
+  "tag": "Untangle it before the coffee.",
+  "blurb": "Untangle the cables of a server rack by dragging the jacks around until no two cables cross. Beat the clock before the manager finishes his coffee.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 18
+  }
+ },
+ {
+  "id": "2026-12-11-orange-orehauler",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-orehauler/",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Ore Hauler Cave Arcade",
+  "tag": "Tow it. Drop it. Mind the swing.",
+  "blurb": "Fly a small ship, tow cargo pods on a swinging line and drop them into a home beam. Play a career in an open world with a hangar of four ships and upgrades, and chase score boards for career ore and timed runs.",
+  "ver": "",
+  "spec": {
+   "engine": "2D physics graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or keyboard",
+   "storage": "Saves on device",
+   "size": 95
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

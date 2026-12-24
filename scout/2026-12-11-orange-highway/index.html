@@ -4,7 +4,7 @@
 <title>Highway</title>
 <style>
 html,body{margin:0;height:100%;background:#f3ead7;font-family:system-ui,sans-serif;color:#333;overflow:hidden;touch-action:none;user-select:none}
-#hud{position:fixed;top:0;left:0;right:0;height:34px;box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:0 8px;background:#fffaf0;border-bottom:2px solid #d8cdb5;font-size:14px}
+#hud{position:fixed;z-index:1;top:0;left:0;right:0;height:34px;box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:0 8px;background:#fffaf0;border-bottom:2px solid #d8cdb5;font-size:14px}
 #rage{flex:1;height:10px;background:#e6dcc6;border-radius:5px;overflow:hidden}
 #rageFill{height:100%;width:0;background:#e0533d}
 #tools{position:fixed;bottom:0;left:0;right:0;height:46px;display:flex;background:#fffaf0;border-top:2px solid #d8cdb5}
@@ -55,7 +55,7 @@ function okEdge(a,b){return Math.abs(grid[a].road-grid[b].road)<2}
 
 function reset(){
   size();
-  grid=[];for(let i=0;i<COLS*ROWS;i++)grid.push({road:0,b:null,occ:0,sig:null});
+  grid=[];for(let i=0;i<COLS*ROWS;i++)grid.push({road:0,b:null,occ:0,l:[0,0,0,0],sig:null});
   cars=[];bldgs=[];money=200;trips=0;rage=0;elapsed=0;over=false;nextB=12;deliv=0;rageT=0;
   addB('h');addB('h');addB('w');
   document.getElementById('msg').style.display='none';
@@ -78,6 +78,18 @@ function addB(type){
   grid[i].b=b;bldgs.push(b);
 }
 
+/* ORANGE PHONE EDIT: every road has a lane each way, so oncoming cars pass instead of locking nose to nose.
+   g.l holds the used slots for each heading: east, south, west, north. */
+const head=(a,b)=>b==a+1?0:b==a+COLS?1:b==a-1?2:3;
+function freeSlot(i,d,extra){const g=grid[i],n=CAP[g.road]+(extra||0);for(let k=0;k<n;k++)if(!(g.l[d]>>k&1))return k;return -1}
+function enter(car,i,d,slot){const g=grid[i];g.l[d]|=1<<slot;g.occ++;car.d=d;car.slot=slot}
+function leave(car,i){const g=grid[i];g.l[car.d]&=~(1<<car.slot);g.occ--}
+/* where a car sits in a cell: right hand side of the road it is heading along */
+function spot(i,d,slot){
+  const o=(.13+.1*slot)*S*(grid[i].road==1?1.6:1),x=OX+cx(i)*S+S/2,y=OY+cy(i)*S+S/2;
+  return d==0?[x,y+o]:d==1?[x-o,y]:d==2?[x,y-o]:[x+o,y];
+}
+
 function route(s,b){
   const goals=new Set(drives(b));if(!goals.size)return null;
   const n=grid.length,d=new Float32Array(n).fill(1e9),pv=new Int32Array(n).fill(-1),done=new Uint8Array(n);
@@ -96,26 +108,42 @@ function route(s,b){
   return null;
 }
 
+/* can this building drive to at least one building of the other kind */
+function reaches(b){
+  const goal=new Set();for(const o of bldgs)if(o.type!=b.type)for(const v of drives(o))goal.add(v);
+  const seen=new Set(drives(b)),z=[...seen];
+  while(z.length){const u=z.pop();if(goal.has(u))return true;for(const v of nb(u))if(grid[v].road&&!seen.has(v)&&okEdge(u,v)){seen.add(v);z.push(v)}}
+  return false;
+}
 function release(b,now){
   if(b.queue<=0||now<b.tryT)return;
   b.tryT=now+.3;
   const others=bldgs.filter(o=>o.type!=b.type);if(!others.length)return;
   const dest=others[(Math.random()*others.length)|0];
-  const dw=drives(b).filter(v=>grid[v].occ<CAP[grid[v].road]);
-  for(const s of dw){
+  for(const s of drives(b)){
+    if(isInter(s)&&grid[s].occ)continue;
     const p=route(s,dest);
-    if(p){grid[s].occ++;b.queue--;
-      cars.push({p,k:0,dest,next:now+STEP[grid[s].road],from:b.i,mt:now,dur:.3,waiting:false,primed:false,stopAt:-1,col:dest.type=='w'?'#c0392b':'#1f5fbf'});
+    if(p){
+      const d=p.length>1?head(s,p[1]):head(b.i,s),slot=freeSlot(s,d);
+      if(slot<0)continue;
+      const car={p,k:0,dest,next:now+STEP[grid[s].road],from:b.i,mt:now,dur:.3,waiting:false,primed:false,stopAt:-1,since:now,col:dest.type=='w'?'#c0392b':'#1f5fbf'};
+      enter(car,s,d,slot);car.fd=d;car.fs=slot;cars.push(car);b.queue--;
       return}
   }
 }
 
 function canEnter(car,cur,nx,now){
-  const g=grid[nx];
-  if(g.occ>=CAP[g.road])return false;
-  if(isInter(nx)&&g.road<3){
-    if(g.sig){const hor=Math.abs(nx-cur)==1;if((g.sig.phase==0)!=hor)return false}
-    else{
+  const g=grid[nx],d=head(cur,nx),stuck=car.waiting&&now-car.since>6;
+  if(freeSlot(nx,d,stuck?2:0)<0)return false;
+  /* a car already inside a junction always gets to clear it */
+  if(isInter(nx)&&g.road<3&&!stuck&&!(isInter(cur)&&grid[cur].road<3)){
+    const after=car.p[car.k+2];
+    if(after!=null&&grid[after].road&&freeSlot(after,head(nx,after))<0)return false; // no blocking the box
+    if(g.sig){
+      const hor=d%2==0;
+      if((g.sig.phase==0)!=hor)return false;
+      if(hor?g.l[1]|g.l[3]:g.l[0]|g.l[2])return false;
+    }else{
       if(g.occ>0)return false;
       if(car.stopAt!=nx){car.stopAt=nx;car.next=now+REACT;return 'stop'}
     }
@@ -126,18 +154,20 @@ function canEnter(car,cur,nx,now){
 function stepCar(car,now){
   if(now<car.next)return true;
   const cur=car.p[car.k];
-  if(car.k==car.p.length-1){grid[cur].occ--;trips++;money+=3;deliv++;return false}
+  if(car.k==car.p.length-1){leave(car,cur);trips++;money+=3;deliv++;return false}
   let nx=car.p[car.k+1];
   if(!grid[nx].road||!okEdge(cur,nx)||!bldgs.includes(car.dest)){
     const p=bldgs.includes(car.dest)?route(cur,car.dest):null;
-    if(!p){grid[cur].occ--;rage+=2;return false}
+    if(!p){leave(car,cur);rage+=2;return false}
     car.p=p;car.k=0;if(p.length==1)return true;nx=p[1];
   }
   const ok=canEnter(car,cur,nx,now);
   if(ok=='stop')return true;
-  if(!ok){car.waiting=true;car.primed=false;car.next=now+.08;return true}
+  if(!ok){if(!car.waiting)car.since=now;car.waiting=true;car.primed=false;car.next=now+.08;return true}
   if(car.waiting&&!car.primed){car.primed=true;car.next=now+REACT*(.6+Math.random()*.8);return true}
-  grid[cur].occ--;grid[nx].occ++;car.k++;
+  const d=head(cur,nx),slot=freeSlot(nx,d,2);
+  car.fd=car.d;car.fs=car.slot;
+  leave(car,cur);enter(car,nx,d,slot);car.k++;
   car.from=cur;car.mt=now;car.dur=STEP[grid[nx].road];car.next=now+car.dur;
   car.waiting=false;car.primed=false;
   return true;
@@ -203,7 +233,7 @@ function update(now,dt){
   rageT+=dt;
   if(rageT>=1){
     rageT=0;let q=0,disc=0;
-    for(const b of bldgs){q+=b.queue;if(!drives(b).length)disc++}
+    for(const b of bldgs){b.cut=!reaches(b);q+=b.queue;if(!drives(b).length)disc++}
     rage=Math.max(0,Math.min(100,rage+q*.05+disc*.25-deliv*.35));deliv=0;
     if(rage>=100)gameOver();
   }
@@ -239,20 +269,14 @@ function draw(now){
     const x=OX+cx(b.i)*S,y=OY+cy(b.i)*S;
     X.fillStyle=b.type=='h'?'#4a7fd0':'#e08a2e';
     X.fillRect(x+2,y+2,S-4,S-4);
-    if(!drives(b).length&&Math.floor(now*2)%2){X.strokeStyle='#e0533d';X.lineWidth=2;X.strokeRect(x+1,y+1,S-2,S-2)}
+    if((b.cut||!drives(b).length)&&Math.floor(now*2)%2){X.strokeStyle='#e0533d';X.lineWidth=2;X.strokeRect(x+1,y+1,S-2,S-2)}
     if(b.queue>0){X.fillStyle='#fff';X.font='bold '+Math.floor(S*.5)+'px system-ui';X.textAlign='center';X.textBaseline='middle';X.fillText(b.queue,x+S/2,y+S/2)}
   }
-  const slot=new Map(),px=Math.max(2,Math.floor(S/6));
+  const px=Math.max(3,Math.round(S/5.5));
   for(const c of cars){
-    const to=c.p[c.k],k=slot.get(to)||0;slot.set(to,k+1);
-    const f=Math.min(1,(now-c.mt)/c.dur);
-    const ax=OX+cx(c.from)*S+S/2,ay=OY+cy(c.from)*S+S/2,bx=OX+cx(to)*S+S/2,by=OY+cy(to)*S+S/2;
-    const off=(k-1.5)*px*1.2;
-    const hor=Math.abs(to-c.from)==1;
-    let x=ax+(bx-ax)*f,y=ay+(by-ay)*f;
-    if(hor)y+=off;else x+=off;
+    const f=Math.min(1,(now-c.mt)/c.dur),a=spot(c.from,c.fd,c.fs),b=spot(c.p[c.k],c.d,c.slot);
     X.fillStyle=c.waiting?'#222':c.col;
-    X.fillRect(Math.round(x-px/2),Math.round(y-px/2),px,px);
+    X.fillRect(Math.round(a[0]+(b[0]-a[0])*f-px/2),Math.round(a[1]+(b[1]-a[1])*f-px/2),px,px);
   }
 }
 function hud(){

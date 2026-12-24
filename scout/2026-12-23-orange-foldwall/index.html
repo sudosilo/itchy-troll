@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<!-- ORANGE PHONE EDIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
+<title>Fold Wall</title>
+<style>
+  :root { color-scheme: only light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f8fa; color: #16202b; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 600px; margin: 0 auto; padding: 16px 16px 200px; }
+  h1 { font-size: 30px; line-height: 1.1; font-weight: normal; margin: 4px 0 12px; }
+  h2 { font-size: 19px; font-weight: normal; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  #wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 5px; background: #cfd8de; border-radius: 10px; }
+  #wall canvas { display: block; width: 100%; height: auto; border-radius: 4px; background: #f7f9fa; }
+  #wall canvas.touch { touch-action: none; cursor: grab; outline: 3px solid #e8842a; }
+  .soft { color: #56646f; font-size: 14px; }
+  section { background: #fff; border: 1px solid #cfd8de; border-radius: 10px; padding: 16px; margin-top: 16px; }
+  button { font: inherit; min-height: 48px; padding: 10px 18px; border-radius: 8px; border: 2px solid #16202b; background: #e8842a; color: #16202b; cursor: pointer; }
+  button:disabled { opacity: 0.5; }
+  button:focus-visible { outline: 3px solid #0088c2; outline-offset: 2px; }
+  .bar { height: 10px; background: #dfe7ec; border-radius: 5px; overflow: hidden; margin-top: 12px; display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: #0088c2; }
+  #log { margin-top: 10px; min-height: 24px; }
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Fold Wall</h1>
+  <div id="wall" aria-label="A wall of nine screens. The middle one has touch."></div>
+  <p class="soft" id="msg" role="status" style="margin-top:8px">Drag on the middle screen. Tap it to show or hide its buttons.</p>
+
+  <section>
+    <h2>Put it on a board</h2>
+    <p>Works on the Waveshare ESP32-C6-LCD-1.47 and the Waveshare ESP32-C6-Touch-LCD-1.47. Both take the same program, and at least one board needs touch.</p>
+    <p>Hold BOOT, plug in the USB cable, press and release RESET, then let go of BOOT. Press INSTALL and pick the board. Then do the next one.</p>
+    <p>This replaces everything on the board, including a game menu if it has one.</p>
+    <button id="install">INSTALL</button>
+    <div class="bar" id="bar"><i></i></div>
+    <div id="log" class="soft" role="status"></div>
+  </section>
+
+  <section>
+    <h2>Hang the wall</h2>
+    <p>Turn on every board. On the touch screen, tap the picture, then WALL. Set how many screens go across and down, then tap PLACE SCREENS. Each screen turns orange in turn, and you tap its spot.</p>
+    <p>The gap settings hide the picture behind the frames between screens, so lines run straight across.</p>
+  </section>
+</main>
+
+<script type="module">
+  // ---------- the wall on this page: nine copies of the real board program, the middle one with touch ----------
+  import { Deck } from "./emulator.js";
+  const COLS = 3, ROWS = 3, MID = 4, GAP = 12;
+  const COLOR = new Uint32Array(65536);
+  for (let p = 0; p < 65536; p++) COLOR[p] = (255 << 24 | Math.round((p & 31) * 255 / 31) << 16 | Math.round((p >> 5 & 63) * 255 / 63) << 8 | Math.round((p >> 11) * 255 / 31)) >>> 0;
+  const program = { id: "foldwall", name: "Fold Wall", size: 0 };
+  const code = fetch("foldwall.wasm", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("missing"); return r.arrayBuffer(); }).then((b) => WebAssembly.compile(b));
+  const boards = [];
+  const idOf = (i) => 0x100 + i * 7;
+  function hung() {
+    // the same map PLACE SCREENS would make
+    const b = new Uint8Array(15 + 36 * 4), v = new DataView(b.buffer);
+    b.set([70, 87, 49, 3]); v.setUint16(8, 1, true); b.set([COLS, ROWS, GAP, GAP, COLS * ROWS], 10);
+    for (let i = 0; i < COLS * ROWS; i++) v.setUint32(15 + i * 4, (idOf(i) | i << 24) >>> 0, true);
+    return b;
+  }
+  class Board extends Deck {
+    constructor(i) {
+      super("", [program], { air: (m) => { for (const b of boards) if (b !== this && b.ex) b.air.push(m); } });
+      this.id = idOf(i); this.plain = i !== MID; this.boot = 0;
+      const kept = new Map([["foldwall/wall", hung()]]);
+      this.set = { get: (k) => kept.get(k) || null, set: (k, d) => { d ? kept.set(k, d) : kept.delete(k); } };
+      const cv = this.cv = document.createElement("canvas");
+      cv.width = 172; cv.height = 320;
+      this.ctx = cv.getContext("2d"); this.img = this.ctx.createImageData(172, 320); this.px = new Uint32Array(this.img.data.buffer);
+      document.getElementById("wall").append(cv);
+    }
+    slotGame() { return program; }
+    module() { return code; }
+    // a plain board has nothing on the touch wires
+    imports() { const m = super.imports(), pin = m.hal_pin; m.hal_pin = (n) => this.plain && (n === 18 || n === 19) ? 0 : pin(n); return m; }
+    show() { if (!this.fresh) return; this.fresh = false; for (let i = 0; i < this.px.length; i++) this.px[i] = COLOR[this.frame[i]]; this.ctx.putImageData(this.img, 0, 0); }
+  }
+  for (let i = 0; i < COLS * ROWS; i++) boards.push(new Board(i));
+  const mid = boards[MID], cv = mid.cv;
+  cv.className = "touch";
+  const spot = (e) => { const r = cv.getBoundingClientRect(); const at = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v * n))); return { x: at((e.clientX - r.left) / r.width, 172), y: at((e.clientY - r.top) / r.height, 320) }; };
+  let finger = null;
+  cv.onpointerdown = (e) => { if (e.button || finger !== null) return; e.preventDefault(); finger = e.pointerId; cv.setPointerCapture(finger); mid.touch([spot(e)]); };
+  cv.onpointermove = (e) => { if (e.pointerId === finger) mid.touch([spot(e)]); };
+  cv.onpointerup = cv.onpointercancel = (e) => { if (e.pointerId === finger) { finger = null; mid.touch([]); } };
+  cv.oncontextmenu = (e) => e.preventDefault();
+  (async () => {
+    try { await code; } catch (e) { document.getElementById("msg").textContent = "The wall could not load. Check the connection and open the page again."; return; }
+    for (const b of boards) await b.reset();
+    let last = performance.now();
+    requestAnimationFrame(function draw(now) {
+      requestAnimationFrame(draw);
+      const ms = Math.min(50, now - last);
+      last = now;
+      for (let t = 0; t < ms; t += 5) for (const b of boards) b.step(Math.min(5, ms - t));
+      for (const b of boards) b.show();
+    });
+  })();
+</script>
+<script type="module">
+  // ---------- installing over USB ----------
+  // Chrome on Android only lists Bluetooth serial ports, so USB boards go through WebUSB there.
+  const android = /Android/i.test(navigator.userAgent);
+  if ("usb" in navigator && (android || !("serial" in navigator))) {
+    const mod = await import("https://cdn.jsdelivr.net/npm/web-serial-polyfill@1.0.15/dist/serial.js");
+    Object.defineProperty(navigator, "serial", { value: mod.serial, configurable: true });
+  }
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const within = (p, ms) => Promise.race([p, sleep(ms)]);
+  const PARTS = [["board/bootloader.bin", 0x0], ["board/partitions.bin", 0x8000], ["board/boot-app0.bin", 0xe000], ["board/app.bin", 0x10000]];
+  const timed = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error(what); })]);
+  async function writeBoard(files, show) {
+    if (!("serial" in navigator)) throw new Error("this browser cannot reach USB boards, open this page in Chrome");
+    let port;
+    try { port = await navigator.serial.requestPort(); } catch (e) { throw new Error("no board picked"); }
+    const { ESPLoader, Transport } = await import("https://cdn.jsdelivr.net/npm/esptool-js@0.5.4/bundle.js");
+    // The board restarts its USB port while it drops into flashing mode, and Android's USB bridge
+    // can still be busy from the last session, so the connection is tried up to four times.
+    let transport = null;
+    let loader = null;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4 && !loader; attempt++) {
+      if (attempt > 0) {
+        show("Waiting for the board's USB port.", 0);
+        if (transport) await within(transport.disconnect(), 3000);
+        try { await within(port.close(), 2000); } catch (e) {}
+        await sleep(1500 * attempt);
+      }
+      try {
+        transport = new Transport(port, false);
+        const l = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal: { clean() {}, writeLine() {}, write() {} } });
+        show("Connecting to the board.", 0);
+        await timed(l.main(), 20000, "the board did not answer, do the BOOT steps and try again");
+        loader = l;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (!loader) {
+      if (transport) await within(transport.disconnect(), 3000);
+      throw lastErr || new Error("the board did not answer");
+    }
+    try {
+      const total = files.reduce((a, f) => a + f.data.length, 0);
+      const before = files.map((f, i) => files.slice(0, i).reduce((a, g) => a + g.data.length, 0));
+      await loader.writeFlash({
+        fileArray: files.map((f) => ({ data: loader.ui8ToBstr(f.data), address: f.address })),
+        flashSize: "keep", flashMode: "keep", flashFreq: "keep", eraseAll: false, compress: true,
+        reportProgress: (i, written, size) => {
+          const done = before[i] + (size ? (written / size) * files[i].data.length : 0);
+          show("Writing " + Math.round((done / total) * 100) + "%", done / total);
+        }
+      });
+      show("Written. Restarting the board.", 1);
+      await within(loader.after("hard_reset", true), 3000);
+    } finally {
+      await within(transport.disconnect(), 4000);
+      try { await within(port.close(), 2000); } catch (e) {}
+    }
+  }
+
+  async function getBin(url) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("could not download the program");
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  function show(text, p) {
+    $("log").textContent = text;
+    $("bar").style.display = p == null ? "none" : "block";
+    $("bar").firstElementChild.style.width = Math.round((p || 0) * 100) + "%";
+  }
+  $("install").onclick = async () => {
+    $("install").disabled = true;
+    try {
+      show("Getting the program.", null);
+      const files = [];
+      for (const [url, address] of PARTS) files.push({ address, data: await getBin(url) });
+      await writeBoard(files, show);
+      show("Done. If the screen stays dark, press RESET on the board. Then plug in the next one.", null);
+    } catch (e) {
+      show("Install stopped: " + (e && e.message ? e.message : e) + ".", null);
+    } finally {
+      $("install").disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

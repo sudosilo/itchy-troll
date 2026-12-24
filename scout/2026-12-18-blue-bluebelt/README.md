@@ -6,6 +6,6 @@ You steer a clumsy ninja across levels with arrow pads on the screen, and you ca
 
 Live at sudosilo.github.io/2026-12-18-blue-bluebelt/
 
-Latest change. 2026-12-18, v2026.12.18. Created Blue Belt, a touch platformer about a clumsy ninja. You can slide between the arrow pads without lifting a finger. Levels are now big and scroll, holding the jump button jumps higher, and walls can be climbed with wall jumps.
+Latest change. 2026-12-24, v2026.12.24. He now gives a warning before he trips, and a quick jump catches him. Added a daily run in loaner shoes that earns new belts, key hints on the first level, confetti, and gold that climbs in pitch. Sideways on a phone the floor now sits above the thumb buttons, and fast screens draw smoothly. Added a CrazyGames build with their save, mute and ads plugged in.
 
 See CHANGELOG.md for the full history.

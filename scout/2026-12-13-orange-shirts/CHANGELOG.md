@@ -1,3 +1,31 @@
+2026-12-24, v2026.12.24f. Added Do Not Use Ranch Dressing As Lubricant, a knee mill over a shop sign with small print under it, two inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-24, v2026.12.24e. Print file links on the site now save with the shirt name plus date and time, so downloads stop piling up as front.png.
+
+2026-12-24, v2026.12.24d. Truck BFFs logos redrawn as proper truck emblems, a winged shield with a cactus and a chrome plate with a fish.
+
+2026-12-24, v2026.12.24c. Truck BFFs windshield stickers now show a guy in a cap seen from behind, in place of the little truck.
+
+2026-12-24, v2026.12.24b. Added Truck BFFs, two rival trucks in one driveway with giant windshield stickers peeing on each other's logo and plates BF1 and BF2, with an Etsy draft listing, a one dollar design pack and screen print vectors. Took Truck Feud off the shirt list, its files stay in the truck-feud folder.
+
+2026-12-24, v2026.12.24. Added Truck Feud, two rival pickups on leashes peeing in each other's beds while the guy who owns both holds on, no words, four inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-23, v2026.12.23h. Redrew all 25 Nuke series shirts with a new billowing explosion, a gloved cartoon hand and new detailed objects, still three inks. The art now builds from designs/nuke, which replaces the older nuke scripts in designs.
+
+2026-12-23, v2026.12.23g. Added eight more to the Nuke series, each with a hand doing the action under the same mushroom cloud: microwave start, toaster lever, garage door remote, TV remote power, car horn, vending machine button, crosswalk button and toilet flush, each with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
+2026-12-23, v2026.12.23f. Nuke series now shows a hand doing the action on the switch, pull string, lighter, phone swipe, play button, elevator, red button, doorbell, hand dryer, drinking fountain, water bottle, 87 button and key fob.
+
+2026-12-23, v2026.12.23e. Added seven more to the Nuke series: a hand dryer, a drinking fountain button, a water bottle lid button, the 87 button at the gas pump, a pager going off, a key fob and a ringing red phone, each with an Etsy draft listing, a one dollar design pack and three ink screen print vectors. Key Nuke now shows a steering wheel beside the ignition with the key mid turn and a turn arrow.
+
+2026-12-23, v2026.12.23d. Added seven more to the Nuke series with the same mushroom cloud: a key turning in the ignition, a lighter being struck, a phone call being swiped to answer, a radio play button, an elevator up button, a big red button labeled DEFINITELY NOT AN EXPLOSION, and a doorbell, each with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
+2026-12-23, v2026.12.23c. Bulb Nuke is now a bulb hanging from a ceiling socket with its pull string being tugged, and Switch Nuke now shows the switch from the side with the finger flipping the lever.
+
+2026-12-23, v2026.12.23b. Added Switch Nuke and Bulb Nuke to the Plug Nuke series, the same mushroom cloud over a finger flipping a light switch and over a bulb being screwed into a socket, no words, each with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
+2026-12-23, v2026.12.23. Added Plug Nuke, a mushroom cloud over a plug headed into a wall outlet, no words, with an Etsy draft listing, a one dollar design pack and three ink screen print vectors.
+
 2026-12-22, v2026.12.22g. Old MacDonald's URL now reads ee-eye-ee.io, with the listing, design pack and screen print vectors rebuilt to match.
 
 2026-12-22, v2026.12.22f. Added Old MacDonald's URL, eiei.io in an address bar with a red barn, with an Etsy draft listing, a one dollar design pack and two ink screen print vectors.
