@@ -8,6 +8,6 @@ Live at sudosilo.github.io/2026-12-23-purple-pajamastanradio/
 
 This app is checked every morning by Control Troll.
 
-Latest change. 2026-12-23, v2026.12.23. Created Pajamastan Radio, an internet radio station you run yourself. Listeners get a page with a play button, a listener count and a volume slider. The owner gets a desk page to skip songs, make the DJ talk, add music and send the station to other streaming sites. A script now sends songs from a phone straight to the station.
+Latest change. 2026-12-24, v2026.12.24.3. Added the ad calendar, an admin page that lists every ad and sets which hours and days it runs, how often, its first and last day, a daily limit and a weekly target. It shows plays, listens, visits from the address an ad says, and when people tune in. New ads stay off the air until they are put on the calendar. Ads can break into long mixes and the mix picks up where it stopped. The listening page has a menu to the admin pages.
 
 See CHANGELOG.md for the full history.

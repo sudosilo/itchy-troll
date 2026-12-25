@@ -6,6 +6,6 @@ You steer with rotate buttons and thrust, tow cargo pods on a swinging line, and
 
 Live at sudosilo.github.io/2026-12-11-orange-orehauler/
 
-Latest change. 2026-12-12, v2026.12.12. Steering moved to rotate buttons with full momentum, and holding thrusts. Added overload towing, a much bigger open sky with 75 rotating asteroids, and rock, ice, and mud surfaces with their own grip. Score boards arrived for career, three Rush runs, and Dodge Run, with initials entry on the result screen. Added ten new challenges, ghost runs, a flip gravity power-up, a skate park, an alien raider in the upper sky, and throwing challenges such as Ore Bowling and Target Practice. Slow scrapes now bounce off walls instead of exploding.
+Latest change. 2026-12-24, v2026.12.24. Big Ore Hauler upgrade. Added 24 new missions, new machines and pod kinds, stars, jobs, an endless cave and music.
 
 See CHANGELOG.md for the full history.

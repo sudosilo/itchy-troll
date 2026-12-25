@@ -62,6 +62,7 @@ module.exports = {
   'ore-hauler-rush-medium': { name: 'Ore Hauler Rush Medium', max: 9999999, perSecond: 200000, fmt: 'oreTime' },
   'ore-hauler-rush-hard': { name: 'Ore Hauler Rush Hard', max: 9999999, perSecond: 200000, fmt: 'oreTime' },
   'ore-hauler-dodge': { name: 'Ore Hauler Dodge Run', max: 99999, perSecond: 20000, fmt: 'timeOnly' },
+  'ore-hauler-deep': { name: 'Ore Hauler Endless Cave', max: 200000, perSecond: 900, fmt: 'depth' },
   'botwarehouse-marathon': { name: 'Bot Warehouse Marathon', max: 5000000, perSecond: 2000 },
   'botwarehouse-battery': { name: 'Bot Warehouse Battery Marathon', max: 5000000, perSecond: 2000 },
   'botwarehouse-campaign': { name: 'Bot Warehouse Campaign', max: 5000000, perSecond: 2000 },

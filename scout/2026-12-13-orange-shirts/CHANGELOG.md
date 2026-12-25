@@ -1,3 +1,19 @@
+2026-12-24, v2026.12.24n. Added Animals With Pockets, thirteen pouched animals each wearing a jeans pocket, four inks, no words, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-24, v2026.12.24m. She's A Hunker mouth is dark inside now, so the only red in the beak is the tongue.
+
+2026-12-24, v2026.12.24l. She's A Hunker goose has a new face, bloodshot side eye, saw tooth beak and tongue out mid honk.
+
+2026-12-24, v2026.12.24k. Added She's A Hunker, a honking Canada goose over the words, three inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-24, v2026.12.24j. Added Code Block, a chat code block that says code block at the top and code inside it, three inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-24, v2026.12.24i. Stealth Fighter Motorcycle now has a rider in a helmet and a bright sporty coat who could be anybody, five inks, with the listing, design pack and screen print vectors rebuilt to match.
+
+2026-12-24, v2026.12.24h. Added Stealth Fighter Motorcycle, a crotch rocket crossed with a combat jet flying over traffic, no words, four inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
+2026-12-24, v2026.12.24g. Added Okra Wind-Free, an okra with a face saying wow there's no wind today, two inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+
 2026-12-24, v2026.12.24f. Added Do Not Use Ranch Dressing As Lubricant, a knee mill over a shop sign with small print under it, two inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
 
 2026-12-24, v2026.12.24e. Print file links on the site now save with the shirt name plus date and time, so downloads stop piling up as front.png.

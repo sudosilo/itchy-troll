@@ -1,0 +1,12 @@
+import { clean, status, choose, report, audience, SHELF } from '../src/schedule.js'; import assert from 'node:assert/strict'; import test from 'node:test';
+const tz = 'America/Los_Angeles', at = s => Date.parse(s + '-08:00'), ad = (s, o = {}) => ({ on: true, sched: clean(s), ...o }), is = (x, t, w) => assert.equal(status(x, at(t), tz), w);
+const only = (d, ...h) => { const g = [...SHELF]; g[d] = h.reduce((a, b) => a | 1 << b, 0); return g; };
+test('an ad with no plan plays, a shelved one never does', () => { is(ad({}), '2026-12-24T12:00', 'on'); is(ad({ grid: SHELF }), '2026-12-24T12:00', 'shelf'); });
+test('first and last day', () => { const x = ad({ from: at('2026-12-26T06:00'), to: at('2026-12-28T00:00') }); is(x, '2026-12-26T05:59', 'waiting'); is(x, '2026-12-26T06:00', 'on'); is(x, '2026-12-28T00:00', 'over'); });
+test('hours on the grid', () => { const x = ad({ grid: only(4, 0, 23) }); is(x, '2026-12-24T00:30', 'on'); is(x, '2026-12-24T01:00', 'hours'); is(x, '2026-12-24T23:59', 'on'); is(x, '2026-12-25T00:30', 'hours'); });
+test('daily limit resets at midnight', () => { const x = ad({ max: 2 }, { today: { date: '2026-12-24', n: 2 } }); is(x, '2026-12-24T23:59', 'full'); is(x, '2026-12-25T00:00', 'on'); });
+test('off and broken', () => { is(ad({}, { on: false }), '2026-12-24T12:00', 'off'); is(ad({}, { bad: true }), '2026-12-24T12:00', 'broken'); });
+test('more plays twice as often as normal', () => { const a = ad({ weight: 2 }, { id: 'a' }), b = ad({}, { id: 'b' }), last = {}, n = { a: 0, b: 0 }; for (let t = 1; t <= 300; t++) { const p = choose([a, b], x => last[x.id], t * 1000 + 1e6); last[p.id] = t * 1000 + 1e6; n[p.id]++; } assert.ok(Math.abs(n.a / n.b - 2) < .1, JSON.stringify(n)); assert.equal(choose([], () => 0, 1), null); });
+test('report', () => { const now = at('2026-12-24T12:00'), r = report([{ t: now - 1000, id: 'a', n: 3 }, { t: now - 9 * 864e5, id: 'a', n: 2 }, { t: now - 90 * 864e5, id: 'a', n: 9 }], now, tz).a; assert.deepEqual([r.plays, r.heard, r.weekPlays, r.weekHeard, r.days['2026-12-24'].p], [2, 5, 1, 3, 1]); });
+test('audience', () => { const r = audience([{ t: at('2026-12-24T20:00'), n: 2 }, { t: at('2026-12-24T20:01'), n: 4 }], tz); assert.equal(r.avg[4][20], 3); assert.equal(r.avg[4][21], null); assert.equal(r.minutes, 2); });
+test('refuses nonsense', () => { for (const s of [{ from: 5, to: 4 }, { from: 'x' }, { grid: [1] }, { grid: Array(7).fill(-1) }, { grid: 'all' }]) assert.throws(() => clean(s)); });

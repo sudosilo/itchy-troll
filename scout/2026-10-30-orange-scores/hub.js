@@ -35,6 +35,7 @@
       var tt = 99999 - (score % 100000), tm = Math.floor(tt / 600), ts = ((tt % 600) / 10).toFixed(1);
       return tm + ':' + (ts < 10 ? '0' : '') + ts;
     }
+    if (fmt === 'depth') return Math.floor(score / 10).toLocaleString() + ' m';
     if (fmt === 'ore') return score.toLocaleString() + ' ore';
     return score.toLocaleString();
   }

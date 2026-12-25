@@ -2690,6 +2690,150 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-24-orange-irrigation",
+  "url": "https://sudosilo.github.io/2026-12-24-orange-irrigation/",
+  "line": "Entertainment Software",
+  "date": "2026-12-24",
+  "title": "Sprinkler Builder Simulator",
+  "tag": "Brown lawn. Big water.",
+  "blurb": "Answer the phone, drive to a neighbor with a dying lawn and get the gas, water, power and cable lines marked. Check the water flow, lay out sprinklers, run the pipe and turn the water on. It shares its town with the fence game.",
+  "ver": "1",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 207
+  }
+ },
+ {
+  "id": "2026-12-24-orange-fencebuilder",
+  "url": "https://sudosilo.github.io/2026-12-24-orange-fencebuilder/",
+  "line": "Entertainment Software",
+  "date": "2026-12-24",
+  "title": "Fence Builder Simulator",
+  "tag": "Find the line. Build it right.",
+  "blurb": "Answer the phone, load the truck and find the property line with a pin finder. Call in the buried pipe markings before you dig, then build the fence the customer asked for. Customers react to the hammer and the paint.",
+  "ver": "5",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 186
+  }
+ },
+ {
+  "id": "2026-12-24-blue-coldsoup",
+  "url": "https://sudosilo.github.io/2026-12-24-blue-coldsoup/",
+  "line": "Entertainment Software",
+  "date": "2026-12-24",
+  "title": "Cold Soup Sword Game",
+  "tag": "Slash fast. Spin slow.",
+  "blurb": "Walk with one thumb and slash with the other hand. A fast slash grows a long sword, and swinging in circles makes it spin on its own. Find hidden runes, get past the doorman and fold your foes into paper animals.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Soft synthesized music",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen",
+   "storage": "Saves on device",
+   "size": 122
+  }
+ },
+ {
+  "id": "2026-12-11-orange-junglepedal",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-junglepedal/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-11",
+  "title": "Jungle Pedal Drum Machine",
+  "tag": "Jungle beats. No samples.",
+  "blurb": "A drum machine that makes jungle and rave beats with every sound built live in the page. Tap the pads by hand or switch on the drum circle. Join a stomp box room to share a clock, a looping room and your rig.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Web Audio synthesis",
+   "online": "Real time multiplayer sync",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 53
+  }
+ },
+ {
+  "id": "2026-12-11-orange-highway",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-highway/",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Highway Road Builder",
+  "tag": "Keep the cars moving.",
+  "blurb": "Start with some cash and lay roads, upgrade them, add signals and bulldoze your mistakes. Cars drive trips between buildings and pay you for each one. Watch the rage meter, because angry drivers end the round.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 13
+  }
+ },
+ {
+  "id": "2026-12-11-orange-ghost-wall",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-ghost-wall/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-11",
+  "title": "Ghost Wall Room Sensor Kit",
+  "tag": "Wi-Fi that senses people.",
+  "blurb": "A build it yourself kit of small screen boards that notice people moving through a room using only Wi-Fi. A web page flashes the right firmware onto each board over USB and shows a live monitor.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Wi-Fi mesh between boards",
+   "hardware": "ESP32 screen boards, USB cable",
+   "storage": "None required",
+   "size": 14
+  }
+ },
+ {
+  "id": "2026-12-11-orange-fingerlift",
+  "url": "https://sudosilo.github.io/2026-12-11-orange-fingerlift/",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Finger Lifting Champion",
+  "tag": "Press. Curl. Release.",
+  "blurb": "A silly strength training sim in the style of an anatomy textbook. Hold to curl, release at full extension for the most tokens, and spend them on weight and string upgrades. Read the anatomy codex and avoid the Injury Ward.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 112
+  }
+ },
+ {
+  "id": "2026-12-11-blue-glittermixer",
+  "url": "https://sudosilo.github.io/2026-12-11-blue-glittermixer/glittermixer-v2.html",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Glitter Mixer Factory",
+  "tag": "Mix. Seal. Ship.",
+  "blurb": "A factory game about mixing glitter, glue and ink. Place parts on a big floor, fill orders, seal drums and ship them on trucks. Clean up spills, and run glue through a degas unit before it goes out.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 65
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

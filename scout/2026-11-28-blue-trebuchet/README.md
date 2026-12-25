@@ -8,6 +8,6 @@ Live at sudosilo.github.io/2026-11-28-blue-trebuchet
 
 Trebuchet Mini, the Dick Deck version, plays at sudosilo.github.io/2026-11-28-blue-trebuchet/deck.html
 
-Latest change. 2026-11-28, v2026.11.28. Created Trebuchet, a siege launcher game with a trebuchet, a bungee launcher, an onager and an air cannon, in distance and siege modes. Tap launcher parts to edit them, with separate arm and frame materials and counterweight fill. Added maps, weather, clouds and night, rival crews with visible builds, replays, jobs, more targets and projectiles, and score hub boards. Targets now run out to the end of the range, with barns and longer distance markers.
+Latest change. 2026-12-24, v2026.12.24. Big revamp. Added eighteen new things to throw, from an office chair and a sofa up to a speedboat and a pickup truck, plus a crate of fireworks that explodes and a box of bowling balls that opens in the air. Targets now break, explode in chains and knock into each other, and the range has furniture, cows, televisions, fuel drums, a water tower, balloons, a flying saucer, bullseyes, pools and trampolines. Aim by dragging, tap a target to lock on, and use the FAR and NEAR buttons to reach it. A tune button fits the build to whatever is on the sling. Added score cards, combos, ranks, contracts, mystery loads and a sandbox. Added an archery mode with five courses, four bows and three arrows.
 
 Full history is in CHANGELOG.md.

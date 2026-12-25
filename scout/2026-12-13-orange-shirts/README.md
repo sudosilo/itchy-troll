@@ -6,6 +6,6 @@ It tracks each shirt from idea to design to draft to live on a stage board, keep
 
 Live at sudosilo.github.io/2026-12-13-orange-shirts/
 
-Latest change. 2026-12-23, v2026.12.23h. Redrew all 25 Nuke series shirts with a new billowing explosion, a gloved cartoon hand and new detailed objects, still three inks. The art now builds from designs/nuke, which replaces the older nuke scripts in designs.
+Latest change. 2026-12-24, v2026.12.24j. Added Code Block, a chat code block that says code block at the top and code inside it, three inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
 
 See CHANGELOG.md for the full history.
