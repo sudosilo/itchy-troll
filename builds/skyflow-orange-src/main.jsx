@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createGame, RULES, ROUND_SECONDS } from './game.js';
+import { JOBS, jobById, extraText } from './jobs.js';
 import { createAudio } from './audio.js';
 import { fetchBoard, submitScore, cleanTag, errorText } from './scores.js';
 
@@ -24,7 +25,7 @@ const DEFAULT_SETTINGS = {
   freeWind: 8,
   tag: ''
 };
-const VERSION = '2.1';
+const VERSION = '3.0';
 const DEFAULT_BEST = { score: 0, heightFt: 0, freeHeightFt: 0 };
 const VIEWS = [['follow', 'Follow'], ['cab', 'Cab'], ['orbit', 'Orbit'], ['spotter', 'Spotter']];
 const KEYS = {
@@ -38,7 +39,32 @@ function clock(sec) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
-function HoldButton({ k, engineRef, children, label }) {
+// The demo gate for the paid copy. It only acts when the page loads the unlock
+// kit, so the open copy of this same source plays in full.
+const DEMO = { rounds: 3, drops: 12, jobs: 3 };
+let gateBought = false;
+const fullVersion = () => gateBought || !window.ItchyUnlock || window.ItchyUnlock.isUnlocked();
+const demoGet = (k) => { try { return parseInt(window.localStorage.getItem('skyflow.' + k) || '0', 10) || 0; } catch (e) { return 0; } };
+const demoAdd = (k) => { try { window.localStorage.setItem('skyflow.' + k, String(demoGet(k) + 1)); } catch (e) { /* storage blocked */ } };
+const roundsLeft = () => Math.max(0, DEMO.rounds - demoGet('demoRounds'));
+const dropsLeft = () => Math.max(0, DEMO.drops - demoGet('demoDrops'));
+const jobFree = (id) => JOBS.findIndex((j) => j.id === id) < DEMO.jobs;
+async function askUnlock() {
+  try { if (await window.ItchyUnlock.offer()) gateBought = true; } catch (e) { /* kit failed */ }
+  return gateBought;
+}
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+function Stars({ won }) {
+  const n = (won || []).filter(Boolean).length;
+  return (
+    <span className="stars" role="img" aria-label={n + ' of 3 stars'}>
+      {[0, 1, 2].map((i) => <svg key={i} viewBox="0 0 24 24" className={i < n ? 'is-won' : ''}><path d="M12 2l3 6.6 7.1.8-5.3 4.8 1.5 7L12 17.6 5.7 21.2l1.5-7L1.9 9.4 9 8.6z" /></svg>)}
+    </span>
+  );
+}
+
+function HoldButton({ k, engineRef, children, label, lit }) {
   const [down, setDown] = useState(false);
   const set = (on) => (e) => {
     e.preventDefault();
@@ -49,7 +75,7 @@ function HoldButton({ k, engineRef, children, label }) {
   return (
     <button
       type="button"
-      className={'ctl' + (down ? ' is-down' : '')}
+      className={'ctl' + (down ? ' is-down' : '') + (lit ? ' is-lit' : '')}
       aria-label={label}
       onPointerDown={set(true)}
       onPointerUp={set(false)}
@@ -77,33 +103,6 @@ function Board({ rows, highlightId }) {
   );
 }
 
-// Itchy Troll demo gate: three timed rounds and twelve Free build placements are free, then the purchase.
-// Skipped if the unlock kit is missing.
-const DEMO_ROUNDS = 3;
-const DEMO_DROPS = 12;
-function dropsUsed() {
-  try { return parseInt(window.localStorage.getItem('skyflow.demoDrops') || '0', 10) || 0; } catch (e) { return 0; }
-}
-function dropsLeft() {
-  return Math.max(0, DEMO_DROPS - dropsUsed());
-}
-function dropCount() {
-  try { window.localStorage.setItem('skyflow.demoDrops', String(dropsUsed() + 1)); } catch (e) { /* storage blocked */ }
-}
-let gateBought = false;
-function fullVersion() {
-  return gateBought || !window.ItchyUnlock || window.ItchyUnlock.isUnlocked();
-}
-function demoUsed() {
-  try { return parseInt(window.localStorage.getItem('skyflow.demoRounds') || '0', 10) || 0; } catch (e) { return 0; }
-}
-function demoLeft() {
-  return Math.max(0, DEMO_ROUNDS - demoUsed());
-}
-function demoCount() {
-  try { window.localStorage.setItem('skyflow.demoRounds', String(demoUsed() + 1)); } catch (e) { /* storage blocked */ }
-}
-
 function App() {
   const mountRef = useRef(null);
   const engineRef = useRef(null);
@@ -123,9 +122,15 @@ function App() {
   const [popups, setPopups] = useState([]);
   const [count, setCount] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
+  const [jobId, setJobId] = useState(JOBS[0].id);
+  const [jobWins, setJobWins] = useState(() => store.get('skyflow.jobs', {}));
+  const [jobResult, setJobResult] = useState(null);
+  const [learned, setLearned] = useState(() => !!store.get('skyflow.tutorial', {}).done);
+  const [lessonsOver, setLessonsOver] = useState(false);
   const [demoDrops, setDemoDrops] = useState(-1);
   const toMenuRef = useRef(() => {});
-  const [howOpen, setHowOpen] = useState(false);
   const [result, setResult] = useState(null);
   const [board, setBoard] = useState({ state: 'idle', rows: [] });
   const [post, setPost] = useState({ state: 'idle', rank: null, id: null, error: '' });
@@ -175,6 +180,7 @@ function App() {
       trim: s.trim,
       view: s.view,
       freeWind: s.freeWind,
+      job: jobById(jobId),
       onHud: (h) => {
         setHud(h);
         if (engineMode !== 'attract') audio.ambient(h.moving, h.windMph, engine.isPaused() || h.phase === 'done');
@@ -191,19 +197,33 @@ function App() {
           case 'grab': audio.grab(); break;
           case 'drop':
             audio.drop();
-            // the demo counts each piece set down in Free build
             if (engineMode === 'free' && !fullVersion()) {
-              dropCount();
+              demoAdd('demoDrops');
               setDemoDrops(dropsLeft());
               if (dropsLeft() <= 0) {
-                window.setTimeout(async () => {
-                  let ok = false;
-                  try { ok = await window.ItchyUnlock.offer(); } catch (err) { ok = false; }
-                  if (ok) { gateBought = true; setDemoDrops(-1); } else toMenuRef.current();
-                }, 1800);
+                setTimeout(async () => { if (await askUnlock()) setDemoDrops(-1); else toMenuRef.current(); }, 1800);
               }
             }
             break;
+          case 'lesson': audio.great(); break;
+          case 'lessonsDone':
+            audio.quiet(); audio.fanfare();
+            store.set('skyflow.tutorial', { done: true });
+            setLearned(true);
+            setLessonsOver(true);
+            break;
+          case 'jobEnd': {
+            audio.quiet(); audio.fanfare();
+            const r = e.result;
+            setJobWins((w) => {
+              const old = w[r.id] || { stars: [], time: Infinity };
+              const next = Object.assign({}, w, { [r.id]: { stars: r.stars.map((x, i) => x || !!old.stars[i]), time: Math.min(old.time, r.time) } });
+              store.set('skyflow.jobs', next);
+              return next;
+            });
+            setJobResult(r);
+            break;
+          }
           case 'nograb': audio.nograb(); break;
           case 'land': audio.land(e.impact); break;
           case 'bump': audio.bump(); break;
@@ -255,13 +275,15 @@ function App() {
       engineRef.current = null;
       audio.quiet();
     };
-  }, [screen, mode, runId, popup, loadBoard]);
+  }, [screen, mode, runId, jobId, popup, loadBoard]);
 
   // push live settings into the engine
   useEffect(() => { if (engineRef.current) engineRef.current.setTrim(settings.trim); }, [settings.trim]);
   useEffect(() => { if (engineRef.current) engineRef.current.setView(settings.view); }, [settings.view]);
   useEffect(() => { if (engineRef.current) engineRef.current.setFreeWind(settings.freeWind); }, [settings.freeWind]);
   useEffect(() => { audioRef.current.setEnabled(settings.sound); }, [settings.sound]);
+
+  const ended = !!(result || jobResult || lessonsOver);
 
   // the side menu pauses the game
   useEffect(() => {
@@ -273,11 +295,11 @@ function App() {
 
   useEffect(() => {
     const onHide = () => {
-      if (document.hidden && screen === 'play' && !result) setMenuOpen(true);
+      if (document.hidden && screen === 'play' && !ended) setMenuOpen(true);
     };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
-  }, [screen, result]);
+  }, [screen, ended]);
 
   // keyboard
   useEffect(() => {
@@ -313,32 +335,30 @@ function App() {
     };
   }, [screen, saveSettings]);
 
-  const startGame = async (m) => {
+  const startGame = async (m, id) => {
     audioRef.current.start();
-    if (!fullVersion() && m === 'free' && dropsLeft() <= 0) {
-      let ok = false;
-      try { ok = await window.ItchyUnlock.offer(); } catch (e) { ok = false; }
-      if (!ok) return;
-      gateBought = true;
-    }
-    if (!fullVersion() && m === 'timed' && demoLeft() <= 0) {
-      let ok = false;
-      // offer, so the player can close the prompt and go back to the menu
-      try { ok = await window.ItchyUnlock.offer(); } catch (e) { ok = false; }
-      if (!ok) return;
-      gateBought = true;
+    const job = id || jobId;
+    if (!fullVersion()) {
+      const spent = (m === 'free' && dropsLeft() <= 0) || (m === 'timed' && roundsLeft() <= 0) || (m === 'job' && !jobFree(job));
+      if (spent && !(await askUnlock())) return;
+      if (m === 'timed' && !fullVersion()) demoAdd('demoRounds');
     }
     setDemoDrops(fullVersion() ? -1 : dropsLeft());
-    if (m === 'timed' && !fullVersion()) demoCount();
+    setJobId(job);
     setMode(m);
     setResult(null);
+    setJobResult(null);
+    setLessonsOver(false);
     setMenuOpen(false);
     setScreen('play');
     setRunId((n) => n + 1);
   };
-  const toMenu = () => {
+  const toMenu = (openJobs) => {
     setResult(null);
+    setJobResult(null);
+    setLessonsOver(false);
     setMenuOpen(false);
+    setJobsOpen(openJobs === true);
     setScreen('menu');
     loadBoard();
   };
@@ -361,6 +381,11 @@ function App() {
 
   const playing = screen === 'play';
   const timed = mode === 'timed';
+  const job = mode === 'job' ? jobById(jobId) : null;
+  const lesson = mode === 'tutorial' && hud ? hud.lesson : null;
+  const lit = (k) => !!(lesson && lesson.light.indexOf(k) !== -1);
+  const nextJob = job ? JOBS[JOBS.indexOf(job) + 1] : null;
+  const starCount = JOBS.reduce((n, j) => n + ((jobWins[j.id] || { stars: [] }).stars.filter(Boolean).length), 0);
   const lowTime = playing && timed && hud && hud.phase === 'playing' && hud.timeLeft <= 10;
 
   return (
@@ -372,31 +397,62 @@ function App() {
           <header className="menu-head">
             <h1 className="title">Sky Flow</h1>
             <div className="hazard" aria-hidden="true" />
-            <p className="tagline">Run the tower crane. Stack crates as high as they will stand.</p>
+            <p className="tagline">Run the tower crane. Stack, weld, bridge and wreck.</p>
           </header>
 
           <div className="menu-foot">
-            {howOpen ? (
+            {jobsOpen ? (
+              <section className="sheet jobs">
+                <div className="jobs-head">
+                  <h2>Jobs</h2>
+                  <span className="jobs-total">{starCount} of {JOBS.length * 3} stars</span>
+                </div>
+                <div className="jobs-list">
+                  {JOBS.map((j) => (
+                    <button key={j.id} type="button" className="job" onClick={() => startGame('job', j.id)}>
+                      <span className="job-top">
+                        <span className="job-name">{j.name}</span>
+                        {fullVersion() || jobFree(j.id) ? <Stars won={(jobWins[j.id] || {}).stars} /> : <span className="job-lock">Full version</span>}
+                      </span>
+                      <span className="job-brief">{j.brief}</span>
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn-small" onClick={() => setJobsOpen(false)}>Back</button>
+              </section>
+            ) : howOpen ? (
               <section className="sheet how">
                 <h2>How to play</h2>
                 <p>Lower the hook onto the crate on the truck and press Grab. Carry it to open ground, set it down, and press Drop. The truck brings a new crate three seconds later.</p>
                 <p>Stack crates on top of each other. The outline under a carried crate turns green when it is lined up. Wind pushes the load and grows through the round.</p>
                 <p>You score {RULES.perFoot} points for each foot of tower still standing when time runs out, plus a bonus for every well centered crate. Crates that hit the truck or fall off the tower cost points.</p>
                 <p>Free build has no clock and three trucks: one brings crates, one brings containers, one brings weld joints. Each truck brings a new piece after you take one. Turn and Flip swing the load a quarter turn, so a container can lie either way or stand on end. Any piece set flush against a joint is welded to it, and a welded shape lifts, turns and falls as one. Tall pieces go over when you knock them.</p>
+                <p>Jobs give you a goal. Fill the outlines, cover the paint, build to a height or bring everything down. Each job has three stars: one for the goal, one for speed and one for doing it neatly.</p>
                 <p className="keys">Keyboard: A and D slew, W and S move the trolley, up and down arrows hoist, Space grabs and drops, R turns the load, F flips it, C changes the camera, P pauses. Drag the scene to turn the camera. Pinch or scroll to zoom.</p>
                 <button type="button" className="btn" onClick={() => setHowOpen(false)}>Back</button>
               </section>
             ) : (
               <section className="sheet">
-                <button type="button" className="btn btn-primary" onClick={() => startGame('timed')}>
+                {!learned && (
+                  <button type="button" className="btn btn-primary" onClick={() => startGame('tutorial')}>
+                    <span className="btn-main">Tutorial</span>
+                    <span className="btn-sub">Learn the crane by driving it</span>
+                  </button>
+                )}
+                <button type="button" className={'btn' + (learned ? ' btn-primary' : '')} onClick={() => setJobsOpen(true)}>
+                  <span className="btn-main">Jobs</span>
+                  <span className="btn-sub">{starCount ? starCount + ' of ' + JOBS.length * 3 + ' stars' : 'Deliveries, bridges, welding, wrecking'}</span>
+                </button>
+                <button type="button" className="btn" onClick={() => startGame('timed')}>
                   <span className="btn-main">Timed build</span>
-                  <span className="btn-sub">{clock(ROUND_SECONDS)} on the clock, scored{fullVersion() ? '' : `, ${demoLeft()} free ${demoLeft() === 1 ? 'round' : 'rounds'} left`}</span>
+                  <span className="btn-sub">{clock(ROUND_SECONDS)} on the clock, scored{fullVersion() ? '' : ', ' + plural(roundsLeft(), 'free round') + ' left'}</span>
                 </button>
                 <button type="button" className="btn" onClick={() => startGame('free')}>
                   <span className="btn-main">Free build</span>
-                  <span className="btn-sub">{fullVersion() ? 'Three trucks: crates, containers, weld joints' : `Three trucks, ${dropsLeft()} free ${dropsLeft() === 1 ? 'placement' : 'placements'} left`}</span>
+                  <span className="btn-sub">{fullVersion() ? 'Crates, containers and weld joints' : 'Three trucks, ' + plural(dropsLeft(), 'free placement') + ' left'}</span>
                 </button>
                 <div className="menu-row">
+                  {learned && <button type="button" className="btn btn-small" onClick={() => startGame('tutorial')}>Tutorial</button>}
                   <button type="button" className="btn btn-small" onClick={() => setHowOpen(true)}>How to play</button>
                   <button type="button" className="btn btn-small" onClick={() => saveSettings({ sound: !settings.sound })}>
                     {settings.sound ? 'Sound on' : 'Sound off'}
@@ -438,7 +494,12 @@ function App() {
                   <span className="plate-label">Score</span>
                   <span className="plate-value">{hud ? num(hud.score) : 0}</span>
                 </div>
-              ) : (
+              ) : job ? (
+                <div className="plate-cell">
+                  <span className="plate-label">Time</span>
+                  <span className="plate-value">{Math.floor((hud && hud.job ? hud.job.time : 0) / 60)}:{String(Math.floor(hud && hud.job ? hud.job.time : 0) % 60).padStart(2, '0')}</span>
+                </div>
+              ) : mode === 'free' && (
                 <div className="plate-cell">
                   <span className="plate-label">Best</span>
                   <span className="plate-value">{best.freeHeightFt.toFixed(1)} ft</span>
@@ -462,7 +523,7 @@ function App() {
             </div>
           </div>
 
-          {settings.gauges && hud && !menuOpen && (
+          {settings.gauges && hud && !menuOpen && mode !== 'tutorial' && (
             <dl className="gauges">
               <div><dt>Slew</dt><dd>{hud.slew}&deg;</dd></div>
               <div><dt>Trolley</dt><dd>{hud.trolley.toFixed(1)} ft</dd></div>
@@ -472,13 +533,23 @@ function App() {
             </dl>
           )}
 
-          {!timed && !menuOpen && !result && demoDrops >= 0 && (
-            <div className="supply">
-              <span className="supply-label">Demo: {demoDrops} {demoDrops === 1 ? 'placement' : 'placements'} left</span>
+          {job && hud && hud.job && !menuOpen && !ended && (
+            <div className="card card-job">
+              <div className="card-head"><span>{job.name}</span><span className={'card-count' + (hud.job.ok ? ' is-ok' : '')}>{hud.job.text}</span></div>
+              <p>{job.brief}</p>
             </div>
           )}
+          {lesson && !menuOpen && !ended && (
+            <div className="card card-lesson" aria-live="polite">
+              <div className="meter" aria-hidden="true"><div style={{ width: lesson.part * 100 + '%' }} /></div>
+              <p key={lesson.id}>{lesson.text}</p>
+            </div>
+          )}
+          {mode === 'free' && !menuOpen && demoDrops >= 0 && (
+            <div className="supply"><span className="supply-label">Demo: {plural(demoDrops, 'placement')} left</span></div>
+          )}
 
-          <div className="popups" aria-live="polite">
+          <div className={'popups' + (mode === 'tutorial' || job ? ' popups-low' : '')} aria-live="polite">
             {popups.map((p) => <div key={p.id} className={'popup popup-' + p.kind}>{p.text}</div>)}
           </div>
           {count && <div className="count" key={count}>{count}</div>}
@@ -487,6 +558,7 @@ function App() {
             <div className="panel-wrap" onPointerDown={(e) => { if (e.target === e.currentTarget) setMenuOpen(false); }}>
               <aside className="panel">
                 <h2>Paused</h2>
+                {job && <p className="panel-note">{job.brief}</p>}
                 <h3>Trim</h3>
                 {[['slew', 'Slew', 0.05, 1.5, 0.05, 2], ['trolley', 'Trolley', 0.5, 10, 0.5, 1], ['hoist', 'Hoist', 0.5, 12, 0.5, 1]].map(([k, name, min, max, stepV, digits]) => (
                   <label key={k} className="slider">
@@ -497,7 +569,7 @@ function App() {
                     />
                   </label>
                 ))}
-                {!timed && (
+                {mode === 'free' && (
                   <label className="slider">
                     <span>Wind {settings.freeWind.toFixed(0)} mph</span>
                     <input
@@ -518,18 +590,19 @@ function App() {
                 </div>
                 <button type="button" className="btn btn-primary btn-small" onClick={() => setMenuOpen(false)}>Resume</button>
                 <button type="button" className="btn btn-small" onClick={() => startGame(mode)}>Restart</button>
-                <button type="button" className="btn btn-small" onClick={toMenu}>Main menu</button>
+                {job && <button type="button" className="btn btn-small" onClick={() => toMenu(true)}>All jobs</button>}
+                <button type="button" className="btn btn-small" onClick={() => toMenu()}>Main menu</button>
               </aside>
             </div>
           )}
 
-          {!result && (
+          {!ended && (
             <div className="controls">
               <div className="pad pad-left">
                 {!timed && (
                   <button
                     type="button" aria-label="Turn the load"
-                    className={'ctl act' + (hud && hud.carrying ? '' : ' is-off')}
+                    className={'ctl act' + (hud && hud.carrying ? '' : ' is-off') + (lit('turn') ? ' is-lit' : '')}
                     onPointerDown={(e) => { e.preventDefault(); if (engineRef.current) engineRef.current.turn(); }}
                     onContextMenu={(e) => e.preventDefault()}
                   >
@@ -539,30 +612,59 @@ function App() {
                 {!timed && (
                   <button
                     type="button" aria-label="Flip the load"
-                    className={'ctl act' + (hud && hud.carrying ? '' : ' is-off')}
+                    className={'ctl act' + (hud && hud.carrying ? '' : ' is-off') + (lit('flip') ? ' is-lit' : '')}
                     onPointerDown={(e) => { e.preventDefault(); if (engineRef.current) engineRef.current.flip(); }}
                     onContextMenu={(e) => e.preventDefault()}
                   >
                     Flip
                   </button>
                 )}
-                <HoldButton k="slewL" engineRef={engineRef} label="Slew left"><span className="glyph">&#8630;</span></HoldButton>
-                <HoldButton k="slewR" engineRef={engineRef} label="Slew right"><span className="glyph">&#8631;</span></HoldButton>
-                <HoldButton k="trolleyIn" engineRef={engineRef} label="Trolley in">&larr; In</HoldButton>
-                <HoldButton k="trolleyOut" engineRef={engineRef} label="Trolley out">Out &rarr;</HoldButton>
+                <HoldButton k="slewL" lit={lit('slewL')} engineRef={engineRef} label="Slew left"><span className="glyph">&#8630;</span></HoldButton>
+                <HoldButton k="slewR" lit={lit('slewR')} engineRef={engineRef} label="Slew right"><span className="glyph">&#8631;</span></HoldButton>
+                <HoldButton k="trolleyIn" lit={lit('trolleyIn')} engineRef={engineRef} label="Trolley in">&larr; In</HoldButton>
+                <HoldButton k="trolleyOut" lit={lit('trolleyOut')} engineRef={engineRef} label="Trolley out">Out &rarr;</HoldButton>
               </div>
               <div className="pad pad-right">
-                <HoldButton k="hoistUp" engineRef={engineRef} label="Hoist up">&uarr; Up</HoldButton>
-                <HoldButton k="hoistDn" engineRef={engineRef} label="Hoist down">&darr; Dn</HoldButton>
+                <HoldButton k="hoistUp" lit={lit('hoistUp')} engineRef={engineRef} label="Hoist up">&uarr; Up</HoldButton>
+                <HoldButton k="hoistDn" lit={lit('hoistDn')} engineRef={engineRef} label="Hoist down">&darr; Dn</HoldButton>
                 <button
                   type="button"
-                  className={'ctl grab' + (hud && hud.carrying ? ' is-carrying' : (hud && hud.canGrab ? ' is-ready' : ''))}
+                  className={'ctl grab' + (hud && hud.carrying ? ' is-carrying' : (hud && hud.canGrab ? ' is-ready' : '')) + (lit('grab') ? ' is-lit' : '')}
                   onPointerDown={(e) => { e.preventDefault(); if (engineRef.current) engineRef.current.grab(); }}
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   {hud && hud.carrying ? 'Drop' : 'Grab'}
                 </button>
               </div>
+            </div>
+          )}
+
+          {jobResult && job && (
+            <div className="panel-wrap panel-center">
+              <section className="sheet result">
+                <h2>{job.name} done</h2>
+                <Stars won={jobResult.stars} />
+                <ul className="wins">
+                  {[['Goal met in ' + clock(jobResult.time), 0], ['Under ' + clock(job.par), 1], [extraText(job), 2]].map(([t, i]) => (
+                    <li key={i} className={jobResult.stars[i] ? 'is-won' : ''}><span>{t}</span><span>{jobResult.stars[i] ? 'Star' : 'Missed'}</span></li>
+                  ))}
+                </ul>
+                {nextJob && <button type="button" className="btn btn-primary btn-small" onClick={() => startGame('job', nextJob.id)}>Next job: {nextJob.name}</button>}
+                <div className="menu-row">
+                  <button type="button" className="btn btn-small" onClick={() => startGame('job')}>Play again</button>
+                  <button type="button" className="btn btn-small" onClick={() => toMenu(true)}>All jobs</button>
+                </div>
+              </section>
+            </div>
+          )}
+          {lessonsOver && (
+            <div className="panel-wrap panel-center">
+              <section className="sheet result">
+                <h2>You can run the crane</h2>
+                <p>That covers every control. The jobs put them to work, starting with one crate and ending with a whole building.</p>
+                <button type="button" className="btn btn-primary btn-small" onClick={() => startGame('job', JOBS[0].id)}>Start the first job</button>
+                <button type="button" className="btn btn-small" onClick={() => toMenu()}>Main menu</button>
+              </section>
             </div>
           )}
 
@@ -606,7 +708,7 @@ function App() {
                 {board.state === 'ready' && board.rows.length > 0 && <Board rows={board.rows} highlightId={post.id} />}
                 <div className="menu-row">
                   <button type="button" className="btn btn-primary btn-small" onClick={() => startGame('timed')}>Play again</button>
-                  <button type="button" className="btn btn-small" onClick={toMenu}>Main menu</button>
+                  <button type="button" className="btn btn-small" onClick={() => toMenu()}>Main menu</button>
                 </div>
               </section>
             </div>
