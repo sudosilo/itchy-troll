@@ -8,6 +8,6 @@ termbeat.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. 2026-11-11, v2026.11.11. Updated the creator seal in the footer to a combined creator seal. It now shows the Pajamastan flag and links to Pajamastan. The page source also notes where the app was exported from.
+Latest change. 2026-12-24, v2026.12.24. Added a Deck button that sends every beat over USB to Termbeat on little screens.
 
 See CHANGELOG.md for the full history.

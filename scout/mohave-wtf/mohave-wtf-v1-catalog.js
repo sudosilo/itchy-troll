@@ -2834,6 +2834,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-11-blue-beanblast",
+  "url": "https://sudosilo.github.io/2026-12-11-blue-beanblast/",
+  "line": "Entertainment Software",
+  "date": "2026-12-11",
+  "title": "Bean Blast Match Three",
+  "tag": "Swap. Blast. Smash.",
+  "blurb": "A match three puzzle game played with beans. Line up three of a flavor to blast them, or smash two beans together to make a new one. Drag the board sideways to travel to new miles and fill your bean book.",
+  "ver": "3",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 27
+  }
+ },
+ {
+  "id": "2026-12-10-green-muster",
+  "url": "https://2026-12-10-green-muster.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-12-10",
+  "title": "Muster Bronze Age Battle",
+  "tag": "Give the orders. Watch the pass.",
+  "blurb": "A strategy game about a battle at a Bronze Age mountain pass. Set trigger orders for your commanders, then watch the squads march, spot each other and fight on a wide map with passes and a river. Pan, pinch zoom and use the minimap.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Optional online AI commanders",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 75
+  }
+ },
+ {
+  "id": "2026-12-07-orange-voltmeter",
+  "url": "https://sudosilo.github.io/2026-12-07-orange-voltmeter/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-07",
+  "title": "Digital Voltmeter Trainer",
+  "tag": "Learn the meter. Skip the shock.",
+  "blurb": "A practice tool for learning a digital multimeter. Turn the dial between off, DC volts, AC volts, ohms and continuity, and drag the red and black leads onto test points on a practice board. Training mode gives step by step tasks with hints.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 17
+  }
+ },
+ {
+  "id": "2026-12-07-blue-bayduel",
+  "url": "https://sudosilo.github.io/2026-12-07-blue-bayduel/",
+  "line": "Entertainment Software",
+  "date": "2026-12-07",
+  "title": "Bay Duel Naval Skirmish",
+  "tag": "Fill the bays. Beat the rival.",
+  "blurb": "A quick one on one naval battle for your phone. Fill your ship bays with weapons, pick your targets and fight a rival that copies how you played before. Make them forget, climb the ladder and unlock artifacts.",
+  "ver": "1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 43
+  }
+ },
+ {
+  "id": "2026-12-06-orange-fairing",
+  "url": "https://sudosilo.github.io/2026-12-06-orange-fairing/",
+  "line": "Entertainment Software",
+  "date": "2026-12-07",
+  "title": "FAIRING Motorcycle Racer",
+  "tag": "Lean. Wheelie. Win.",
+  "blurb": "A pseudo 3D motorcycle racing game. Lean your phone to steer, work the throttle, pull wheelies and brake with ABS. Pick from five upgradable bikes and race on road or dirt against a rival, through traffic, or in a hot pursuit mode.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Tilt sensor, touchscreen or keyboard",
+   "storage": "Saves on device",
+   "size": 117
+  }
+ },
+ {
+  "id": "2026-12-06-blue-trailscope",
+  "url": "https://sudosilo.github.io/2026-12-06-blue-trailscope/2026-12-06-blue-trailscope-v1.html",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-06",
+  "title": "Trail Scope Hiking Map",
+  "tag": "Trails, elevation, photos. Online or off.",
+  "blurb": "A hiking map that puts park trails, official agency trails, elevation profiles and photos on one screen. Record a hike with GPS, press and hold for the ground elevation at any spot, and save a park for offline use.",
+  "ver": "",
+  "spec": {
+   "engine": "Interactive map",
+   "audio": "None",
+   "online": "Live map and trail data feeds",
+   "hardware": "GPS, touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 69
+  }
+ },
+ {
+  "id": "2026-12-05-blue-patchwatch",
+  "url": "https://2026-12-05-blue-patchwatch.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-05",
+  "title": "Patchwatch Update Log",
+  "tag": "Always patched. Always posted.",
+  "blurb": "A public log of security updates, listed by day with the details kept general on purpose. A daily report page shows whether the scan runs worked and whether the agent behind the log is healthy.",
+  "ver": "1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Live data feed",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 3
+  }
+ },
+ {
+  "id": "2026-12-04-blue-cydgame",
+  "url": "https://sudosilo.github.io/2026-12-04-blue-cydgame/2026-12-04-blue-cydgame-v1.html",
+  "line": "Entertainment Software",
+  "date": "2026-12-05",
+  "title": "CYD Game Flasher",
+  "tag": "Small games for a cheap yellow screen.",
+  "blurb": "Firmware and a web flasher for the ESP32 Cheap Yellow Display board. Plug the board into USB, install from the browser, and it detects its screen, reads touch, beeps and lights the LED blue. Press BOOT to cycle screen profiles if the picture looks wrong.",
+  "ver": "1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Browser to USB flashing",
+   "hardware": "ESP32 Cheap Yellow Display board and USB cable",
+   "storage": "None required",
+   "size": 2
+  }
+ },
+ {
+  "id": "2026-12-03-blue-printscout",
+  "url": "https://2026-12-03-blue-printscout.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-03",
+  "title": "Printscout Etsy Ranker",
+  "tag": "Find the parts worth printing.",
+  "blurb": "A ranking of 3D printed parts selling on Etsy, sorted by category. A backend gathers the data and the page reads it, so a seller can see which parts are worth making.",
+  "ver": "1",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Live data feed, Railway hosting",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 10
+  }
+ },
+ {
+  "id": "2026-12-03-green-restarting",
+  "url": "https://2026-12-03-green-restarting.vercel.app",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-03",
+  "title": "Restarting Screen",
+  "tag": "Looks like a reboot. Reacts to music.",
+  "blurb": "A black screen with a spinning ring and the word Restarting, for a spare display. Tap to go fullscreen. Seven quick taps open a hidden menu where the screen reacts to the microphone or a music file.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Microphone and file audio analysis",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, optional microphone",
+   "storage": "Saves on device",
+   "size": 10
+  }
+ },
+ {
+  "id": "2026-12-02-purple-scopecontrol",
+  "url": "https://2026-12-02-purple-scopecontrol.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-12-02",
+  "title": "Scope Control Radar Shift",
+  "tag": "Keep them apart. Bring them down.",
+  "blurb": "An air traffic control radar game. Give aircraft orders to change altitude, speed and heading, send them direct and clear them to land. Pause, speed up time and start a new shift when the old one ends.",
+  "ver": "1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 21
+  }
+ },
+ {
+  "id": "2026-12-03-snug-wars",
+  "url": "https://snug-wars.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-12-05",
+  "title": "Snug Wars Base Builder",
+  "tag": "Build. Train. Hold the line.",
+  "blurb": "A top down strategy game. Pick astronauts against aliens, wolves against coyotes, or squirrels, then spend gold to build structures and train units while raids arrive in waves. Drag to scroll, pinch to zoom and tap twice to select a kind of unit.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 78
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

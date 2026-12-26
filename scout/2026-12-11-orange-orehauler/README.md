@@ -6,6 +6,6 @@ You steer with rotate buttons and thrust, tow cargo pods on a swinging line, and
 
 Live at sudosilo.github.io/2026-12-11-orange-orehauler/
 
-Latest change. 2026-12-24, v2026.12.24. Big Ore Hauler upgrade. Added 24 new missions, new machines and pod kinds, stars, jobs, an endless cave and music.
+Latest change. 2026-12-25, v2026.12.25. The menu now stacks downward so the shared footer sits under it on vertical screens.
 
 See CHANGELOG.md for the full history.

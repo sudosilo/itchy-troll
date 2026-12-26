@@ -6,6 +6,6 @@ It tracks each shirt from idea to design to draft to live on a stage board, keep
 
 Live at sudosilo.github.io/2026-12-13-orange-shirts/
 
-Latest change. 2026-12-24, v2026.12.24j. Added Code Block, a chat code block that says code block at the top and code inside it, three inks, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+Latest change. 2026-12-24, v2026.12.24n. Added Animals With Pockets, thirteen pouched animals each wearing a jeans pocket, four inks, no words, with an Etsy draft listing, a one dollar design pack and screen print vectors.
 
 See CHANGELOG.md for the full history.

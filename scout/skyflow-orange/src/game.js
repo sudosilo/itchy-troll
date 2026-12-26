@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { jobProgress, jobStars, slotFilled, createCoach, LESSON_SPOT } from './jobs.js';
 
 // World scale: 1 unit = 1 foot. A crate is a 2 ft cube.
 export const CARGO = 2;
@@ -216,10 +217,19 @@ export function createGame(opts) {
   let grabRequested = false;
   let turnRequested = false;
   let flipRequested = false;
-  // Free build lets the player pick what the truck brings. Timed rounds are crates only.
-  const trucks = mode === 'free'
-    ? [makeTruck(0, 20, 'crate', 0x2f6fb5), makeTruck(-10, 20, 'container', 0xc8553d), makeTruck(10, 20, 'joint', 0x3a9a6a)]
-    : [makeTruck(0, 20, 'crate', 0x2f6fb5)];
+  // A job brings its own trucks, wind, starting pieces and goal. The tutorial
+  // has all three trucks and a coach that watches what the player does.
+  const job = mode === 'job' ? opts.job : null;
+  const coach = mode === 'tutorial' ? createCoach() : null;
+  const stats = { time: 0, used: 0, accidents: 0, maxLift: 0, held: 0, progress: null };
+  if (job) freeWindMph = job.wind;
+  if (coach) freeWindMph = 3;
+  const TRUCKS = {
+    crate: () => makeTruck(0, 20, 'crate', 0x2f6fb5),
+    container: () => makeTruck(-10, 20, 'container', 0xc8553d),
+    joint: () => makeTruck(10, 20, 'joint', 0x3a9a6a)
+  };
+  const trucks = (job ? job.trucks : (mode === 'free' || coach ? ['crate', 'container', 'joint'] : ['crate'])).map((k) => TRUCKS[k]());
 
   // ---------- scene ----------
   const scene = new THREE.Scene();
@@ -474,6 +484,53 @@ export function createGame(opts) {
   plumb.frustumCulled = false;
   scene.add(plumb);
 
+  // ---------- job outlines, painted zones and the pointer arrow ----------
+  const slotMarks = [];
+  const PAINT = { crate: 0x2f6fb5, container: 0xc8553d, joint: 0x3a9a6a };
+  function paintZone(z) {
+    const col = z.kind ? PAINT[z.kind] : 0xe0a800;
+    const g = new THREE.Group();
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(z.hx * 2, z.hz * 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false }));
+    fill.rotation.x = -Math.PI / 2;
+    g.add(fill);
+    const edge = new THREE.MeshBasicMaterial({ color: col });
+    [[0, z.hz, z.hx * 2 + 0.3, 0.3], [0, -z.hz, z.hx * 2 + 0.3, 0.3], [z.hx, 0, 0.3, z.hz * 2 + 0.3], [-z.hx, 0, 0.3, z.hz * 2 + 0.3]].forEach(([x, zz, w, d]) => {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), edge);
+      b.rotation.x = -Math.PI / 2;
+      b.position.set(x, 0.01, zz);
+      g.add(b);
+    });
+    g.position.set(z.x, 0.05, z.z);
+    scene.add(g);
+    return g;
+  }
+  let lessonSpot = null;
+  if (visual && job) {
+    (job.zones || []).forEach(paintZone);
+    (job.slots || []).forEach((s) => {
+      const geo = new THREE.BoxGeometry(s.ext[0] * 2 - 0.04, s.ext[1] * 2 - 0.04, s.ext[2] * 2 - 0.04);
+      const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0.2, depthWrite: false }));
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xc25a00 }));
+      fill.position.set(s.x, s.y, s.z);
+      line.position.copy(fill.position);
+      scene.add(fill); scene.add(line);
+      slotMarks.push({ s, fill, line });
+    });
+  }
+  const beacon = new THREE.Group();
+  beacon.visible = false;
+  if (visual && coach) {
+    lessonSpot = paintZone(LESSON_SPOT);
+    const bm = new THREE.MeshBasicMaterial({ color: 0xffcc33 });
+    const im = new THREE.MeshBasicMaterial({ color: 0x1f2a33, side: THREE.BackSide });
+    const head = new THREE.ConeGeometry(0.9, 1.4, 4), stem = new THREE.BoxGeometry(0.6, 1.4, 0.6);
+    [[bm, 1], [im, 1.18]].forEach(([m, k]) => {
+      const a = new THREE.Mesh(head, m); a.rotation.x = Math.PI; a.position.y = 0.7; a.scale.setScalar(k); beacon.add(a);
+      const b = new THREE.Mesh(stem, m); b.position.y = 2.1; b.scale.set(k, k > 1 ? 1.1 : 1, k); beacon.add(b);
+    });
+    scene.add(beacon);
+  }
+
   // ---------- trucks ----------
   trucks.forEach((T) => {
     const truck = new THREE.Group();
@@ -542,7 +599,8 @@ export function createGame(opts) {
     return 0;
   }
 
-  // ti is the truck the piece arrives on. Left out, it is the truck that carries that kind.
+  // ti is the truck the piece arrives on. Left out, it is the truck that carries
+  // that kind. -1 makes a piece that starts in the yard.
   function spawnCrate(kind, ti) {
     kind = KINDS[kind] ? kind : 'crate';
     if (ti == null) ti = truckFor(kind);
@@ -561,18 +619,28 @@ export function createGame(opts) {
       colorIdx++;
       m = mesh(crateGeo, lam({ color, map: crateTex }), true, true);
     }
-    const p = spawnPoint(ti);
-    p.y = trucks[ti].bed.top + k.hy;
-    m.position.set(p.x, p.y, p.z);
+    if (ti >= 0) {
+      const p = spawnPoint(ti);
+      m.position.set(p.x, trucks[ti].bed.top + k.hy, p.z);
+    }
     m.userData = {
       kind, truck: ti, hx: k.hx, hy: k.hy, hz: k.hz, asm: 0, tumble: null, tumbles: 0,
-      weight: k.lb, attached: false, onTruck: true, falling: false, smashing: false,
+      weight: k.lb, attached: false, onTruck: ti >= 0, falling: false, smashing: false,
       dropped: false, clear: true, vx: 0, vy: 0, vz: 0, born: sim.time, smashStart: 0
     };
     m.userData.solo = [m];
     scene.add(m);
     boxes.push(m);
     emit({ type: 'spawn' });
+    return m;
+  }
+
+  // a piece that is already in the yard when a job starts
+  function placeInYard(s) {
+    const m = spawnCrate(s.kind, -1);
+    if (s.lie === 'z') { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); swapExtents(m.userData, 'y'); }
+    if (s.lie === 'up') { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2); swapExtents(m.userData, 'z'); }
+    m.position.set(s.x, s.y, s.z);
     return m;
   }
 
@@ -732,7 +800,11 @@ export function createGame(opts) {
   };
 
   const events = [];
-  function emit(e) { events.push(e); }
+  function emit(e) {
+    events.push(e);
+    if (coach) coach.note(e);
+    if (job && (e.type === 'smash' || e.type === 'tumble' || e.type === 'miss' || e.type === 'collapse')) stats.accidents++;
+  }
   const scoring = () => round.phase === 'playing' && mode === 'timed';
 
   function liveScore() {
@@ -1067,6 +1139,8 @@ export function createGame(opts) {
       const u = c.userData;
       const body = bodyOf(c);
       sim.group.length = 0;
+      if (u.onTruck) stats.used++;
+      stats.maxLift = Math.max(stats.maxLift, body.length);
       for (let i = 0; i < body.length; i++) {
         const m = body[i], mu = m.userData;
         mu.attached = true;
@@ -1272,6 +1346,23 @@ export function createGame(opts) {
     round.placed++;
     round.bonus += points;
     emit({ type: 'place', quality, points, combo: round.combo, level: chain.length, offset: off });
+  }
+
+  // ---------- jobs and the tutorial ----------
+  // a job is done once its goal has held still for most of a second with an empty hook
+  function checkJob() {
+    stats.time += STEP;
+    const p = stats.progress = jobProgress(job, boxes, bodyOf, stats.maxLift);
+    stats.held = p.ok && !sim.carrying && !falling.length && !smashing.length ? stats.held + STEP : 0;
+    if (stats.held < 0.8) return;
+    round.phase = 'done';
+    emit({ type: 'jobEnd', result: { id: job.id, time: stats.time, used: stats.used, accidents: stats.accidents, stars: jobStars(job, stats) } });
+  }
+  function coachView() {
+    return {
+      boxes, carrying: sim.carrying, carryCount: sim.carrying ? sim.group.length + 1 : 0,
+      hookX: sim.hookX, hookY: sim.hookY, hookZ: sim.hookZ, slew: sim.slew, trolley: sim.trolley, cable: sim.cable
+    };
   }
 
   // ---------- one fixed physics step ----------
@@ -1710,6 +1801,8 @@ export function createGame(opts) {
       if (round.countdown <= 0) { round.phase = 'playing'; emit({ type: 'go' }); }
     } else if (round.phase === 'playing') {
       round.played += STEP;
+      if (job) checkJob();
+      if (coach && !coach.finished && coach.look(coachView())) emit(coach.finished ? { type: 'lessonsDone' } : { type: 'lesson' });
       if (mode === 'timed') {
         round.timeLeft -= STEP;
         const sec = Math.ceil(round.timeLeft);
@@ -1914,6 +2007,18 @@ export function createGame(opts) {
       lastEmissive = sim.canGrab;
     }
 
+    for (let i = 0; i < slotMarks.length; i++) {
+      const m = slotMarks[i], full = slotFilled(m.s, boxes);
+      m.fill.visible = !full;
+      m.line.material.color.setHex(full ? 0x17b05b : 0xc25a00);
+    }
+    if (coach) {
+      const at = round.phase === 'playing' ? coach.beacon(coachView()) : null;
+      beacon.visible = !!at;
+      if (at) beacon.position.set(at.x, at.y + 0.8 + 0.35 * Math.sin(sim.time * 4), at.z);
+      if (lessonSpot) lessonSpot.visible = !!(coach.step && coach.step.spot);
+    }
+
     // new crates pop in on the truck
     for (let i = 0; i < boxes.length; i++) {
       const c = boxes[i];
@@ -2025,7 +2130,9 @@ export function createGame(opts) {
       carrying: !!sim.carrying,
       canGrab: !!sim.canGrab,
       moving: Math.abs(sim.slewV) / 0.5 + Math.abs(sim.trolleyV) / 4 + Math.abs(sim.hoistV) / 5,
-      crates: boxes.length
+      crates: boxes.length,
+      job: job ? { text: stats.progress ? stats.progress.text : '', ok: !!(stats.progress && stats.progress.ok), time: stats.time } : null,
+      lesson: coach && coach.step ? { id: coach.step.id, text: coach.step.text, light: coach.step.light, part: coach.index / coach.count } : null
     };
   }
 
@@ -2060,6 +2167,7 @@ export function createGame(opts) {
   }
 
   trucks.forEach((T, i) => spawnCrate(T.kind, i));
+  if (job && job.setup) job.setup.forEach(placeInYard);
   events.length = 0;
   if (visual) {
     updateVisuals(0);
@@ -2075,12 +2183,12 @@ export function createGame(opts) {
     flip() { flipRequested = true; },
     setTrim(t) { trim = Object.assign({}, trim, t); },
     setView(v) { view = v; cam.ready = false; },
-    setFreeWind(m) { freeWindMph = m; },
+    setFreeWind(m) { if (mode === 'free') freeWindMph = m; },
     setPaused(p) { paused = !!p; last = visual ? performance.now() : 0; },
     isPaused() { return paused; },
     snapshot: hudSnapshot,
     // test hooks
-    _sim: sim, _round: round, _boxes: boxes, _falling: falling, _step: step, _flush: flush, _spawn: spawnCrate, _asms: asms,
+    _sim: sim, _round: round, _boxes: boxes, _falling: falling, _step: step, _flush: flush, _spawn: spawnCrate, _asms: asms, _bodyOf: bodyOf, _coach: coach, _stats: stats,
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

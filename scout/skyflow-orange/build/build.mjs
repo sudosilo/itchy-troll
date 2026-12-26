@@ -24,22 +24,16 @@ const out = await build({
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = readFileSync(join(root, 'src/style.css'), 'utf8');
 
-const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#cfe6f5">
-<meta name="description" content="Run a tower crane and stack crates as high as they will stand before the clock runs out.">
-<title>Sky Flow</title>
-<style>${css}</style>
-</head>
-<body>
-<div id="root"></div>
-<script>${js}</script>
-</body>
-</html>
-`;
-
-writeFileSync(join(root, 'index.html'), html);
-console.log('index.html written, ' + Math.round(html.length / 1024) + ' KB');
+// Only the game's own style and script are replaced. Everything else in the page,
+// such as the footer and the visit counter, is left exactly as it is.
+// node build.mjs [page], where page defaults to index.html at the repo root.
+const page = process.argv[2] || join(root, 'index.html');
+const old = readFileSync(page, 'utf8');
+const swap = (text, open, close, body) => {
+  const a = text.indexOf(open), b = text.indexOf(close, a);
+  if (a === -1 || b === -1) throw new Error('Could not find ' + open + ' in ' + page);
+  return text.slice(0, a + open.length) + body + text.slice(b);
+};
+const html = swap(swap(old, '<style>', '</style>', css), '<script>', '</script>', js);
+writeFileSync(page, html);
+console.log(page + ' written, ' + Math.round(html.length / 1024) + ' KB');
