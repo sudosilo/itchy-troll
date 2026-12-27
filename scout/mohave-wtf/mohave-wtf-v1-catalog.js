@@ -3050,6 +3050,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-26-purple-solenoid-symmetry",
+  "url": "https://sudosilo.github.io/2026-12-26-purple-solenoid-symmetry",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-26",
+  "title": "Solenoid Symmetry Machine Bench",
+  "tag": "Build the bench. Play the band.",
+  "blurb": "Build a bench of pistons, machines and note makers in 3D and tap boxes to add or remove hits. Type simple lines in the code panel, change speed, swing and key, and play along with the songs that come with it.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "Synthesized music and sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves your bench in the browser",
+   "size": 152
+  }
+ },
+ {
+  "id": "2026-12-26-orange-rivertown",
+  "url": "https://sudosilo.github.io/2026-12-26-orange-rivertown",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Rivertown City Builder",
+  "tag": "Found a town in 1900.",
+  "blurb": "Found a town beside the highway and give it power, water and a way to ship its goods. Set taxes and policies, watch traffic and land value maps, add transit and an airport, and play a classic or marathon game to the ending.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves your town in the browser",
+   "size": 149
+  }
+ },
+ {
+  "id": "2026-12-26-green-win98-scavenger",
+  "url": "https://sudosilo.github.io/2026-12-26-green-win98-scavenger",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Windows 98 Scavenger Hunt",
+  "tag": "Check the desktop. Find everything.",
+  "blurb": "A pretend old desktop with a shared file system, a DOS prompt, little programs and the whole Mohave catalog of apps. Poke around the folders and hunt for the hidden easter eggs.",
+  "ver": "2",
+  "spec": {
+   "engine": "Retro desktop interface",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 340
+  }
+ },
+ {
+  "id": "2026-12-26-green-downhill-skiing",
+  "url": "https://sudosilo.github.io/2026-12-26-green-downhill-skiing",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Downhill Skiing Challenge",
+  "tag": "Tuck. Jump. Flip.",
+  "blurb": "Race down the slope, hold to tuck for speed, jump and flip forward or back. Keep an eye on your energy meter and pause any time.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 28
+  }
+ },
+ {
+  "id": "2026-12-26-green-boaty-mcboat",
+  "url": "https://sudosilo.github.io/2026-12-26-green-boaty-mcboat",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Boaty McBoat Harbor Game",
+  "tag": "Launch. Honk. Dock.",
+  "blurb": "Launch a boat, change the view and drive across the water to the next dock. Honk the horn, pause, and race again when you arrive.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 92
+  }
+ },
+ {
+  "id": "2026-12-24-orange-shirtstrip",
+  "url": "https://sudosilo.github.io/2026-12-24-orange-shirtstrip",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-26",
+  "title": "Shirt Strip Shop Display",
+  "tag": "Open up. Shake it.",
+  "blurb": "A shop page with a rack of hanging shirts, a dollar total and a shirt count. Open up the shop and shake the rack.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 1791
+  }
+ },
+ {
+  "id": "2026-12-20-blue-shadowlode",
+  "url": "https://sudosilo.github.io/2026-12-20-blue-shadowlode",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Shadowlode Mining Manager",
+  "tag": "Dig deep. Hold the roof.",
+  "blurb": "Your shadow miners dig into a mountain and follow the veins they hit. Hire miners, engineers, haulers and loggers, set timber and rail, and carry the ore out before a cave in. Drag to move and pinch to zoom.",
+  "ver": "1",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 54
+  }
+ },
+ {
+  "id": "2026-12-01-orange-ruststumbler",
+  "url": "https://2026-12-01-orange-ruststumbler.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-01",
+  "title": "Rust Stumbler Study Aid",
+  "tag": "Learn Rust by chance.",
+  "blurb": "Press the stumble button to get a Rust concept to read. The app keeps a history of what you saw and a saved list, and a concepts list lets you browse by topic.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves your lists in the browser",
+   "size": 83
+  }
+ },
+ {
+  "id": "2026-11-28-orange-balloondrop",
+  "url": "https://sudosilo.github.io/2026-11-28-orange-balloondrop",
+  "line": "Entertainment Software",
+  "date": "2026-11-28",
+  "title": "Balloon Bay Bombing Run",
+  "tag": "Aim high. Drop low.",
+  "blurb": "Steer the reticle onto a target and drop balloons on it. Flying higher gives a bigger multiplier, but forts and trucks shoot back. Play free flight, night flight or a career of ten missions.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 40
+  }
+ },
+ {
+  "id": "2026-11-28-blue-trebuchet",
+  "url": "https://sudosilo.github.io/2026-11-28-blue-trebuchet",
+  "line": "Entertainment Software",
+  "date": "2026-11-28",
+  "title": "Trebuchet Siege Launcher",
+  "tag": "Fling it far.",
+  "blurb": "Build and fire a trebuchet, a bungee launcher, an onager or an air cannon. Play distance mode or siege mode, edit the launcher parts, and throw everything from sofas to fireworks at targets that break and explode.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves scores in the browser",
+   "size": 201
+  }
+ },
+ {
+  "id": "2026-11-28-blue-supplydrop",
+  "url": "https://sudosilo.github.io/2026-11-28-blue-supplydrop",
+  "line": "Entertainment Software",
+  "date": "2026-11-28",
+  "title": "Supply Drop Freighter Run",
+  "tag": "Line it up. Let it fall.",
+  "blurb": "Fly a big freighter over drop zones and release crates that fall freely and thump into the ground. Choose from four maps and five planes, fly day or night, and watch the wind.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves scores in the browser",
+   "size": 43
+  }
+ },
+ {
+  "id": "2026-11-26-green-ghostwing",
+  "url": "https://sudosilo.github.io/2026-11-26-green-ghostwing/",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Ghost Wing Flight Command",
+  "tag": "Pick a plane. Fly the mission.",
+  "blurb": "Choose from five aircraft in the hangar, set a loadout, and take off from the runway. Fly defense missions against drones and missile batteries with a wingman, then land and rearm at base.",
+  "ver": "4",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 106
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

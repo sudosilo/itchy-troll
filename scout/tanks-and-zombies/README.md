@@ -4,7 +4,7 @@ Tanks and Zombies is a wave shooter where one tank holds off a zombie horde.
 
 Switch between cannon, sea ram, and rockets, and hold to charge a heavier shot. Armor, charge, wave, and kills show on screen. Tank skins unlock as your score climbs. High scores are saved with three letter names.
 
-Live at tanksandzombies.vercel.app
+Live at sudosilo.github.io/tanks-and-zombies
 
 Checked every morning by Control Troll, an automated test system that loads every app and clicks through its features.
 

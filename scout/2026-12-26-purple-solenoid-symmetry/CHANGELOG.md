@@ -1,0 +1,1 @@
+2026-12-26, v2026.12.26. Created Solenoid Symmetry with a 3D bench, sounds and a music compiler. Added new noise makers, songs, pedal sounds, a phone screen, a bigger table, a pedal menu and a song menu. Added three more songs and new songs now follow saved benches.

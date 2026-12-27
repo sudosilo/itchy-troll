@@ -163,24 +163,17 @@
 
 
   function ytBacklog() {
-    var out = document.getElementById("yt-backlog"), box = document.getElementById("category-view"); if (!out || !box) return;
-    var names = {}, recent = 0, now = Date.now(), cut = now - 28 * 864e5;
-    Array.prototype.forEach.call(box.querySelectorAll("p > a:first-child"), function (a) {
-      var t = a.textContent.trim(); if (names[t]) return; names[t] = 1;
-      var m = t.match(/^(\d{4}-\d{2}-\d{2})-/); if (m && new Date(m[1] + "T12:00:00").getTime() >= cut) recent++;
-    });
-    var apps = Object.keys(names).length, perWeek = recent / 4;
-    // hours per video: one at a time, and batched (one setup, recording space and edit template shared across a run of videos)
-    var tiers = [["Short clip", "about 60 seconds of screen capture with captions", 0.75, 0.4],
-                 ["Walkthrough", "5 to 8 minutes with voiceover and light edits", 3, 2],
-                 ["Feature video", "scripted, edited, thumbnail and music", 8, 6]];
-    out.innerHTML = tiles([[fmt(apps), "apps that need a video"], [perWeek.toFixed(1), "new apps a week, last 4 weeks"], [fmt(Math.round(apps * 2)), "hours for batched walkthroughs"]])
-      + tiers.map(function (t) {
-        return '<div class="sr-row"><span><b>' + esc(t[0]) + '</b> ' + esc(t[1]) + '</span><em style="font-style:normal;color:#5d6675;white-space:nowrap">'
-          + fmt(Math.round(apps * t[2])) + ' h one at a time, ' + fmt(Math.round(apps * t[3])) + ' h batched, ' + (perWeek * t[3]).toFixed(1) + ' h a week to keep up</em></div>';
-      }).join("")
-      + '<p class="sr-lede" style="margin-top:8px">Batched means recording a run of videos in one sitting with the same setup and edit template. Apps that already have a video are not subtracted yet.</p>';
+    var out = document.getElementById("yt-backlog"), Y = window.MOHAVE_YOUTUBE; if (!out) return;
+    if (!Y) { out.innerHTML = '<p class="sr-lede">Loading the video list.</p>'; return; }
+    var vids = Y.videos || [], secs = 0, h16 = 0, recent = 0, cut = Date.now() - 28 * 864e5;
+    // 2016 estimate per video: 1.5 hours to script, capture, make a thumbnail and upload, plus 1 hour of editing per finished minute
+    vids.forEach(function (v) { secs += v.seconds; h16 += 1.5 + v.seconds / 60; if (new Date(v.published).getTime() >= cut) recent++; });
+    out.innerHTML = tiles([[fmt(vids.length), "videos produced and posted"], [Math.round(secs / 60) + " min", "of finished video"], [fmt(Math.round(h16)), "hours a 2016 editor would need"]])
+      + '<div class="sr-row"><span>Posted in the last 4 weeks</span><em style="font-style:normal;color:#5d6675">' + recent + ' videos, about ' + Math.round(recent * 1.8) + ' hours of 2016 work</em></div>'
+      + vids.slice(0, 6).map(function (v) { return '<div class="sr-row"><span>' + esc(v.title) + '</span><em style="font-style:normal;color:#5d6675;white-space:nowrap">' + v.seconds + ' s, ' + esc(String(v.published).slice(0, 10)) + '</em></div>'; }).join("")
+      + '<p class="sr-lede" style="margin-top:8px">A 2016 editor working by hand: about an hour and a half per video to script, screen record, make a thumbnail and upload, plus about an hour of editing for each finished minute. Scheduled videos that are not public yet are not counted.</p>';
   }
+
 
   function sections() {
     var h = "", now = Date.now();
@@ -242,8 +235,8 @@
     }
     // YouTube video backlog: hours to give every app a video at three effort levels, plus weekly hours to keep up with new apps.
     // It fills in after the page loads, because Pages, Railway and Cloudflare apps join the list a few seconds later.
-    h += sec("YouTube video backlog", "Hours to give every app on the index a video, and the weekly hours to keep up as new apps arrive.", '<div id="yt-backlog"></div>');
-    setTimeout(ytBacklog, 50); setTimeout(ytBacklog, 4000); setTimeout(ytBacklog, 9000);
+    h += sec("YouTube videos", "Videos produced and posted on the @Mohavetech channel, and what they would have taken in 2016.", '<div id="yt-backlog"></div>');
+    setTimeout(ytBacklog, 50); setTimeout(ytBacklog, 4000); setTimeout(ytBacklog, 9000); document.addEventListener("mohave-youtube", ytBacklog);
     h += '<section class="sr-sec" id="sr-monthly"><h3>Monthly reviews</h3><p class="sr-lede">A slide deck for each month.</p></section>';
     h += sec("How this is figured", "", '<details><summary>Show the method</summary><p>Real hours come from commit times. Commits less than 45 minutes apart count as one work session, timed from the first commit to the last plus 15 minutes of lead in. Bot commits and messages pushed to five or more repos at once are left out.</p><p>Every sudosilo repo is cloned each morning and its hand written lines are counted once across the account, leaving out blank lines, copies, libraries, minified and data files.</p><p>The 2016 build time assumes ' + (vel ? vel.linesPerHour : 15) + ' working lines per hour for a solo developer without AI help. The shop estimate uses the basic COCOMO organic model. The velocity score is 2016 hours claimed per calendar day divided by an eight hour workday.</p></details>');
     return h;

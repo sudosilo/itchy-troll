@@ -9,6 +9,7 @@ module.exports = {
   'tile-spinner-vault': { name: 'Tile Spinner Vault', max: 3000, perSecond: 200 },
   'raineurysm-puzzle': { name: 'Raineurysm Puzzle', max: 150000, perSecond: 300, maxMs: 30 * 24 * 3600 * 1000 },
   'mill-ionaire': { name: 'Mill-ionaire', max: Number.MAX_SAFE_INTEGER, perSecond: 1000000000000, maxMs: 400 * 24 * 3600 * 1000 },
+  'full-meta-packet': { name: 'Full Meta Packet', max: Number.MAX_SAFE_INTEGER, perSecond: 1000000000000, maxMs: 400 * 24 * 3600 * 1000 },
   'fogwarren-vx': { name: 'FogWarren', max: 30000, perSecond: 5000, maxMs: 24 * 3600 * 1000 },
   'sky-flow': { name: 'Sky Flow', max: 20000, perSecond: 150 },
   mobbyhill: { name: 'MobbyHill', max: 99999999, perSecond: 60000, fmt: 'flagsTime' },

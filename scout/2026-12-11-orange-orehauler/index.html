@@ -23,6 +23,8 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none}
 #reelBtn{position:fixed;left:96px;bottom:104px;z-index:2;display:none;padding:12px 16px;border-radius:10px;border:1px solid #ffb800;background:rgba(10,8,24,.85);font:inherit;font-size:13px;letter-spacing:2px;color:#ffe2a0;box-shadow:0 0 12px rgba(255,184,0,.45);touch-action:none}
 #jobs{position:fixed;right:10px;top:202px;width:225px;z-index:2;display:none;opacity:.85;font-size:10px;line-height:1.7;text-align:right;color:#bff6ff;text-shadow:0 0 6px #00c8ff;pointer-events:none}
 #coach{position:fixed;left:50%;transform:translateX(-50%);top:120px;z-index:2;display:none;padding:9px 14px;border-radius:10px;border:1px solid #2bff9a;background:rgba(10,8,24,.88);font-size:13px;color:#c8ffe4;text-align:center;width:max-content;max-width:78vw;pointer-events:none}
+button.hint,#pad.hint button{animation:hintp .8s infinite alternate}
+@keyframes hintp{to{border-color:#ffd400;box-shadow:0 0 22px 6px rgba(255,212,0,.85)}}
 summary{margin:12px 0 2px;padding:9px 6px;font-size:13px;color:#00e5ff;letter-spacing:2px;border:1px solid #2a2150;border-radius:10px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
 summary::-webkit-details-marker{display:none}
 #pad{position:fixed;left:10px;bottom:16px;z-index:2;display:none;gap:12px}
@@ -77,6 +79,7 @@ hr{border:0;border-top:1px solid #2a2150;margin:14px 0 4px}
 <p>Turn with the two round buttons. Hold anywhere else to fire the engine.</p>
 <p>Hook ore, haul it to the green light, land soft. Pads and cans refill fuel. DROP throws the pod, REEL changes the line.</p>
 <p><input id="tagIn" maxlength="3" placeholder="TAG" aria-label="Score tag"> <button class="btn" id="ghostBtn" style="padding:8px 10px"></button> <button class="btn" id="musBtn" style="padding:8px 10px"></button> <button class="btn" id="pilBtn" style="padding:8px 10px"></button></p>
+<button class="btn big" id="schoolBtn">FLIGHT SCHOOL<small id="schoolSub"></small></button>
 <button class="btn big" id="careerBtn">CAREER<small id="careerSub"></small></button>
 <h3>SCORED RUNS</h3>
 <div class="grid" id="runs"></div>
@@ -99,7 +102,7 @@ hr{border:0;border-top:1px solid #2a2150;margin:14px 0 4px}
 (function(){
 "use strict";
 const CHALLENGES=[
- {name:"Open Sky",g:15,hue:220,rooms:[[-900,-700,1800,1000]],tubes:[],
+ {name:"Open Sky",tank:1.5,burn:.65,g:15,hue:220,rooms:[[-900,-700,1800,1000]],tubes:[],
   pads:[{x1:-50,x2:50,y:300,t:"home"},{x1:560,x2:660,y:300,t:"fuel"}],ore:[[-480,-180],[430,-330],[0,-520]],pow:[[-300,-450,"gyro"],[300,-100,"magnet"]]},
  {name:"First Light",g:30,hue:300,rooms:[[0,0,360,240],[760,40,320,220]],tubes:[[330,120,800,120,55]],
   pads:[{x1:130,x2:230,y:240,t:"home"}],ore:[[560,120],[900,150],[1000,110]],pow:[[450,120,"grav"]]},
@@ -277,6 +280,7 @@ const mini=$("mini"), mctx=mini.getContext("2d");
 flipCopies();
 CHALLENGES.splice(CHALLENGES.findIndex(c=>c.run),0,...NEWLEVELS);
 CHALLENGES.forEach(c=>{const p=PARS[c.name];if(p)c.par=p;});
+CHALLENGES.push({name:"Flight School",run:"school",tank:1.5,burn:.65,g:12,hue:200,rooms:[[0,0,1500,560]],tubes:[],pads:[{x1:90,x2:230,y:560,t:"home"},{x1:900,x2:1040,y:560,t:"fuel"}],ore:[]});
 CHALLENGES.push({name:"Endless Cave",run:"deep",board:"ore-hauler-deep"});
 let dpr=1,W=0,H=0,zoomMul=1,scale=1;
 let crashV=[0,0], loose=[], mode="challenge", L, li=0, ship, cam, ore=[], chain=[], pows=[], fx={}, deposited=0, fuel=100, ST, PL, GEO, shipK=0, shipUp=0, padOn=null;
@@ -379,7 +383,8 @@ function resetRun(){
  $("result").style.display="none";$("menu").style.display="none";$("hangar").style.display="none";
 }
 function loadChallenge(i){
- mode="challenge";li=i;L=CHALLENGES[i];if(L.run==="deep")L=makeCave();else cave=null;L.rocks=(L.rockDefs||[]).map((d,k)=>mkRock(d,i*31+k));runStarted=false;hooks=0;shipK=0;shipUp=0;ST=statsFor(0,0);GEO=geoFor(0,0);PL=pilotFor(save.career.pilot,0);
+ mode="challenge";li=i;L=CHALLENGES[i];if(L.run==="deep")L=makeCave();else cave=null;L.rocks=(L.rockDefs||[]).map((d,k)=>mkRock(d,i*31+k));runStarted=false;hooks=0;shipK=0;shipUp=0;ST=statsFor(0,0);GEO=geoFor(0,0);PL=pilotFor(save.career.pilot,0);if(L.tank)ST.fuel*=L.tank;
+ school=L.run==="school"?{i:0,t:0,pad:L.pads[0]}:null;schoolHint("");
  deposited=0;elapsed=0;loose=[];lastRun=null;ghostRec=[];ghostClock=0;ghostSampleT=0;ghostSaved=false;tryMaxD=0;
  let src=L.ore;
  if(L.pile){src=[];const[px,fl]=L.pile;for(let rw=0;rw<4;rw++)for(let c=0;c<4-rw;c++)src.push([px+18+rw*16+c*32,fl-16-rw*28]);}
@@ -392,7 +397,7 @@ function loadChallenge(i){
  pows=(L.pow||[]).map(p=>({x:p[0],y:p[1],k:p[2],born:-9}));
  buildWorld(i*977+13);resetRun();
  ghostLoad();
- if(L.hooked){chain=[ore[0]];toast("Pod already hooked. Haul it to the finish");}else toast(L.run==="deep"?"Fly as deep as you can. One life":reactor?"Throw pods through the gaps into the core":"Hold to launch");
+ if(L.hooked){chain=[ore[0]];toast("Pod already hooked. Haul it to the finish");}else toast(school?"Welcome to Flight School":L.run==="deep"?"Fly as deep as you can. One life":reactor?"Throw pods through the gaps into the core":"Hold to launch");
 }
 function loadCareer(){
  mode="career";L=CAREER;cave=null;
@@ -439,7 +444,7 @@ function land(pad,side){
  if(pad.t==="home"){
   beep([520,780],.08,"triangle");
   if(L.run==="dodge"){finishRun();return;}
-  if(L.run==="rush")return;
+  if(L.run==="rush"||school)return;
   if(mode==="career")postCareer();
   if(mode==="career")toast((side?"Side landing! ":"")+"Home. Refueling. Hangar open");
   else{
@@ -666,7 +671,7 @@ function podStep(h,fixed){
  if(!L.noDeliver&&chain.some(o=>o.x>hp.x1&&o.x<hp.x2&&o.y>hp.y-95&&o.y<hp.y))deliverChain();
  return false;
 }
-function dropChain(){if(!chain.length)return;for(const o of chain){o.loose=true;o.noHook=time+1.5;loose.push(o);}chain=[];beep([600,300],.06,"square",.05);toast("Line released");}
+function dropChain(){if(!chain.length)return;if(school)school.dropped=school.i===7;for(const o of chain){o.loose=true;o.noHook=time+1.5;loose.push(o);}chain=[];beep([600,300],.06,"square",.05);toast("Line released");}
 function aliensOn(){return mode==="career"&&ship.y<-3500;}
 function alienMove(A,ux,uy,d){const l=Math.hypot(ux,uy)||1;ux/=l;uy/=l;
  for(const off of [0,.45,-.45,.9,-.9,1.4,-1.4]){const c=Math.cos(off),s=Math.sin(off),vx=ux*c-uy*s,vy=ux*s+uy*c,nx=A.x+vx*d,ny=A.y+vy*d;if(clear(nx,ny,24)){A.x=nx;A.y=ny;return true;}}return false;}
@@ -729,14 +734,14 @@ function drawAlien(){
  ctx.shadowBlur=0;ctx.restore();
 }
 const ghostKey=()=>"orehauler_ghost_"+(L.board||("c"+li));
-function ghostLoad(){ghostPlay=null;if(!save.ghost||mode!=="challenge")return;
+function ghostLoad(){ghostPlay=null;if(!save.ghost||school||mode!=="challenge")return;
  try{const b=localStorage.getItem(ghostKey()+"_best"),l=localStorage.getItem(ghostKey()+"_try");const raw=b||l;if(raw){ghostPlay={d:JSON.parse(raw),best:!!b};}}catch(e){}}
 let tryMaxD=0;
 function tryProgress(){return (deposited+targets.filter(t=>t.down).length)*100000+Math.round(tryMaxD);}
 function tryGhost(){if(mode!=="challenge"||ghostRec.length<30)return;try{const k=ghostKey(),prev=+(localStorage.getItem(k+"_tryp")||0),pr=tryProgress();
  if(pr>prev){localStorage.setItem(k+"_try",JSON.stringify(ghostRec));localStorage.setItem(k+"_tryp",String(pr));}}catch(e){}}
 function ghostSave(kind){if(mode!=="challenge"||ghostRec.length<30)return;try{localStorage.setItem(ghostKey()+"_"+kind,JSON.stringify(ghostRec));}catch(e){}}
-function ghostTick(dt){if(mode!=="challenge"||state==="menu")return;
+function ghostTick(dt){if(school||mode!=="challenge"||state==="menu")return;
  if(state==="fly"||state==="landed"||state==="grounded"||state==="perched"){ghostClock+=dt;ghostSampleT+=dt;
   if(ghostSampleT>=.1){ghostSampleT=0;const sp0=startPad();tryMaxD=Math.max(tryMaxD,Math.hypot(ship.x-(sp0.x1+sp0.x2)/2,ship.y-sp0.y));ghostRec.push(Math.round(ship.x),Math.round(ship.y),Math.round(ship.a*100)/100);}}}
 function drawGhost(){if(!ghostPlay||!save.ghost||mode!=="challenge")return;const d=ghostPlay.d,n=d.length/3;if(n<2)return;
@@ -874,9 +879,43 @@ function winLevel(msg){
 }
 const levelOpen=i=>i<save.unlocked||CHAPTERS.some(c=>c[1]===i)||!!save.best[i-1]||!!(save.skip&&save.skip[i]);
 
+/* ORANGE PHONE EDIT: flight school, one control at a time, a crash only puts you back on the last pad */
+let school=null;
+const POD1=[1240,420];
+const LESSONS=[
+ {t:"Hold the screen to fire the engine. Fly up into the ring",ring:[160,390,48]},
+ {t:"Hold a round button to tilt, then fire. Fly into the next ring",ring:[420,350,52],hint:"pad"},
+ {t:"You keep drifting until you push back. Tilt the other way and fire to slow down inside the ring",ring:[700,350,75],stop:1,hint:"pad"},
+ {t:"Now land on the yellow pad. Point straight up and sink slowly, with SPD in green",ok:()=>state==="landed"&&padOn&&padOn.t==="fuel"},
+ {t:"Pads refill your tank. Wait for the bar to fill",ok:()=>fuel>=ST.fuel-1&&state==="landed"},
+ {t:"Fly close to the glowing pod to hook it",ok:()=>chain.length>0},
+ {t:"Press REEL to change the line length. Short is easier to steer",hint:"reelBtn",hold:1,ok:()=>ropeT!==school.rope},
+ {t:"Press DROP to let the pod go",hint:"dropBtn",hold:1,ok:()=>false},
+ {t:"Hook it again and carry it into the green light at home. Go easy, pods break",ok:()=>deposited>0},
+ {t:"Last one. Land on the green pad at home",ok:()=>state==="landed"&&padOn&&padOn.t==="home"}];
+function schoolHint(id){for(const k of["pad","reelBtn","dropBtn"])$(k).classList.toggle("hint",k===id);}
+function schoolGo(n){school.i=n;school.t=0;school.rope=ropeT;beep([660,990],.07,"triangle",.06);
+ if(n===4){school.pad=L.pads[1];fuel=Math.min(fuel,ST.fuel*.35);}
+ if(n===5&&!ore.length)ore.push({x:POD1[0],y:POD1[1],ox:POD1[0],oy:POD1[1],vx:0,vy:0,v:1,got:false,born:time});
+ if(n>=LESSONS.length){state="won";wonT=0;resultShown=false;ghostSaved=true;save.school=true;store();$("coach").style.display="none";schoolHint("");toast("Flight School done");beep([523,659,784,1047,1319],.08,"triangle",.07);}}
+function schoolTick(dt){
+ if(!LIVE()){$("coach").style.display="none";schoolHint("");return;}
+ const S=LESSONS[school.i];fuel=Math.max(fuel,ST.fuel*.25);
+ if(S.hold&&!chain.length){schoolGo(school.i===7&&school.dropped?8:5);school.dropped=false;return;}
+ if(S.ring){const d=Math.hypot(ship.x-S.ring[0],ship.y-S.ring[1])<S.ring[2],sp=Math.hypot(ship.vx,ship.vy);
+  if(d&&(!S.stop||sp<32))school.t+=dt;else if(S.stop)school.t=0;if(school.t>(S.stop?.4:0)){schoolGo(school.i+1);return;}}
+ else if(S.ok()){schoolGo(school.i+1);return;}
+ const e=$("coach");e.style.display="block";if(e.textContent!==S.t)e.textContent=S.t;schoolHint(S.hint||"");
+}
+function schoolReset(){const p=school.pad;resetRun();ship.x=(p.x1+p.x2)/2;ship.y=p.y-FOOT*GEO.sy;padOn=p;cam={x:ship.x,y:ship.y};loose=[];
+ for(const o of ore)if(!o.got){o.x=o.ox;o.y=o.oy;o.vx=o.vy=0;o.respawnAt=0;o.loose=false;o.noHook=0;}if(school.i>5&&school.i<8)school.i=5;school.t=0;toast("No harm done. Try again");}
+function drawSchool(){if(!school||!LIVE())return;const q=LESSONS[school.i].ring;if(!q)return;ctx.strokeStyle="#ffd400";ctx.shadowColor="#ffd400";ctx.shadowBlur=14*GL;ctx.lineWidth=3;ctx.setLineDash([14,8]);ctx.lineDashOffset=-time*26;ctx.beginPath();ctx.arc(q[0],q[1],q[2],0,6.283);ctx.stroke();ctx.setLineDash([]);ctx.shadowBlur=0;ctx.fillStyle="rgba(255,212,0,.08)";ctx.fill();}
+function schoolGoal(){const S=LESSONS[school.i];if(S.ring)return{x:S.ring[0],y:S.ring[1]};const p=school.i<5?L.pads[1]:school.i===9||chain.length&&school.i===8?L.pads[0]:null;return p?{x:(p.x1+p.x2)/2,y:p.y-30}:ore.find(o=>!o.got&&!o.respawnAt)||null;}
+
 /* first flight coach */
 let coachS=0;
-function coachTick(){
+function coachTick(dt){
+ if(school){schoolTick(dt);return;}
  if(mode!=="challenge"||li!==0||save.best[0]||!LIVE()){$("coach").style.display="none";return;}
  if(coachS===0&&state==="fly"&&fuel<ST.fuel-4)coachS=1;
  if(coachS===1&&Math.abs(norm(ship.a))>.25)coachS=2;
@@ -1021,7 +1060,7 @@ function update(dt){
  if(fx.flip&&L.g>0&&(state==="landed"||state==="grounded")){state="fly";padOn=null;ground=null;liftT=.3;liftPad=null;ship.y-=2;toast("Gravity flipped! Falling up");}
  for(let i=cans.length-1;i>=0;i--)if(time>=cans[i].at){pows.push({x:cans[i].x,y:cans[i].y,k:"can",born:time});cans.splice(i,1);}
  if(state!=="won")machineStep(dt);
- caveTick();jobTick(dt);coachTick();if(graceT>0)graceT-=dt;
+ caveTick();jobTick(dt);coachTick(dt);if(graceT>0)graceT-=dt;
  alienStep(dt);
  savePods(dt);
  cachePow(dt);
@@ -1046,7 +1085,7 @@ function update(dt){
    else if(Math.abs(P.slide)>45||P.t>5)unperch(5,"Shaken loose!");
   }}
  if(state==="fly"){
-  const N=3,h=dt/N,acc=ST.acc*PL.accMul*(fx.overdrive?1.5:1),spin=PL.spin*(fx.gyro?.45:1),g=gEff(),burn=BURN*PL.burnMul*(fx.surge?0:1);
+  const N=3,h=dt/N,acc=ST.acc*PL.accMul*(fx.overdrive?1.5:1),spin=PL.spin*(fx.gyro?.45:1),g=gEff(),burn=BURN*(L.burn||1)*PL.burnMul*(fx.surge?0:1);
   for(let k=0;k<N&&state==="fly";k++){
    const prev=[ship.x,ship.y];
    const lock=beamLock(),firing=thr>.02;
@@ -1068,7 +1107,8 @@ function update(dt){
  if(state==="crash"){
   crashT+=dt;
   if(crashTip&&!exploded){const target=tipDir*1.75;ship.a+=(target-norm(ship.a))*Math.min(1,5*dt);ship.y+=8*dt;if(crashT>.6)explode();}
-  if(crashT>1.9&&!resultShown){resultShown=true;
+  if(school){if(crashT>1.3)schoolReset();}
+  else if(crashT>1.9&&!resultShown){resultShown=true;
    if(!ghostSaved){ghostSaved=true;tryGhost();}
    $("rBoard").innerHTML="";$("rTitle").textContent="Wrecked";$("rMain").textContent=mode==="career"?"Relaunch":"Retry";
    if(L.run==="deep"){const why=$("rText").textContent;finishRun();state="crash";resultShown=true;$("rTitle").textContent="Cave Run Over";$("rText").textContent=why+" "+lastRun.text;$("rMain").textContent="Dive Again";}
@@ -1076,7 +1116,8 @@ function update(dt){
    $("result").style.display="flex";}
  }
  if(state==="won"){wonT+=dt;if(wonT>.9&&!resultShown){resultShown=true;$("rTitle").textContent="Challenge Clear";
-  if(lastRun){$("rTitle").textContent=L.name+" Complete";$("rText").textContent=lastRun.text;$("rMain").textContent="Run Again";setTimeout(()=>{const t=$("rTag");if(t)try{t.focus();}catch(e){}},60);}
+  if(school){$("rBoard").innerHTML="";$("rTitle").textContent="Flight School Clear";$("rText").textContent="You know every control now. The first mission is the same thing with three pods.";$("rMain").textContent="First Mission";}
+  else if(lastRun){$("rTitle").textContent=L.name+" Complete";$("rText").textContent=lastRun.text;$("rMain").textContent="Run Again";setTimeout(()=>{const t=$("rTag");if(t)try{t.focus();}catch(e){}},60);}
   else{$("rBoard").innerHTML="";$("rText").textContent=(targets.length?"Every target knocked down. ":"")+CHALLENGES[li].name+" done in "+elapsed.toFixed(1)+"s. Best "+save.best[li].toFixed(1)+"s. "+lastStars;
   $("rMain").textContent=CHALLENGES[li+1]&&!CHALLENGES[li+1].run?"Next":"Play Again";}$("rSkip").style.display="none";$("result").style.display="flex";}}
  const sp=Math.hypot(ship.vx,ship.vy),f=1-Math.exp(-(4+sp/40)*dt);cam.x+=(ship.x-cam.x)*f;cam.y+=(ship.y-cam.y)*f;
@@ -1153,7 +1194,8 @@ function drawPodKind(o,sz){const K=KIND[o.k];if(!K)return;
 
 /* edge arrow to the next thing: nearest ore, or the reactor when carrying */
 function drawGoalArrow(){if(mode!=="challenge"||!LIVE()||L.run==="deep"||L.run==="dodge")return;let t=null,col="#00e5ff",bd=1e9;
- if(chain.length){if(reactor&&reactor.hp>0){t=reactor;col="#ff2bd6";}else if(targets.length){for(const q of targets)if(!q.down){const e=Math.hypot(q.x-ship.x,q.y-ship.y);if(e<bd){bd=e;t=q;}}col="#ffd400";}else if(!L.noDeliver){const h=homePad();t={x:(h.x1+h.x2)/2,y:h.y-40};col="#2bff9a";}}
+ if(school){t=schoolGoal();col="#ffd400";}
+ else if(chain.length){if(reactor&&reactor.hp>0){t=reactor;col="#ff2bd6";}else if(targets.length){for(const q of targets)if(!q.down){const e=Math.hypot(q.x-ship.x,q.y-ship.y);if(e<bd){bd=e;t=q;}}col="#ffd400";}else if(!L.noDeliver){const h=homePad();t={x:(h.x1+h.x2)/2,y:h.y-40};col="#2bff9a";}}
  else for(const o of ore)if(!o.got&&!o.loose){const e=Math.hypot(o.x-ship.x,o.y-ship.y);if(e<bd){bd=e;t=o;}}
  if(!t)return;const fs=L.flip?-1:1,dx=(t.x-cam.x)*scale,dy=(t.y-cam.y)*scale*fs;if(Math.abs(dx)<W/2-10&&dy>-H/2+75&&dy<H/2-10)return;
  const k=Math.min((W/2-30)/Math.max(1,Math.abs(dx)),(H/2-150)/Math.max(1,Math.abs(dy)));ctx.save();ctx.translate(W/2+dx*k,H/2+dy*k);ctx.rotate(Math.atan2(dy,dx));ctx.globalAlpha=.65+.3*Math.sin(time*6);ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=10*GL;ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-7,-8);ctx.lineTo(-3,0);ctx.lineTo(-7,8);ctx.closePath();ctx.fill();ctx.restore();}
@@ -1301,7 +1343,7 @@ function draw(){
  const vx0=cam.x-W/2/scale-20,vx1=cam.x+W/2/scale+20,vy0=cam.y-H/2/scale-20,vy1=cam.y+H/2/scale+20;
  ctx.lineWidth=1;ctx.lineJoin="round";
  drawRock(vx0,vx1,vy0,vy1);
- drawCave(vx0,vx1,vy0,vy1);drawPads();drawMachines(vx0,vx1,vy0,vy1);drawTargets();drawAim();drawPows();drawOre();drawParticles();drawGhost();drawShip();drawAlien();
+ drawCave(vx0,vx1,vy0,vy1);drawPads();drawMachines(vx0,vx1,vy0,vy1);drawTargets();drawSchool();drawAim();drawPows();drawOre();drawParticles();drawGhost();drawShip();drawAlien();
  ctx.setTransform(dpr,0,0,dpr,0,0);drawHomeArrow();drawGoalArrow();drawAlienArrow();
  if(sdT>=0){const n=Math.ceil(sdT),f=sdT-Math.floor(sdT);ctx.textAlign="center";ctx.fillStyle="#ff3b5c";ctx.shadowColor="#ff3b5c";ctx.shadowBlur=20*GL;
   ctx.font="15px monospace";ctx.fillText("SELF DESTRUCT",W/2,H/2-150);ctx.font=""+Math.round(56+f*30)+"px monospace";ctx.globalAlpha=.4+f*.6;ctx.fillText(String(n),W/2,H/2-70);ctx.globalAlpha=1;ctx.shadowBlur=0;}
@@ -1322,7 +1364,7 @@ let hudT=0;
 function hud(dt){
  hudT+=dt;if(hudT<.1)return;hudT=0;
  if(mode==="career"){$("lvl").textContent=PL.name+" in "+SHIPS[shipK].name+" "+shipUp+"/10";$("cargo").textContent="BANK "+save.career.bank+"  TOW "+chain.length+"/"+ST.hitch+(chain.length>ST.hitch?" OVERLOAD":"");$("cargo").style.color=chain.length>ST.hitch?"#ff2b6a":"";}
- else if(L.run){$("lvl").textContent=L.name+" ("+PL.name+")";$("cargo").textContent=L.run==="deep"?"DEPTH "+(cave.best/10).toFixed(0)+" m":"TIME "+fmtT(elapsed)+(L.run==="rush"?"  ORE "+deposited+"/"+ore.length:"  SNAGGED "+hooks)+(chain.length>ST.hitch?" OVERLOAD":"");$("cargo").style.color=chain.length>ST.hitch?"#ff2b6a":"";}
+ else if(L.run){$("lvl").textContent=L.name+" ("+PL.name+")";$("cargo").textContent=school?"LESSON "+Math.min(LESSONS.length,school.i+1)+"/"+LESSONS.length:L.run==="deep"?"DEPTH "+(cave.best/10).toFixed(0)+" m":"TIME "+fmtT(elapsed)+(L.run==="rush"?"  ORE "+deposited+"/"+ore.length:"  SNAGGED "+hooks)+(chain.length>ST.hitch?" OVERLOAD":"");$("cargo").style.color=chain.length>ST.hitch?"#ff2b6a":"";}
  else{$("lvl").textContent=L.name+" ("+PL.name+")";$("cargo").textContent=reactor?"REACTOR "+Math.max(0,reactor.hp)+"/"+reactor.hp0+"  TIME "+fmtT(elapsed):targets.length?"TARGETS "+targets.filter(t=>t.down).length+"/"+targets.length+"  TIME "+fmtT(elapsed):(chain.length?"POD HOOKED, ":"")+deposited+"/"+ore.length+" home";}
  $("grav").textContent="G "+(gEff()/10).toFixed(1);
  $("fuel").style.width=Math.round(fuel/ST.fuel*100)+"%";$("fuelbar").className=fuel<ST.fuel*.2?"low":"";
@@ -1376,11 +1418,11 @@ window.addEventListener("resize",resize);
 
 let lastCh=-1;
 function pilLabel(){$("pilBtn").textContent="Pilot: "+PILOTS[save.career.pilot].name;}
-function buildMenu(){pilLabel();$("musBtn").textContent="Music: "+(save.music===false?"OFF":"ON");
+function buildMenu(){pilLabel();$("schoolSub").textContent=save.school?"Done. Fly it again any time":"New here? Learn every control in a few minutes";$("musBtn").textContent="Music: "+(save.music===false?"OFF":"ON");
  const c=save.career;$("careerSub").textContent="Bank "+c.bank+" ore | Progress "+(c.up.reduce((a,b)=>a+b,0)+c.pup.reduce((a,b)=>a+b,0))+"/60";
  const g=$("levels");g.innerHTML="";
  const rg=$("runs");rg.innerHTML="";$("tagIn").value=save.tag||"";
- CHALLENGES.forEach((lv,i)=>{if(!lv.run)return;const b=document.createElement("button");b.className="btn";const pb=save.runBest[lv.board];
+ CHALLENGES.forEach((lv,i)=>{if(!lv.run||lv.run==="school")return;const b=document.createElement("button");b.className="btn";const pb=save.runBest[lv.board];
   b.innerHTML=lv.name+"<small>"+(pb?"Best "+(lv.run==="deep"?(pb/10).toFixed(0)+" m":lv.run==="rush"?Math.floor(pb/100000)+" ore "+fmtT((99999-pb%100000)/10):fmtT((99999-pb)/10)):lv.run==="rush"?"Haul 10 ore, fastest wins":lv.run==="deep"?"One life, how deep can you go":"Reach the far pad, touch nothing")+"</small>";
   b.onclick=()=>{initAudio();loadChallenge(i);};rg.appendChild(b);});
  const last=CHALLENGES.findIndex(c=>c.run);let cur=-1;for(let i=0;i<last;i++)if(levelOpen(i)&&!save.best[i]){cur=i;break;}
@@ -1424,9 +1466,11 @@ $("pilBtn").onclick=()=>{save.career.pilot=(save.career.pilot+1)%PILOTS.length;s
 $("rSkip").onclick=()=>{save.skip[li+1]=1;store();loadChallenge(li+1);};
 $("reelBtn").addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();cycleRope();});
 $("ghostBtn").onclick=()=>{save.ghost=!save.ghost;store();ghostLabel();};
+$("schoolBtn").onclick=()=>{initAudio();loadChallenge(CHALLENGES.findIndex(c=>c.run==="school"));};
 $("careerBtn").onclick=()=>{initAudio();loadCareer();};
 $("rMain").onclick=()=>{initAudio();
  if(mode==="career"){applyShip();resetRun();toast("Relaunched from home");}
+ else if(state==="won"&&school)loadChallenge(0);
  else if(state==="won"&&!L.run&&CHALLENGES[li+1]&&!CHALLENGES[li+1].run)loadChallenge(li+1);else loadChallenge(li);};
 
 resize();loadChallenge(0);openMenu();

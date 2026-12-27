@@ -1,0 +1,1 @@
+2026-12-26, v2026.12.26. Created Rivertown, a city growing game. Added marathon mode and fixed rail depot placement beside existing track. Added building ages, transit, an airport, looks, festivals and a longer story.

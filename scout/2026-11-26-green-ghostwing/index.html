@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Ghost Wing</title>
-<!-- GREEN PHONE EDIT: v3 adds a helicopter door gunner, an airfield SAM battery, parked aircraft, enemy delta wing attack drones and FPV quadcopters, two Hold the Field defense missions, and an escort slot with a wingman drone or strike drones. v2 adds a tabbed hangar menu with five aircraft (stealth, bomber, fighter, classic prop, helicopter), payload and defense loadouts, and runway takeoff and landing. v1 Ghost Wing, a retro stealth strike flight game built on the Polygon Starfighter engine (MobbyHill tilt mapping, paper and ink wireframe renderer, laser pool, debris). Low resolution pixel render, tilt to fly, radar bubbles, bombs, flares, landing. -->
+<!-- GREEN PHONE EDIT: v4 adds Wide and Flyby outside views, an eleven mission campaign with chained objectives (strike, gate runs, convoys, trains, recon photos, pilot rescue, enemy airbase), four terrain biomes, and rearming by landing at base. v3 adds a helicopter door gunner, an airfield SAM battery, parked aircraft, enemy delta wing attack drones and FPV quadcopters, two Hold the Field defense missions, and an escort slot with a wingman drone or strike drones. v2 adds a tabbed hangar menu with five aircraft (stealth, bomber, fighter, classic prop, helicopter), payload and defense loadouts, and runway takeoff and landing. v1 Ghost Wing, a retro stealth strike flight game built on the Polygon Starfighter engine (MobbyHill tilt mapping, paper and ink wireframe renderer, laser pool, debris). Low resolution pixel render, tilt to fly, radar bubbles, bombs, flares, landing. -->
 <style>
 :root{--panel:#eceae3;--panel2:#dedbd1;--edge:#9d9a8f;--ink:#2e3338;--ink2:#5f6469;--yellow:#f2c230;--red:#c8362b;--blue:#2a62b0;--green:#3f8a3f;--orange:#d2601a;
   --ui:"Roboto Condensed","Arial Narrow","sans-serif-condensed",system-ui,sans-serif}
@@ -127,7 +127,6 @@ body.playing .plate{display:none}
 .plate span{font-size:11px;font-weight:900;color:var(--ink2);letter-spacing:.5px}
 @media (orientation:portrait){.plate{top:10px;bottom:auto}}
 </style>
-<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -212,14 +211,13 @@ body.playing .plate{display:none}
   </div>
   <div class="tab" id="tab-settings">
     <div class="row">Steering<div class="seg" id="segSteer"><button data-v="tilt">Tilt</button><button data-v="buttons">Buttons</button></div></div>
-    <div class="row">View<div class="seg" id="segView"><button data-v="cockpit">Cockpit</button><button data-v="chase">Chase</button></div></div>
+    <div class="row">View<div class="seg" id="segView"><button data-v="cockpit">Cockpit</button><button data-v="chase">Chase</button><button data-v="wide">Wide</button><button data-v="flyby">Flyby</button></div></div>
     <div class="row">Pixels<div class="seg" id="segPix"><button data-v="retro">Retro</button><button data-v="crisp">Crisp</button><button data-v="full">Full</button></div></div>
     <div class="row">Invert pitch<div class="seg" id="segInv"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
     <div class="row">Tilt sensitivity<input type="range" id="sens" min="0.5" max="2" step="0.1"></div>
     <div class="row">Sound<div class="seg" id="segSnd"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   </div>
   <div class="mrow"><div class="selline" id="selline"></div><button class="go" id="flyBtn">TAKE OFF</button></div>
-  <div id="mtgSealContainer"></div>
 </div>
 <div class="plate" id="plate"><span id="plateRole"></span><b id="plateName"></b></div>
 
@@ -239,6 +237,8 @@ body.playing .plate{display:none}
 const DEF={steer:'tilt',view:'cockpit',pix:'retro',invPitch:false,sens:1,sound:true,mission:0,done:{},ac:0,pay:0,def:0,esc:0,tab:'mission'};
 let S=Object.assign({},DEF);
 try{const s=JSON.parse(localStorage.getItem('gw_settings')||'null');if(s)S=Object.assign(S,s);}catch(e){}
+// GREEN PHONE EDIT: v4 new campaign, so old mission progress is cleared once
+if(S.camp!==4){S.camp=4;S.done={};S.mission=0;}
 if(!S.done)S.done={};
 function saveS(){try{localStorage.setItem('gw_settings',JSON.stringify(S));}catch(e){}}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -281,6 +281,14 @@ function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a
 
 // GREEN PHONE EDIT: terrain heightfield. rolling plains, ridges you can hide behind, flattened pads for the base and targets
 let SEED=1,FLAT=[];
+// GREEN PHONE EDIT: v4 biomes. light palettes, different ground shapes
+const BIOMES={
+  valley:{th:0.36,amp:560,terrace:false,sky:0xe9eee8,wire:0x6f7a62,c:[0xdbe6c9,0xd2d6b9,0xd9d1c1,0xf7f7f3]},
+  desert:{th:0.42,amp:420,terrace:false,sky:0xf2ede3,wire:0x9a7a52,c:[0xeedfc0,0xe4cca4,0xd8b98f,0xf4e8d2]},
+  mesa:{th:0.38,amp:480,terrace:true,sky:0xf4ece5,wire:0x8f5e46,c:[0xeedac7,0xe0b9a0,0xcf977b,0xecd6c3]},
+  alpine:{th:0.30,amp:820,terrace:false,sky:0xebf0f5,wire:0x6b7680,c:[0xdfe8d5,0xd0d7cd,0xe6eaee,0xffffff]}
+};
+let BIOME=BIOMES.valley;
 function hash(x,z){const h=Math.sin(x*127.1+z*311.7+SEED*17.13)*43758.5453;return h-Math.floor(h);}
 function vnoise(x,z){
   const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi,u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
@@ -291,7 +299,8 @@ function H(x,z){
   let n=0,amp=1,f=1/950;
   for(let o=0;o<4;o++){n+=vnoise(x*f,z*f)*amp;amp*=0.5;f*=2.07;}
   n/=1.875;
-  let h=Math.pow(Math.max(0,n-0.36)/0.64,1.5)*560;
+  let h=Math.pow(Math.max(0,n-BIOME.th)/(1-BIOME.th),1.5)*BIOME.amp;
+  if(BIOME.terrace){const t=Math.floor(h/70)*70,f=(h-t)/70;h=t+70*Math.pow(f,5);}
   for(let i=0;i<FLAT.length;i++){
     const p=FLAT[i],dx=x-p.x,dz=z-p.z,d=Math.sqrt(dx*dx+dz*dz);
     if(d<p.r+260){const k=clamp((d-p.r)/260,0,1);h*=k*k*(3-2*k);}
@@ -307,6 +316,11 @@ const tFill=new THREE.Mesh(tGeo,new THREE.MeshBasicMaterial({vertexColors:true,p
 const tWire=new THREE.Mesh(tGeo,new THREE.MeshBasicMaterial({color:0x6f7a62,wireframe:true}));
 terrain.add(tFill,tWire);scene.add(terrain);
 const C_LOW=new THREE.Color(0xdbe6c9),C_MID=new THREE.Color(0xd2d6b9),C_HI=new THREE.Color(0xd9d1c1),C_TOP=new THREE.Color(0xf7f7f3),cc=new THREE.Color();
+function applyBiome(name){
+  BIOME=BIOMES[name]||BIOMES.valley;
+  C_LOW.setHex(BIOME.c[0]);C_MID.setHex(BIOME.c[1]);C_HI.setHex(BIOME.c[2]);C_TOP.setHex(BIOME.c[3]);
+  tWire.material.color.setHex(BIOME.wire);renderer.setClearColor(BIOME.sky,1);scene.fog.color.setHex(BIOME.sky);
+}
 let tKey='';
 function updateTerrain(px,pz,force){
   const ox=Math.round(px/TC)*TC,oz=Math.round(pz/TC)*TC,key=ox+','+oz;
@@ -502,16 +516,21 @@ function noise(dur,vol){
 function buzz(ms){try{if(navigator.vibrate)navigator.vibrate(ms);}catch(e){}}
 
 // GREEN PHONE EDIT: missions. each one is a seed plus how many targets and radar sites
+// GREEN PHONE EDIT: v4 campaign. each mission is a chain of objectives, then you land back at base
 const MISSIONS=[
-  {name:'First Shadow',brief:'One fuel depot sits past a short line of radar posts. Follow the low ground, drop one bomb, come home.',targets:1,sites:3,dist:2600,fighters:1,seed:11},
-  {name:'Valley Run',brief:'Two supply depots at the end of a long valley. The radar posts sit on the high ground, so stay in the floor of the valley.',targets:2,sites:6,dist:3200,fighters:2,seed:23},
-  {name:'Ridge Line',brief:'A comms bunker behind a wall of ridges. Climbing over them lights you up. Find the gaps.',targets:1,sites:8,dist:3800,fighters:2,seed:37},
-  {name:'Twin Pads',brief:'Two launch pads far apart. The posts on the way have overlapping coverage. Strafe a post if you have to, but every shot raises your signature.',targets:2,sites:10,dist:4000,fighters:3,seed:48},
-  {name:'Deep Strike',brief:'Three targets deep in defended country. Fighters are already on alert. Bring every flare home.',targets:3,sites:13,dist:4400,fighters:4,seed:59},
-  {name:'Last Light',brief:'The heaviest radar net yet, four targets, and a long way home. Fly like you are not there.',targets:4,sites:16,dist:4800,fighters:4,seed:71},
+  {name:'First Shadow',biome:'valley',brief:'One fuel depot past a short line of radar posts. Follow the low ground, drop one bomb, come home.',obj:[{t:'strike',n:1,dist:2600}],targets:1,sites:3,fighters:1,seed:11},
+  {name:'Canyon Run',biome:'desert',brief:'Thread a line of gates down a dry canyon, then hit the pump station at the far end. Stay low and the radar never sees you.',obj:[{t:'gates',n:10,dist:2200},{t:'strike',n:1,dist:900}],targets:1,sites:5,fighters:1,seed:23},
+  {name:'Road Block',biome:'mesa',brief:'A supply convoy is crossing the mesas. Stop every truck before it reaches the far end of the road.',obj:[{t:'convoy',dist:2600}],targets:2,sites:6,fighters:2,seed:31},
+  {name:'Eyes Only',biome:'alpine',brief:'Photograph three sites in the mountains by flying low past each beacon, then bomb the bunker the photos found.',obj:[{t:'recon',n:3,dist:2600},{t:'strike',n:1,dist:1400}],targets:1,sites:8,fighters:2,seed:43},
+  {name:'Downed Pilot',biome:'valley',brief:'A pilot went down behind the ridges. Take the helicopter, set down beside the yellow smoke, hold still while he climbs aboard, and bring him home.',obj:[{t:'rescue',dist:3000}],targets:0,sites:6,fighters:1,seed:53,forceHeli:true},
+  {name:'Iron Horse',biome:'desert',brief:'An armored train is heading for the depot. Wreck the engine before it gets there. The cars do not matter.',obj:[{t:'train',dist:2800}],targets:1,sites:7,fighters:2,seed:61},
+  {name:'Ridge Line',biome:'alpine',brief:'Gates through a high pass, then two radar control huts on the other side. Climbing over the peaks lights you up.',obj:[{t:'gates',n:8,dist:1800},{t:'strike',n:2,dist:1600}],targets:2,sites:10,fighters:3,seed:73},
+  {name:'Hornet Nest',biome:'mesa',brief:'Knock out the fuel farm, then wreck the jets parked at the enemy airbase before they can all get up. Land and rearm between runs if you need to.',obj:[{t:'strike',n:1,dist:2200},{t:'airbase',dist:2000}],targets:5,sites:11,fighters:3,seed:79},
+  {name:'Deep Strike',biome:'alpine',brief:'Photograph two sites, stop a convoy on the mountain road, then destroy two bunkers. Long way in, long way home.',obj:[{t:'recon',n:2,dist:2200},{t:'convoy',dist:1800},{t:'strike',n:2,dist:1800}],targets:2,sites:14,fighters:4,seed:89},
+  {name:'Last Light',biome:'desert',brief:'Everything at once. A gate run, the train, the enemy airbase, and two last targets. The heaviest radar net yet.',obj:[{t:'gates',n:8,dist:1500},{t:'train',dist:1800},{t:'airbase',dist:1900},{t:'strike',n:2,dist:1500}],targets:6,sites:16,fighters:4,seed:97},
   // GREEN PHONE EDIT: v3 defense missions. protect the planes parked at your own airfield
-  {name:'Hold the Field',brief:'Delta wing attack drones are coming for the planes parked at your airfield. The SAM battery will catch some of them. The rest are yours. When the last wave is down, land.',type:'defend',waves:[[3,0],[4,2],[5,3],[6,5]],targets:0,sites:0,dist:0,fighters:0,seed:83},
-  {name:'Swarm',brief:'Cheap FPV quadcopters mixed in with delta drones. The SAM battery cannot track the small ones. Stay close to home, and a helicopter door gunner helps a lot here.',type:'defend',waves:[[2,4],[3,6],[4,8],[5,10],[6,12]],targets:0,sites:0,dist:0,fighters:0,seed:97}
+  {name:'Hold the Field',brief:'Delta wing attack drones are coming for the planes parked at your airfield. The SAM battery will catch some of them. The rest are yours. When the last wave is down, land.',type:'defend',biome:'valley',waves:[[3,0],[4,2],[5,3],[6,5]],targets:0,sites:0,dist:0,fighters:0,seed:83},
+  {name:'Swarm',brief:'Cheap FPV quadcopters mixed in with delta drones. The SAM battery cannot track the small ones. Stay close to home, and a helicopter door gunner helps a lot here.',type:'defend',biome:'desert',waves:[[2,4],[3,6],[4,8],[5,10],[6,12]],targets:0,sites:0,dist:0,fighters:0,seed:101}
 ];
 
 // GREEN PHONE EDIT: world objects that get rebuilt per mission
@@ -599,29 +618,109 @@ const FL_GEO=new THREE.OctahedronGeometry(1.4);
 const BM_GEO=new THREE.CylinderGeometry(0.5,0.5,2.6,6);BM_GEO.rotateX(Math.PI/2);
 
 let M=null,mIndex=0;
+// GREEN PHONE EDIT: v4 objective words for the menu and HUD
+function objLabel(o){
+  return o.t==='strike'?'Destroy '+o.n+(o.n>1?' targets':' target'):o.t==='gates'?'Fly the '+o.n+' gates':o.t==='convoy'?'Stop the convoy':o.t==='recon'?'Photograph '+o.n+' sites':o.t==='rescue'?'Pick up the downed pilot':o.t==='train'?'Stop the train':'Wreck the enemy airbase';
+}
+// GREEN PHONE EDIT: v4 ground vehicles and objective props
+function buildTruck(){
+  const g=new THREE.Group(),l=0x8a4a12,c=0xf6dca5;
+  g.add(W(new THREE.BoxGeometry(3,3,3).translate(0,1.8,-4),l,0xffffff));
+  g.add(W(new THREE.BoxGeometry(3.4,3.8,7).translate(0,2.2,1.2),l,c));
+  return g;
+}
+function buildEngine(){
+  const g=new THREE.Group(),l=0x8a4a12;
+  g.add(W(new THREE.BoxGeometry(4,4,12).translate(0,2.6,0),l,0xf6dca5));
+  g.add(W(new THREE.BoxGeometry(4.2,3,3.5).translate(0,5.8,3.5),l,0xffffff));
+  g.add(W(new THREE.CylinderGeometry(0.7,0.9,2.4,6).translate(0,5.6,-4),l,0xffffff));
+  return g;
+}
+function buildCar(){const g=new THREE.Group();g.add(W(new THREE.BoxGeometry(3.8,3.6,10).translate(0,2.4,0),0x8a4a12,0xffffff));return g;}
+function lineOnGround(a,b,color,off){
+  const pts=[],n=Math.max(2,Math.ceil(a.distanceTo(b)/25));
+  for(let i=0;i<=n;i++){const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;pts.push(V(x+(off?off.x:0),H(x,z)+0.8,z+(off?off.z:0)));}
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:color}));
+}
+let objs=[],oi=0,rearmT=0;
 function genMission(i){
   mIndex=i;M=MISSIONS[i];rng=mulberry(M.seed*7919);SEED=M.seed;
   scene.remove(world);world=new THREE.Group();scene.add(world);
   targets=[];sites=[];fighters=[];missiles=[];flares=[];bombs=[];
-  // GREEN PHONE EDIT: targets fan out ahead of the base, north is minus z
-  const tp=[];
-  for(let k=0;k<M.targets;k++){
-    let x,z,ok=false,tries=0;
-    while(!ok&&tries<60){tries++;const a=(rng()-0.5)*1.3,d=M.dist*(0.8+rng()*0.35);x=Math.sin(a)*d;z=-Math.cos(a)*d;ok=tp.every(p=>Math.hypot(p.x-x,p.z-z)>900);}
-    tp.push({x:x,z:z});
-  }
-  FLAT=[{x:0,z:0,r:420}].concat(tp.map(p=>({x:p.x,z:p.z,r:110})));
+  applyBiome(M.biome);objs=[];oi=0;
+  // GREEN PHONE EDIT: v4 lay the objectives out as a route heading north, each one further out than the last
+  const tp=[],anchors=[];
+  let ax=0,az=0,hd=0;
+  (M.obj||[]).forEach(o=>{hd=clamp(hd+(rng()-0.5)*1.1,-1.1,1.1);const d=o.dist*(0.85+rng()*0.3);const px=ax,pz=az;ax+=Math.sin(hd)*d;az-=Math.cos(hd)*d;anchors.push({x:ax,z:az,hd:hd,px:px,pz:pz});tp.push({x:ax,z:az});});
+  FLAT=[{x:0,z:0,r:420}];
+  const strikePts=[];
+  (M.obj||[]).forEach((o,k)=>{
+    const a=anchors[k];
+    if(o.t==='strike'){const pts=[];for(let n=0;n<o.n;n++){let x,z,tries=0;do{tries++;const r=n===0?0:rnd(350,600)*1,ang=rng()*6.283;x=a.x+Math.cos(ang)*r;z=a.z+Math.sin(ang)*r;}while(tries<30&&pts.some(p=>Math.hypot(p.x-x,p.z-z)<300));pts.push({x:x,z:z});FLAT.push({x:x,z:z,r:110});}strikePts[k]=pts;}
+    if(o.t==='airbase')FLAT.push({x:a.x,z:a.z,r:320});
+    if(o.t==='rescue')FLAT.push({x:a.x,z:a.z,r:70});
+  });
   world.add(buildBase());
-  tp.forEach(p=>{const m=buildTarget();m.position.set(p.x,0,p.z);m.rotation.y=rng()*6;world.add(m);targets.push({m:m,p:V(p.x,6,p.z),alive:true,hp:400});});
-  // GREEN PHONE EDIT: radar posts. most guard the approach, the rest ring the targets. many sit on high ground
-  for(let k=0;k<M.sites;k++){
+  (M.obj||[]).forEach((o,k)=>{
+    const a=anchors[k],ob={t:o.t,n:o.n||0,label:objLabel(o),done:false,active:false,props:[]};objs.push(ob);
+    const fx=Math.sin(a.hd),fz=-Math.cos(a.hd),rx=-fz,rz=fx;
+    if(o.t==='strike'){strikePts[k].forEach(p=>{const m=buildTarget();m.position.set(p.x,0,p.z);m.rotation.y=rng()*6;world.add(m);targets.push({m:m,p:V(p.x,6,p.z),alive:true,hp:400,obj:k,need:true,kind:'bldg',r:22});});}
+    if(o.t==='airbase'){
+      const rw=new THREE.PlaneGeometry(26,520);rw.rotateX(-Math.PI/2);const rm=W(rw,INK,0xc9c4bd);rm.position.set(a.x,0.6,a.z);rm.rotation.y=-a.hd;world.add(rm);
+      for(let n=0;n<4;n++){const m=buildFighter();m.scale.setScalar(2.2);const off=-150+n*100;const x=a.x+rx*40+fx*off,z=a.z+rz*40+fz*off;m.position.set(x,2.2,z);m.rotation.y=-a.hd+Math.PI/2;world.add(m);targets.push({m:m,p:V(x,3,z),alive:true,hp:30,obj:k,need:true,kind:'jet',r:8});}
+      const hg=new THREE.CylinderGeometry(16,16,44,8,1,false,0,Math.PI);hg.rotateZ(Math.PI/2);const hm=W(hg,RED,0xf3e3dc);hm.position.set(a.x-rx*60,0,a.z-rz*60);hm.rotation.y=-a.hd;world.add(hm);
+      ob.anchor=V(a.x,0,a.z);ob.scrambled=false;
+    }
+    if(o.t==='convoy'||o.t==='train'){
+      const half=o.t==='train'?1300:850,A0=V(a.x-rx*half,0,a.z-rz*half),B0=V(a.x+rx*half,0,a.z+rz*half);
+      if(o.t==='train'){world.add(lineOnGround(A0,B0,0x5f6469,V(rx*1.5,0,rz*1.5)));world.add(lineOnGround(A0,B0,0x5f6469,V(-rx*1.5,0,-rz*1.5)));}
+      else world.add(lineOnGround(A0,B0,0xb08a5a));
+      const end=new THREE.Mesh(new THREE.CylinderGeometry(3,3,40,6,1,true),new THREE.MeshBasicMaterial({color:RED,wireframe:true}));end.position.set(B0.x,H(B0.x,B0.z)+20,B0.z);world.add(end);
+      ob.A=A0;ob.B=B0;ob.len=A0.distanceTo(B0);ob.spd=o.t==='train'?20:14;
+      const n=o.t==='train'?5:5;
+      for(let v=0;v<n;v++){
+        const kind=o.t==='train'?(v===0?'engine':'car'):'truck';
+        const m=kind==='engine'?buildEngine():kind==='car'?buildCar():buildTruck();world.add(m);
+        targets.push({m:m,p:V(),alive:true,hp:kind==='engine'?60:kind==='car'?25:20,obj:k,need:kind!=='car',kind:kind,r:kind==='truck'?6:8,s:150-v*(o.t==='train'?14:30)});
+      }
+    }
+    if(o.t==='gates'){
+      ob.rings=[];
+      for(let n=1;n<=o.n;n++){
+        const f=n/(o.n+1),cx=a.px+(a.x-a.px)*f,cz=a.pz+(a.z-a.pz)*f,dx=a.x-a.px,dz=a.z-a.pz,L=Math.hypot(dx,dz),px=-dz/L,pz=dx/L;
+        let bx=cx,bz=cz,bh=1e9;for(let s=-4;s<=4;s++){const x=cx+px*s*60,z=cz+pz*s*60,h=H(x,z);if(h<bh){bh=h;bx=x;bz=z;}}
+        const ring=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.TorusGeometry(26,1.8,4,18),1),new THREE.LineBasicMaterial({color:0xd2601a}));
+        ring.position.set(bx,bh+42,bz);ring.rotation.y=Math.atan2(dx,dz);world.add(ring);ob.rings.push({m:ring,p:ring.position,passed:false});
+      }
+      ob.ri=0;
+    }
+    if(o.t==='recon'){
+      ob.pts=[];
+      for(let n=0;n<o.n;n++){const ang=rng()*6.283,r=n===0?0:rnd(400,700),x=a.x+Math.cos(ang)*r,z=a.z+Math.sin(ang)*r,y=H(x,z);
+        const b=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(5,5,240,6,1,true)),new THREE.LineBasicMaterial({color:0xd2601a,transparent:true,opacity:0.6}));b.position.set(x,y+120,z);world.add(b);
+        const tent=W(new THREE.ConeGeometry(6,6,4).translate(0,3,0),0x8a4a12,0xf6dca5);tent.position.set(x,y,z);world.add(tent);
+        ob.pts.push({m:b,p:V(x,y,z),done:false,t:0});}
+    }
+    if(o.t==='rescue'){
+      const y=H(a.x,a.z),g=new THREE.Group();
+      g.add(W(new THREE.BoxGeometry(0.9,1.8,0.6).translate(0,0.9,0),INK,0xf2c230));g.add(W(new THREE.OctahedronGeometry(0.45).translate(0,2.2,0),INK,0xffffff));
+      const chute=new THREE.SphereGeometry(5,8,3,0,Math.PI*2,0,Math.PI/2);chute.scale(1,0.35,1);chute.translate(7,0,2);g.add(new THREE.LineSegments(new THREE.EdgesGeometry(chute),new THREE.LineBasicMaterial({color:0xd2601a})));
+      g.position.set(a.x,y,a.z);world.add(g);
+      const smoke=new THREE.Mesh(new THREE.OctahedronGeometry(3),new THREE.MeshBasicMaterial({color:0xf2c230,fog:false,wireframe:true}));smoke.position.set(a.x,y+10,a.z);world.add(smoke);
+      ob.p=V(a.x,y,a.z);ob.smoke=smoke;ob.t=0;
+    }
+  });
+  objs.forEach(o=>setObjVisible(o,false));
+  moveVehicles(0);
+  // GREEN PHONE EDIT: radar posts. most guard the approach, the rest ring the objectives. many sit on high ground
+  for(let k=0;k<(tp.length?M.sites:0);k++){
     let x,z,ok=false,tries=0;
     while(!ok&&tries<80){
       tries++;
       const t=tp[Math.floor(rng()*tp.length)];
       if(rng()<0.62){const f=0.25+rng()*0.7,off=(rng()-0.5)*1300;const len=Math.hypot(t.x,t.z);x=t.x*f+(-t.z/len)*off;z=t.z*f+(t.x/len)*off;}
       else{const a=rng()*6.283,d=280+rng()*380;x=t.x+Math.cos(a)*d;z=t.z+Math.sin(a)*d;}
-      ok=Math.hypot(x,z)>900&&sites.every(s=>Math.hypot(s.p.x-x,s.p.z-z)>380);
+      ok=Math.hypot(x,z)>900&&sites.every(s=>Math.hypot(s.p.x-x,s.p.z-z)>380)&&tp.every(p=>Math.hypot(p.x-x,p.z-z)>200);
       if(ok&&k%2===0){let bx=x,bz=z,bh=H(x,z);for(let n=0;n<6;n++){const cx=x+(rng()-0.5)*300,cz=z+(rng()-0.5)*300,ch=H(cx,cz);if(ch>bh){bh=ch;bx=cx;bz=cz;}}x=bx;z=bz;}
     }
     const y=H(x,z),m=buildSite();m.position.set(x,y,z);world.add(m);
@@ -667,7 +766,7 @@ function resetRun(){
   maxS=A.max*D.spdMul;hpMax=A.hp+D.hpAdd;hp=hpMax;
   bombsLeft=Math.max(Math.round(A.bombs*P.mult),M.targets+(P.type==='rocket'?3:1));
   flaresLeft=D.flares+(D.bonus?M.fighters:0);flareCool=0;bayT=0;fireT=0;gunCool=0;
-  waveIdx=0;waveGap=20;droneKills=0;dronesLeft=(E===2&&M.type!=='defend')?3:0;doorT=0;
+  waveIdx=0;waveGap=20;rearmT=0;fly.set=false;droneKills=0;dronesLeft=(E===2&&M.type!=='defend')?3:0;doorT=0;
   if(wm){wm.m.visible=true;wm.m.position.copy(pos).add(V(14,0,0));wm.m.quaternion.identity();}
   document.body.classList.toggle('hasdrones',dronesLeft>0);
   phase='strike';runT=0;detections=0;kills=0;spotted=0;lockT=0;warnT=0;landT=0;
@@ -767,8 +866,74 @@ function siteDown(s){
 function fighterDown(f,msg){f.alive=false;f.m.visible=false;boom(f.m.position,RED,4,16);blast(f.m.position,16);noise(0.5,0.25);if(msg)kills++;}
 // GREEN PHONE EDIT: v3 mission target destruction, shared by bombs, rockets, guns, the door gunner and strike drones
 function targetDown(t){
-  if(!t.alive)return;t.alive=false;t.m.scale.y=0.25;boom(t.p,0x8a4a12,8,26);blast(t.p,60,0x8a4a12);toast('TARGET DESTROYED',2);
-  if(M.type!=='defend'&&phase==='strike'&&targets.every(x=>!x.alive)){phase='home';setTimeout(()=>{if(mode==='play')toast('ALL TARGETS DOWN. LAND AT BASE',3);},1800);}
+  if(!t.alive)return;t.alive=false;t.m.scale.y=0.25;
+  const big=t.kind==='bldg';boom(t.p,0x8a4a12,big?8:4,big?26:14);blast(t.p,big?60:24,0x8a4a12);
+  toast(t.kind==='truck'?'TRUCK DOWN':t.kind==='engine'?'ENGINE DESTROYED':t.kind==='car'?'CAR DOWN':t.kind==='jet'?'JET DESTROYED':'TARGET DESTROYED',1.6);
+}
+// GREEN PHONE EDIT: v4 objectives run one at a time. finish them all, then land
+function setObjVisible(o,v){
+  if(o.rings)o.rings.forEach(r=>r.m.visible=v);
+  if(o.pts)o.pts.forEach(p=>p.m.visible=v);
+}
+function objPoint(o){
+  if(!o)return null;
+  if(o.rings){const r=o.rings[o.ri];return r?r.p:null;}
+  if(o.pts){let best=null,bd=1e9;o.pts.forEach(p=>{if(p.done)return;const d=p.p.distanceTo(pos);if(d<bd){bd=d;best=p.p;}});return best;}
+  if(o.t==='rescue')return o.p;
+  let best=null,bd=1e9;targets.forEach(t=>{if(!t.alive||t.obj!==objs.indexOf(o)||!t.need)return;const d=t.p.distanceTo(pos);if(d<bd){bd=d;best=t.p;}});return best;
+}
+function moveVehicles(dt){
+  objs.forEach((o,k)=>{
+    if(!o.A)return;
+    const engineDead=o.t==='train'&&targets.some(t=>t.obj===k&&t.kind==='engine'&&!t.alive);
+    targets.forEach(t=>{
+      if(t.obj!==k)return;
+      if(o.active&&!o.done&&t.alive&&!engineDead)t.s+=o.spd*dt;
+      const s=clamp(t.s,0,o.len),f=s/o.len,x=o.A.x+(o.B.x-o.A.x)*f,z=o.A.z+(o.B.z-o.A.z)*f;
+      t.p.set(x,H(x,z)+3,z);t.m.position.set(x,H(x,z),z);t.m.rotation.y=Math.atan2(-(o.B.x-o.A.x),-(o.B.z-o.A.z));
+      if(o.active&&!o.done&&t.alive&&t.need&&t.s>=o.len&&mode==='play')endRun(false,o.t==='train'?'The train reached the depot.':'The convoy got away.');
+    });
+  });
+}
+function stepObjectives(dt){
+  if(M.type==='defend')return;
+  moveVehicles(dt);
+  if(phase!=='strike'||mode!=='play')return;
+  const o=objs[oi];if(!o)return;
+  if(!o.active){o.active=true;setObjVisible(o,true);if(runT>1)toast(o.label.toUpperCase(),2.5);}
+  if(o.rings){
+    const r=o.rings[o.ri];
+    o.rings.forEach((g,j)=>{g.m.material.color.setHex(g.passed?0x3f8a3f:j===o.ri?0xd2601a:0xb9b6ab);});
+    if(r){r.m.rotation.z+=dt*0.6;if(r.p.distanceTo(pos)<30){r.passed=true;o.ri++;beep(660+o.ri*40,0.12,0.05,'square');toast('GATE '+o.ri+' OF '+o.rings.length,0.9);}}
+    if(o.ri>=o.rings.length)o.done=true;
+  }else if(o.pts){
+    o.pts.forEach(p=>{
+      if(p.done)return;
+      const hdst=Math.hypot(p.p.x-pos.x,p.p.z-pos.z);
+      if(hdst<160&&agl<240&&!grounded){p.t+=dt;if(p.t>1.2){p.done=true;p.m.material.color.setHex(0x3f8a3f);beep(1800,0.05,0.05);setTimeout(()=>beep(1200,0.08,0.05),70);toast('PHOTO TAKEN',1.2);}}else p.t=Math.max(0,p.t-dt);
+    });
+    if(o.pts.every(p=>p.done))o.done=true;
+  }else if(o.t==='rescue'){
+    o.smoke.rotation.y+=dt*2;o.smoke.scale.setScalar(0.8+Math.random()*0.5);
+    const hdst=Math.hypot(o.p.x-pos.x,o.p.z-pos.z);
+    if(hdst<45&&agl<12&&speed<25){o.t+=dt;if(toastT<=0)toast('HOLD STEADY',0.6);if(o.t>2.5){o.done=true;o.smoke.visible=false;toast('PILOT ABOARD',2);}}else o.t=Math.max(0,o.t-dt*0.5);
+  }else{
+    if(o.t==='airbase'&&!o.scrambled&&o.anchor.distanceTo(pos)<1800){o.scrambled=true;spawnFighter(o.anchor);spawnFighter(o.anchor);toast('JETS SCRAMBLING',1.6,true);}
+    if(targets.filter(t=>t.obj===oi&&t.need).every(t=>!t.alive))o.done=true;
+  }
+  if(o.done){
+    setObjVisible(o,false);oi++;
+    beep(523,0.12,0.05);setTimeout(()=>beep(784,0.2,0.05),130);
+    if(oi>=objs.length){phase='home';setTimeout(()=>{if(mode==='play')toast('ALL OBJECTIVES DONE. LAND AT BASE',3);},1400);}
+    else setTimeout(()=>{if(mode==='play'&&objs[oi])toast('NEXT: '+objs[oi].label.toUpperCase(),2.5);},1400);
+  }
+}
+// GREEN PHONE EDIT: v4 land and stop at your airfield mid mission to reload bombs, flares, drones and hull
+function stepRearm(dt){
+  if(phase!=='strike'||!grounded||speed>4||Math.hypot(pos.x,pos.z)>420||runT<8||M.type==='defend'){if(!grounded)rearmT=0;return;}
+  if(rearmT<0)return;
+  rearmT+=dt;if(toastT<=0)toast('REARMING',0.6);
+  if(rearmT>3){rearmT=-1;bombsLeft=Math.max(Math.round(A.bombs*P.mult),M.targets+(P.type==='rocket'?3:1));flaresLeft=D.flares+(D.bonus?M.fighters:0);hp=hpMax;if(E===2)dronesLeft=3;toast('REARMED AND REPAIRED',1.8);beep(880,0.2,0.05);}
 }
 function groundBlast(bp,BR){
   boom(bp,0xd2601a,6,20);blast(bp,BR,0xd2601a);noise(0.9,0.35);buzz(60);
@@ -972,7 +1137,7 @@ function applySettings(){
   document.body.classList.toggle('btnmode',S.steer==='buttons');
   document.body.classList.toggle('cockpitview',S.view==='cockpit');
   document.body.classList.toggle('chaseview',S.view!=='cockpit');
-  $('viewBtn').textContent=S.view==='cockpit'?'Chase':'Cockpit';
+  $('viewBtn').textContent='View: '+({cockpit:'Cockpit',chase:'Chase',wide:'Wide',flyby:'Flyby'}[S.view]||'Chase');
   if(!S.sound&&engGain)engGain.gain.value=0;
   resize();
 }
@@ -1021,7 +1186,7 @@ function paintMenu(){
   const m=MISSIONS[S.mission];
   $('mtitle').textContent=(S.mission+1)+'. '+m.name;
   $('mbrief').textContent=m.brief;
-  $('mgoal').textContent=m.type==='defend'?'Defense. Protect the six parked aircraft through '+m.waves.length+' waves of attack drones, then land.':'Take off, destroy '+m.targets+(m.targets>1?' targets':' target')+', then land back on the airfield. '+m.sites+' radar posts.';
+  $('mgoal').textContent=m.type==='defend'?'Defense. Protect the six parked aircraft through '+m.waves.length+' waves of attack drones, then land.':'Objectives: '+m.obj.map(objLabel).join(', then ')+'. Then land at base. '+m.sites+' radar posts, '+({valley:'green valleys',desert:'open desert',mesa:'red mesas',alpine:'high mountains'}[m.biome]||'')+'.'+(m.forceHeli?' Helicopter only.':'');
   $('mbest').textContent=S.done[S.mission]?'Best rating: '+S.done[S.mission]:'Not flown yet';
   paintTabs();paintHangar();paintLoadout();paintSel();
 }
@@ -1031,6 +1196,7 @@ $('flyBtn').addEventListener('click',async()=>{
   startRun(S.mission);
 });
 function startRun(i){
+  if(MISSIONS[i].forceHeli&&S.ac!==4){S.ac=4;saveS();}
   setAircraft();genMission(i);resetRun();jet.visible=true;tZero=null;chaseCam.copy(pos).add(V(0,8,30));
   $('bombBtn').innerHTML=(P.type==='rocket'?'ROCKET':'BOMB')+'<small id="bombN">'+bombsLeft+'</small>';
   document.querySelector('#slider .lbl').textContent=A.heli?'SPEED':'THROTTLE';
@@ -1070,11 +1236,13 @@ $('nextBtn').addEventListener('click',()=>startRun(Math.min(mIndex+1,MISSIONS.le
 $('retryBtn').addEventListener('click',()=>startRun(mIndex));
 $('menuBtn').addEventListener('click',toMenu);
 $('pauseBtn').addEventListener('click',()=>{if(mode!=='play')return;mode='pause';if(engGain)engGain.gain.value=0;
-  const left=targets.filter(t=>t.alive).length;$('pauseGoal').textContent=phase==='strike'?left+(left===1?' target left.':' targets left.'):'Targets down. Land at base.';$('pauseOv').style.display='flex';});
+  $('pauseGoal').textContent=M.type==='defend'?'Wave '+waveIdx+' of '+M.waves.length+'.':phase==='strike'&&objs[oi]?'Objective '+(oi+1)+' of '+objs.length+': '+objs[oi].label+'.':'All objectives done. Land at base.';$('pauseOv').style.display='flex';});
 $('resumeBtn').addEventListener('click',()=>{hideOv();mode='play';});
 $('quitBtn').addEventListener('click',toMenu);
 $('recenterBtn').addEventListener('click',recenter);
-$('viewBtn').addEventListener('click',()=>{S.view=S.view==='cockpit'?'chase':'cockpit';saveS();applySettings();painters.segView();});
+// GREEN PHONE EDIT: v4 the view button cycles cockpit, chase, wide and flyby
+const VIEWS=['cockpit','chase','wide','flyby'];
+$('viewBtn').addEventListener('click',()=>{S.view=VIEWS[(VIEWS.indexOf(S.view)+1)%VIEWS.length];fly.set=false;saveS();applySettings();painters.segView();});
 
 // GREEN PHONE EDIT: radar scope, heading up
 const rc=$('radar'),rx=rc.getContext('2d');
@@ -1100,7 +1268,11 @@ function drawRadar(){
   drones.forEach(d=>{if(!d.alive)return;const p=P(d.m.position.x,d.m.position.z);rx.fillStyle='#c8362b';rx.beginPath();rx.moveTo(p[0],p[1]-3);rx.lineTo(p[0]+3,p[1]+2);rx.lineTo(p[0]-3,p[1]+2);rx.closePath();rx.fill();});
   if(wm){const p=P(wm.m.position.x,wm.m.position.z);rx.fillStyle='#3f8a3f';rx.fillRect(p[0]-2,p[1]-2,4,4);}
   rx.restore();
-  targets.forEach(t=>{if(!t.alive)return;const p=edge(P(t.p.x,t.p.z));rx.fillStyle='#d2601a';rx.strokeStyle='#8a4a12';rx.fillRect(p[0]-3.5,p[1]-3.5,7,7);rx.strokeRect(p[0]-3.5,p[1]-3.5,7,7);});
+  const co=objs[oi];
+  if(co&&co.rings){co.rings.forEach((r,j)=>{if(r.passed)return;const p=P(r.p.x,r.p.z);rx.strokeStyle=j===co.ri?'#d2601a':'#b9b6ab';rx.beginPath();rx.arc(p[0],p[1],3,0,6.283);rx.stroke();});}
+  if(co&&co.pts){co.pts.forEach(pt=>{if(pt.done)return;const p=edge(P(pt.p.x,pt.p.z));rx.strokeStyle='#d2601a';rx.lineWidth=2;rx.beginPath();rx.arc(p[0],p[1],4,0,6.283);rx.stroke();rx.lineWidth=1;});}
+  if(co&&co.t==='rescue'&&!co.done){const p=edge(P(co.p.x,co.p.z));rx.fillStyle='#f2c230';rx.strokeStyle='#8a6d0a';rx.beginPath();rx.arc(p[0],p[1],4,0,6.283);rx.fill();rx.stroke();}
+  targets.forEach(t=>{if(!t.alive||(t.obj!==undefined&&objs[t.obj]&&!objs[t.obj].active&&t.obj>oi+0))return;const p=edge(P(t.p.x,t.p.z));rx.fillStyle='#d2601a';rx.strokeStyle='#8a4a12';rx.fillRect(p[0]-3.5,p[1]-3.5,7,7);rx.strokeRect(p[0]-3.5,p[1]-3.5,7,7);});
   if(phase==='home'){const p=edge(P(0,0));rx.fillStyle='#2a62b0';rx.beginPath();rx.arc(p[0],p[1],4,0,6.283);rx.fill();}
   rx.fillStyle='#3f8a3f';rx.beginPath();rx.moveTo(c,c-6);rx.lineTo(c+4.5,c+4);rx.lineTo(c-4.5,c+4);rx.closePath();rx.fill();
 }
@@ -1124,7 +1296,7 @@ function placeMark(p,cls,label){
 }
 
 // GREEN PHONE EDIT: main step
-const upW=V(0,1,0),chaseCam=V(),camLook=V();
+const upW=V(0,1,0),chaseCam=V(),camLook=V(),fly={set:false,p:V()};
 function step(dt){
   runT+=dt;
   const tilt=tiltInput();
@@ -1262,7 +1434,7 @@ function step(dt){
     if(b.team==='v'){}
     else if(b.team==='g'){
       for(const d of drones){if(d.alive&&segHit(b.last,bp,d.m.position,d.kind==='fpv'?3.5:5)){d.hp-=b.dmg;b.life=0;boom(bp,RED,1,3);if(d.hp<=0)droneDown(d,true);break;}}
-      if(b.life>0)for(const t of targets){if(t.alive&&segHit(b.last,bp,t.p,22)){t.hp-=b.dmg;b.life=0;boom(bp,0x8a4a12,1,2);if(t.hp<=0)targetDown(t);break;}}
+      if(b.life>0)for(const t of targets){if(t.alive&&segHit(b.last,bp,t.p,t.r||22)){t.hp-=b.dmg;b.life=0;boom(bp,0x8a4a12,1,2);if(t.hp<=0)targetDown(t);break;}}
       if(b.life>0)for(const f of fighters){if(f.alive&&segHit(b.last,bp,f.m.position,6)){f.hp-=b.dmg;b.life=0;boom(bp,RED,1,3);beep(700,0.05,0.03);if(f.hp<=0)fighterDown(f,true);break;}}
       if(b.life>0)for(const s of sites){if(s.alive&&segHit(b.last,bp,s.p,9)){s.hp-=b.dmg;b.life=0;boom(bp,RED,1,3);if(s.hp<=0)siteDown(s);break;}}
       if(b.life>0)for(const m of missiles){if(m.alive&&segHit(b.last,bp,m.m.position,4)){m.alive=false;m.m.visible=false;m.trail.visible=false;b.life=0;boom(m.m.position,INK,2,8);noise(0.3,0.15);break;}}
@@ -1327,7 +1499,7 @@ function step(dt){
     doorT-=dt;
     if(doorT<=0){const e=nearestEnemy(pos,700,true);if(e){doorT=0.22;fireT=0.8;autoShot(tmp2.copy(pos).addScaledVector(V(1,0,0).applyQuaternion(q),1.4).clone(),e,0.7,6);beep(150,0.04,0.02,'square',80);}}
   }
-  stepDrones(dt);stepSAM(dt);stepWingman(dt);stepStrikers(dt);stepWaves(dt);
+  stepDrones(dt);stepSAM(dt);stepWingman(dt);stepStrikers(dt);stepWaves(dt);stepObjectives(dt);stepRearm(dt);
   if(mode!=='play')return;
 
   // GREEN PHONE EDIT: debris and blast rings
@@ -1352,9 +1524,18 @@ function placeCamera(dt){
     jet.visible=false;
     camera.position.copy(V(A.cock[0],A.cock[1],A.cock[2]).applyQuaternion(q).add(pos));
     camera.quaternion.copy(q).multiply(tmpQ.setFromAxisAngle(NZ,bank));
+  }else if(S.view==='flyby'){
+    // GREEN PHONE EDIT: v4 flyby. the camera waits ahead of the plane, watches it pass, then jumps ahead again
+    if(mode==='play')jet.visible=true;
+    if(!fly.set||camera.position.distanceTo(pos)>Math.max(340,A.view*14)){
+      const flat=tmp.set(fwd.x,0,fwd.z).normalize(),r=tmp2.set(-flat.z,0,flat.x);
+      fly.p.copy(pos).addScaledVector(flat,Math.max(220,speed*2.2)).addScaledVector(r,(Math.random()<0.5?-1:1)*rnd(25,45)*A.view/16);
+      fly.p.y=Math.max(H(fly.p.x,fly.p.z)+6,pos.y+rnd(-12,10));fly.set=true;
+    }
+    camera.position.copy(fly.p);camera.up.set(0,1,0);camera.lookAt(pos);
   }else{
     if(mode==='play')jet.visible=true;
-    const cs=A.view/16,flat=tmp.set(fwd.x,0,fwd.z).normalize();
+    const cs=A.view/16*(S.view==='wide'?2.6:1),flat=tmp.set(fwd.x,0,fwd.z).normalize();
     const want=tmp2.copy(pos).addScaledVector(flat,-24*cs).addScaledVector(upW,7*cs).addScaledVector(fwd,-4);
     const gh=H(want.x,want.z)+4;if(want.y<gh)want.y=gh;
     chaseCam.lerp(want,1-Math.exp(-dt*6));
@@ -1380,7 +1561,8 @@ function paintHud(dt){
   else if(maxMeter>0.05)st='RADAR SWEEP, GET LOW';
   else if(M.type==='defend'&&phase==='strike'){const inb=drones.filter(d=>d.alive).length+spawnQ.length;st='WAVE '+waveIdx+' OF '+M.waves.length+'   '+inb+' INBOUND   SAM '+(sam?sam.ammo:0);hot=inb>0;}
   else if(phase==='home')st=grounded?'ROLL TO A STOP':'RETURN TO BASE, LAND';
-  else if(grounded)st=A.heli?'PULL BACK TO LIFT OFF':'ON THE RUNWAY';
+  else if(grounded&&runT<8)st=A.heli?'PULL BACK TO LIFT OFF':'ON THE RUNWAY';
+  else if(objs[oi])st=(oi+1)+' OF '+objs.length+': '+objs[oi].label.toUpperCase();
   status.textContent=st;status.className='status'+(hot?' hot':'');
   hudT-=dt;
   if(hudT<=0){
@@ -1394,7 +1576,7 @@ function paintHud(dt){
   }
   // GREEN PHONE EDIT: objective marker, nearest live target or the base
   let goal=null,label='';
-  if(phase==='strike'){let best=1e9;targets.forEach(t=>{if(!t.alive)return;const d=t.p.distanceTo(pos);if(d<best){best=d;goal=t.p;}});if(goal)label='TARGET '+(best/1000).toFixed(1)+'km';}
+  if(phase==='strike'){goal=objPoint(objs[oi]);if(goal){const d=goal.distanceTo(pos),o=objs[oi];label=(o.rings?'GATE':o.pts?'PHOTO':o.t==='rescue'?'PILOT':o.t==='convoy'?'CONVOY':o.t==='train'?'ENGINE':o.t==='airbase'?'AIRBASE':'TARGET')+' '+(d<1000?Math.round(d)+'m':(d/1000).toFixed(1)+'km');}}
   else{goal=V(0,0,RUNWAY.hl);label='AIRFIELD '+(pos.distanceTo(goal)/1000).toFixed(1)+'km';if(Math.hypot(pos.x,pos.z-RUNWAY.hl)<500){goal=V(0,0,-RUNWAY.hl);label='RUNWAY';}}
   if(M.type==='defend'&&phase==='strike'){goal=null;let best=1e9;drones.forEach(d=>{if(!d.alive)return;const dd=d.m.position.distanceTo(pos);if(dd<best){best=dd;goal=d.m.position;}});label=goal?(goal&&best<1000?Math.round(best)+'m':(best/1000).toFixed(1)+'km')+' DRONE':'';}
   if(grounded&&phase==='home')goal=null;
@@ -1447,6 +1629,5 @@ genMission(S.mission);resetRun();chaseCam.copy(pos).add(V(0,10,30));
 paintMenu();
 requestAnimationFrame(loop);
 </script>
-<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
 </body>
 </html>

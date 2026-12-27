@@ -1,3 +1,5 @@
+2026-12-26, v2026.12.26. Added Banana Chili Dog, drawing only: a banana lying in a hot dog bun heaped with chili and beans, no words, with an Etsy draft listing, a one dollar design pack and four ink screen print vectors.
+
 2026-12-24, v2026.12.24n. Added Animals With Pockets, thirteen pouched animals each wearing a jeans pocket, four inks, no words, with an Etsy draft listing, a one dollar design pack and screen print vectors.
 
 2026-12-24, v2026.12.24m. She's A Hunker mouth is dark inside now, so the only red in the beak is the tongue.

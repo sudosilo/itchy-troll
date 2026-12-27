@@ -1,0 +1,1 @@
+2026-12-26, v2026.12.26. Created Windows 98 Scavenger. Version 2 has a shared file system, a DOS prompt, programs, apps from mohave.wtf and easter eggs. The full catalog of 269 apps from the Mohave site is now on the desktop.
