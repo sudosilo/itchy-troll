@@ -1,5 +1,7 @@
 The Everything Counter changelog
 
+2026-12-28, v2026.12.28. Customers lose their patience now. After a minute of waiting they turn red, shake and swear at the kitchen in speech bubbles, and their ticket flashes. If they still have no food after 80 seconds they storm out the side and the sale is lost. Giant orders give you longer, up to 200 seconds. Runners stop fetching for people who left. Older versions forward here.
+
 2026-12-16, v2026.12.16c. A storage bar now sits under the info line with Cooler, Fridge and Dry Stock buttons that show how full each is and how many ingredients your menu wants, and tapping one opens its storage sheet. Every unit on the map is labeled with its type and fill level. The storage sheet opens on its own the first time this version loads. The title shows the version. Older versions forward here.
 
 2026-12-16, v2026.12.16b. Tapping a cooler, fridge or dry shelf now opens its storage sheet showing what is stocked there, what it can hold, and every ingredient that belongs in it, with how many menu dishes use each one. You stock and remove ingredients yourself instead of the game placing them. A full sheet offers to build another unit. Tapping a front bin opens a picker grouped by storage type with stock level buttons. The menu shows exactly which ingredient and storage each blocked dish needs. Ingredient tags on the map are now unique.

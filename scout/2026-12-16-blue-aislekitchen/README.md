@@ -9,6 +9,6 @@ Live at sudosilo.github.io/2026-12-16-blue-aislekitchen/
 This app is checked every morning by Control Troll.
 
 Latest change
-2026-12-16, v2026.12.16c. A storage bar now sits under the info line with Cooler, Fridge and Dry Stock buttons that show how full each is and how many ingredients your menu wants, and tapping one opens its storage sheet. Every unit on the map is labeled with its type and fill level. Older versions forward here.
+2026-12-28, v2026.12.28. Customers lose their patience now. After a minute of waiting they turn red, shake and swear at the kitchen in speech bubbles, and their ticket flashes. If they still have no food after 80 seconds they storm out the side and the sale is lost. Giant orders give you longer, up to 200 seconds. Runners stop fetching for people who left. Older versions forward here.
 
 See CHANGELOG.md for the full history.

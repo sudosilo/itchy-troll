@@ -1,11 +1,11 @@
 // Push to the owner's phone through ntfy. Set NTFY_TOPIC on the server; the phone subscribes to the same topic.
-async function notify(title, message, tags) {
+async function notify(title, message, tags, actions) {
   const topic = process.env.NTFY_TOPIC;
   if (!topic) return false;
   try {
     const r = await fetch((process.env.NTFY_HOST || 'https://ntfy.sh') + '/' + topic, {
       method: 'POST',
-      headers: { Title: title, Tags: tags || 'robot', Priority: 'high' },
+      headers: { Title: title, Tags: tags || 'robot', Priority: 'high', ...(actions ? { Actions: actions } : {}) },
       body: message
     });
     return r.ok;

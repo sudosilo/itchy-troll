@@ -1,3 +1,5 @@
+2026-12-28, v2026.12.28. The Speed slider fits on phone screens.
+
 Pipe Weave changelog
 
 2026-11-22, v2026.11.22. Fill canvas now works with any preset. It keeps growing pipes until the screen is covered, tops up gaps, and reports the coverage. The fill style has a new Current rules choice.

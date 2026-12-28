@@ -1,3 +1,5 @@
+2026-12-28, v2026.12.28. Join Game says so when the server does not answer.
+
 Bingo changelog
 
 2026-11-26, v2026.11.26. Created the bingo game page with joining, a card, calling the next number, claiming bingo, and starting a new game.

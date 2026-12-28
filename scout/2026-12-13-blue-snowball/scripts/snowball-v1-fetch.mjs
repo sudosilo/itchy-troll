@@ -66,11 +66,43 @@ async function stooq(sym) {
   }
 }
 
+// PURPLE EDIT: third price source
+async function nasdaq(sym) {
+  const kind = ['SCHD', 'VOO', 'JEPI'].includes(sym) ? 'etf' : 'stocks';
+  const iso = s => { const [m, d, y] = String(s).split('/'); return y ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : ''; };
+  const num = s => +String(s).replace(/[$,]/g, '');
+  const get = async q => {
+    const r = await fetch('https:' + '//api.nasdaq.com/api/quote/' + sym + q, { headers: UA, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error('status ' + r.status);
+    return (await r.json()).data;
+  };
+  try {
+    const now = new Date().toISOString().slice(0, 10), cut = (now.slice(0, 4) - 5) + '-' + now.slice(5, 7) + '-01';
+    const h = await get(`/historical?assetclass=${kind}&fromdate=${cut}&todate=${now}&limit=9999`);
+    const prices = new Map();
+    for (const x of h.tradesTable.rows) if (iso(x.date) && num(x.close) > 0) prices.set(iso(x.date), num(x.close));
+    if (prices.size < 50) throw new Error('too few rows');
+    let divs = null;
+    try {
+      const v = await get(`/dividends?assetclass=${kind}`);
+      divs = v.dividends.rows.map(x => [iso(x.exOrEffDate), num(x.amount)]).filter(x => x[0] >= cut && x[1] > 0).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    } catch (e) { console.log(`nasdaq dividends ${sym}: ${e.message}`); }
+    return { name: sym, prices, divs };
+  } catch (e) { console.log(`nasdaq ${sym}: ${e.message}`); return null; }
+}
+
 const series = {};
+let misses = 0;
 let fresh = 0;
 for (const sym of TICKERS) {
-  let s = await yahoo(sym);
+  let s = misses < 2 ? await yahoo(sym) : null;
+  if (!s) misses++;
   const old = prevSeries(sym);
+  if (!s) {
+    s = await nasdaq(sym);
+    if (s && !s.divs) s.divs = old ? old.divs : [];
+    if (s && old) s.name = old.name;
+  }
   if (!s) {
     s = await stooq(sym);
     if (s && old) { s.name = old.name; s.divs = old.divs; }

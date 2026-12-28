@@ -62,6 +62,8 @@ button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
 #bt .b{padding:0}
 #bs{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;align-items:center;font-size:11px;margin-top:4px;text-align:left}
 #bs i{display:block;height:8px;background:linear-gradient(90deg,var(--teal) var(--v),#fff var(--v));border:2px solid var(--ink)}
+.wl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.b:disabled{background:#d9d2bf;color:var(--ink);cursor:default}
 .go.big{width:100%;font-size:18px;min-height:52px}
 #pause,#res{display:grid;place-items:center;background:rgba(230,247,242,.55)}
 #res p{margin:8px 0;white-space:pre-line}
@@ -97,14 +99,17 @@ button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
 <div id="menu">
  <div id="ttl" role="heading" aria-level="1" aria-label="Boaty McBoat Game"></div>
  <div class="card">
+  <div class="wl"><span id="wal"></span><span id="own"></span></div>
   <div id="bt"><button class="b" id="bL" aria-label="Previous boat">&lt;</button><div><div id="bnm"></div><div id="bs"></div></div><button class="b" id="bR" aria-label="Next boat">&gt;</button></div>
   <div class="lb">Where</div><div class="row" id="lv"></div>
   <div class="lb">Water</div><div class="row" id="sea"></div>
   <button class="b go big" id="go">LAUNCH</button>
  </div>
+  <div id="mtgSealContainer"></div>
 </div>
 <div id="pause" hidden><div class="card">
-  <div class="lb">Boat</div><div id="bt2" class="row" style="grid-template-columns:46px 1fr 46px;grid-auto-flow:row;align-items:center;text-align:center"><button class="b" id="pL" aria-label="Previous boat">&lt;</button><div id="pbn"></div><button class="b" id="pR" aria-label="Next boat">&gt;</button></div>
+  <div class="wl"><span id="wal2"></span><span id="own2"></span></div><div id="bt2" class="row" style="grid-template-columns:46px 1fr 46px;grid-auto-flow:row;align-items:center;text-align:center"><button class="b" id="pL" aria-label="Previous boat">&lt;</button><div id="pbn"></div><button class="b" id="pR" aria-label="Next boat">&gt;</button></div>
+  <button class="b go big" id="pbuy" style="margin-bottom:9px" hidden></button>
   <div class="lb">Water</div><div class="row" id="sea2"></div>
   <div class="lb">Pixels</div><div class="row" id="cr"></div>
   <div class="lb">Sound</div><div class="row" id="snd"></div>
@@ -407,6 +412,17 @@ function sfx(k,v=1){if(!AC||mute)return;const t=AC.currentTime,g=AC.createGain()
  if(k=='boom'){nz(2400,60,1.1,.9);to(120,30,.7,.6,'triangle')}if(k=='splash')nz(3500,400,.5,.45,'bandpass');if(k=='thud'){nz(700,80,.22,.6);to(110,45,.2,.4,'sine')}if(k=='honk'){const f=PL?mix(330,70,cl(PL.d.L/20,0,1)):200;to(f,f*.98,.7,.22,'sawtooth');to(f*1.26,f*1.23,.7,.18,'square')}if(k=='beep')to(520,520,.18,.25,'square');if(k=='go')to(1040,1040,.5,.25,'square');if(k=='coin'){to(660,660,.09,.2,'square');to(990,990,.25,.2,'square',.09)}if(k=='whoop')to(280,900,.3,.16,'triangle');if(k=='scrape')nz(1500,500,.16,.25,'bandpass')}
 /* ---------- state ---------- */
 let boats=[],PL=null,parts=[],debris=[],mode='menu',lvl=0,bi=1,view=0,cash=0,combo=[],race=null,job=null,jobT=0,shake=0,smode='menu';
+/* ---------- PURPLE EDIT: the boat yard. Buy a boat once and it is yours for good, crashes included ---------- */
+const PRICE=[0,0,6000,15000,2500,1500,8000,3000,3500,2000,25000];
+let bank=0,own=[0,1],mine=1,shw=1,seen=0;
+try{const y=JSON.parse(localStorage.getItem('boat_yard')||'{}');bank=Math.max(0,Math.floor(+y.bank)||0);if(Array.isArray(y.own))own=[...new Set([0,1,...y.own.filter(i=>PRICE[i]!==undefined)])];if(own.includes(y.mine))mine=y.mine}catch(e){}
+bi=shw=mine;
+const has=i=>own.includes(i),usd=n=>'$'+n.toLocaleString('en-US'),yard=()=>{try{localStorage.setItem('boat_yard',JSON.stringify({bank,own,mine}))}catch(e){}};
+function earn(){if(cash>seen){bank+=Math.round(cash-seen);yard()}seen=cash}
+function buy(i){if(has(i)||bank<PRICE[i])return;audio();bank-=PRICE[i];own.push(i);mine=i;yard();setBoat(i);sfx('coin');ui()}
+function shopUI(){const o=has(shw),p=PRICE[shw],ok=bank>=p,t=ok?'BUY '+usd(p):'NEED '+usd(p-bank)+' MORE';
+ for(const q of['#wal','#wal2'])$(q).textContent='Money '+usd(bank);for(const q of['#own','#own2'])$(q).textContent=o?'YOURS':'Price '+usd(p);
+ const g=$('#go');g.textContent=o?'LAUNCH':t;g.disabled=!o&&!ok;const b=$('#pbuy');b.hidden=o;b.textContent=t;b.disabled=!ok}
 const VN=['TOP','CHASE','HELM'];let best={};try{best=JSON.parse(localStorage.getItem('boat_best')||'{}')}catch(e){}const save=()=>{try{localStorage.setItem('boat_best',JSON.stringify(best))}catch(e){}};
 BM.forEach((m,i)=>m.r=BO[i].L);
 const mkB=(d,x,z,h,ai)=>({i:d,d:BO[d],x,y:0,z,h,p:0,r:0,vx:0,vy:0,vz:0,wh:0,wp:0,wr:0,th:0,st:0,tr:[],td:0,air:0,roll:0,cap:0,right:0,kick:0,inv:0,hp:100,dead:0,wt:0,ai,ph:[0,0,0,0],stuck:0,safe:[x,z,h],hot:0,dr:0});
@@ -537,11 +553,11 @@ function tick(dt){T+=dt;
  if(whale){whale.t+=dt;const c=whale.t%17;if(c<dt){const a=PL.h+(R()-.5)*1.3,x=PL.x+Math.sin(a)*(70+R()*40),z=PL.z+Math.cos(a)*(70+R()*40);if(hAt(x,z)<-9){whale.x=x;whale.z=z;whale.h=R()*6}}whale.y=c<8?mix(-5,-.2,Math.sin(c/8*Math.PI)**.6):-6;whale.up=whale.y>-1.6?1:0;whale.x+=Math.sin(whale.h)*3*dt;whale.z+=Math.cos(whale.h)*3*dt;if(whale.up&&R()<.25)pt(whale.x+Math.sin(whale.h)*3,2,whale.z+Math.cos(whale.h)*3,(R()-.5)*2,7+R()*4,(R()-.5)*2,.6+R()*.5,1,WH,10)}
  if(W.smoke&&R()<.5&&Math.hypot(PL.x-700,PL.z-800)<700)pt(W.smoke[0]+(R()-.5)*14,58,W.smoke[1]+(R()-.5)*14,2+R()*2,6+R()*4,R()*2-1,7+R()*7,4+R()*3,R()<.15?[.98,.55,.25]:[.72,.72,.7],-.4);
  if(sea==3)for(let i=0;i<9;i++){const a=R()*TAU,r=Math.sqrt(R())*(cam.top?cam.ext*.7:32);pt(cam.cx+Math.cos(a)*r,cam.top?cam.e[1]*.55:12+cam.e[1],cam.cz+Math.sin(a)*r,2,-44,1,cam.top?.22:.1,.5,[.88,.95,.95],0)}
- shake=Math.max(0,shake-dt*1.5);if(ban&&T>ban.e){ban=null;banD()}}
-function respawn(){let s=PL.safe;if(race){const i=near(PL),p=W.path[i];s=[p[0],p[1],W.tan(i)]}Object.assign(PL,{x:s[0],z:s[1],h:s[2],y:0,p:0,r:0,vx:0,vy:0,vz:0,wh:0,wp:0,wr:0,dead:0,hp:100,inv:2.4,cap:0,right:0,air:0,tr:[],beach:0,th:0,stuck:0});if(race&&boats.some(b=>b!==PL&&!b.dead&&Math.hypot(b.x-PL.x,b.z-PL.z)<8))PL.inv=3.5}
-function setBoat(i){bi=(i+BO.length)%BO.length;if(PL){PL.i=bi;PL.d=BO[bi];PL.inv=Math.max(PL.inv,1.2);PL.tr=[]}}
+ earn();shake=Math.max(0,shake-dt*1.5);if(ban&&T>ban.e){ban=null;banD()}}
+function respawn(){if(mode=='play'&&!has(PL.i)){const l=PL.d.n;setBoat(mine);say('BACK TO YOUR BOAT','You only borrowed '+l,2.4,'#ffc63a')}let s=PL.safe;if(race){const i=near(PL),p=W.path[i];s=[p[0],p[1],W.tan(i)]}Object.assign(PL,{x:s[0],z:s[1],h:s[2],y:0,p:0,r:0,vx:0,vy:0,vz:0,wh:0,wp:0,wr:0,dead:0,hp:100,inv:2.4,cap:0,right:0,air:0,tr:[],beach:0,th:0,stuck:0});if(race&&boats.some(b=>b!==PL&&!b.dead&&Math.hypot(b.x-PL.x,b.z-PL.z)<8))PL.inv=3.5}
+function setBoat(i){bi=shw=(i+BO.length)%BO.length;if(has(bi)&&mine!=bi){mine=bi;yard()}if(PL){PL.i=bi;PL.d=BO[bi];PL.inv=Math.max(PL.inv,1.2);PL.tr=[]}}
 let grabB=null;function findGrab(){grabB=null;if(!PL||PL.dead||race||PL.cap>.3)return;let m=1e9;for(const b of boats)if(b!==PL&&!b.dead){const d=Math.hypot(b.x-PL.x,b.z-PL.z)-(b.d.L+PL.d.L)*.42;if(d<6.5&&d<m&&Math.hypot(b.vx-PL.vx,b.vz-PL.vz)<11){m=d;grabB=b}}}
-function grab(){const b=grabB;if(!b)return;const o=PL;o.ai={k:'idle'};o.th=o.st=0;b.ai=null;b.moor=0;PL=b;PL.inv=1.5;PL.hp=100;PL.safe=[b.x,b.z,b.h];bi=b.i;lev=0;say(b.d.n,'This is your boat now',1.6);sfx('coin');grabB=null}
+function grab(){const b=grabB;if(!b)return;const o=PL;o.ai={k:'idle'};o.th=o.st=0;b.ai=null;b.moor=0;PL=b;PL.inv=1.5;PL.hp=100;PL.safe=[b.x,b.z,b.h];bi=shw=b.i;lev=0;if(has(bi)){mine=bi;yard()}say(b.d.n,has(bi)?'You own this one':'Borrowed until you crash it',1.6);sfx('coin');grabB=null}
 /* ---------- geometry fed to the renderer ---------- */
 function debGeo(){let n=0;for(const q of debris){const a=Math.sin(q.a),b=Math.cos(q.a),c=Math.sin(q.b),d=Math.cos(q.b),o=[];for(const v of q.v){const x=v[0]*b+v[2]*a,z=-v[0]*a+v[2]*b,y=v[1]*d-z*c,w=v[1]*c+z*d;o.push([x,y,w,v])}for(let t=0;t+2<o.length;t+=3){if(n>4490)return n;const A=o[t],B=o[t+1],D=o[t+2],u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],w=[D[0]-A[0],D[1]-A[1],D[2]-A[2]],m=nrm(crs(u,w));for(const p of[A,B,D]){const k=n*10;dbA[k]=p[0]+q.x;dbA[k+1]=p[1]+q.y;dbA[k+2]=p[2]+q.z;dbA[k+3]=m[0];dbA[k+4]=m[1];dbA[k+5]=m[2];dbA[k+6]=p[3][3];dbA[k+7]=p[3][4];dbA[k+8]=p[3][5];n++}}}return n}
 function ptGeo(){let n=0;for(const p of parts){if(n>1390)break;const k=n*10,f=p.g<0?1+(1-p.l/p.m)*1.4:Math.min(1,p.l/p.m*2);ptA[k]=p.x;ptA[k+1]=p.y;ptA[k+2]=p.z;ptA[k+6]=p.c[0];ptA[k+7]=p.c[1];ptA[k+8]=p.c[2];ptA[k+9]=p.s*f;n++}return n}
@@ -575,24 +591,24 @@ const pick=(sel,items,cur,fn)=>{const e=$(sel);e.textContent='';items.forEach((t
 function setSea(i){sea=i;seaAmp=SEA[i][1];ui()}
 function ui(){pick('#sea',SEA.map(s=>s[0]),()=>sea,setSea);pick('#sea2',SEA.map(s=>s[0]),()=>sea,setSea);pick('#lv',LV.map(l=>l[1]),()=>lvl,i=>{if(i!=lvl)load(i)});
  pick('#cr',['OFF','FINE','CRUNCHY','MORE','WOW'],()=>crunch,i=>{crunch=i;try{localStorage.setItem('boat_px',i)}catch(e){}resize();if(ban)banD()});pick('#snd',['ON','OFF'],()=>mute,i=>{mute=i;try{localStorage.setItem('boat_mute',i)}catch(e){}if(eng)eng.m.gain.value=i?0:.55});
- const d=BO[bi];for(const q of['#bnm','#pbn']){$(q).textContent='';$(q).append(pix(d.n,q=='#bnm'?2:1.5,'#17384a'));$(q).firstChild.style.margin='0 auto'}
+ shopUI();const d=BO[shw];for(const q of['#bnm','#pbn']){$(q).textContent='';$(q).append(pix(d.n,q=='#bnm'?2:1.5,'#17384a'));$(q).firstChild.style.margin='0 auto'}
  $('#bs').textContent='';for(const[n,v]of[['Fast',d.vm/36],['Zippy',d.ac/14],['Turny',d.tu/2.1],['Bouncy',d.hop/1.4]]){const a=document.createElement('span'),b=document.createElement('i');a.textContent=n;b.style.setProperty('--v',Math.round(v*100)+'%');$('#bs').append(a,b)}}
 $('#ttl').append(pix('BOATY McBOAT',6,'#ef5338','#17384a'),pix('GAME',6,'#ffc63a','#17384a'));
-const sw2=k=>{setBoat(bi+k);ui()};$('#bL').onclick=$('#pL').onclick=()=>sw2(-1);$('#bR').onclick=$('#pR').onclick=()=>sw2(1);
-function start(){audio();mode='play';cash=0;lev=0;whl=0;PL.ai=null;$('#menu').hidden=true;$('#res').hidden=true;$('#hud').hidden=$('#ctl').hidden=false;if(lvl==2)grid();else{job=null;jobT=3;say(LV[lvl][0],lvl?'Go downstream. Mind the rocks.':'Go anywhere. Hit wakes. Grab boats.',2.2)}cam.snap=1;setView(view)}
-function dock(){mode='menu';$('#menu').hidden=false;$('#pause').hidden=$('#res').hidden=$('#hud').hidden=$('#ctl').hidden=true;ban=null;banD();load(lvl);ui()}
+const sw2=k=>{const i=(shw+k+BO.length)%BO.length;if(mode=='menu'||has(i))setBoat(i);else shw=i;ui()};$('#bL').onclick=$('#pL').onclick=()=>sw2(-1);$('#bR').onclick=$('#pR').onclick=()=>sw2(1);
+function start(){if(!has(bi))setBoat(mine);audio();mode='play';cash=seen=0;lev=0;whl=0;PL.ai=null;$('#menu').hidden=true;$('#res').hidden=true;$('#hud').hidden=$('#ctl').hidden=false;if(lvl==2)grid();else{job=null;jobT=3;say(LV[lvl][0],lvl?'Go downstream. Mind the rocks.':'Earn cash. Buy boats.',2.2)}cam.snap=1;setView(view)}
+function dock(){earn();mode='menu';if(!has(bi))bi=mine;shw=bi;$('#menu').hidden=false;$('#pause').hidden=$('#res').hidden=$('#hud').hidden=$('#ctl').hidden=true;ban=null;banD();load(lvl);ui()}
 function setView(v){view=v;$('#game').classList.toggle('helm',v==2);$('#bV').textContent=VN[v];cam.snap=1}
-function pause(p){if(p&&mode!='play'||!p&&mode!='pause')return;mode=p?'pause':'play';$('#pause').hidden=!p;$('#ctl').hidden=p;ui()}
-$('#go').onclick=start;$('#bV').onclick=()=>setView((view+1)%3);$('#bH').onclick=honk;$('#bP').onclick=()=>pause(1);$('#resu').onclick=()=>pause(0);$('#quit').onclick=$('#rq').onclick=dock;$('#ra').onclick=()=>{PL.fin=0;load(2);start()};
+function pause(p){if(p&&mode!='play'||!p&&mode!='pause')return;mode=p?'pause':'play';shw=bi;$('#pause').hidden=!p;$('#ctl').hidden=p;ui()}
+$('#go').onclick=()=>has(shw)?start():buy(shw);$('#pbuy').onclick=()=>buy(shw);$('#bV').onclick=()=>setView((view+1)%3);$('#bH').onclick=honk;$('#bP').onclick=()=>pause(1);$('#resu').onclick=()=>pause(0);$('#quit').onclick=$('#rq').onclick=dock;$('#ra').onclick=()=>{PL.fin=0;load(2);start()};
 function honk(){audio();sfx('honk');for(const b of boats)if(b.ai&&b.ai.k=='go'&&!race&&Math.hypot(b.x-PL.x,b.z-PL.z)<60)b.ai.of+=(b.ai.of>0?1:-1)*2}
 const flip=()=>{if(PL.cap>.2){PL.right=2;PL.vy+=3;spray(PL.x,0,PL.z,20,5);sfx('splash')}else grab()};$('#bG').onclick=flip;
 addEventListener('keydown',e=>{const k=e.key.length==1?e.key.toLowerCase():e.key;if(/^Arrow| /.test(k)&&mode=='play')e.preventDefault();keys[k]=1;if(e.repeat)return;if(mode=='play'){if(k=='v')setView((view+1)%3);if(k=='h')honk();if(k=='e')flip();if(k=='p'||k=='Escape')pause(1)}else if(mode=='pause'&&(k=='p'||k=='Escape'))pause(0)});addEventListener('keyup',e=>{const k=e.key.length==1?e.key.toLowerCase():e.key;keys[k]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause(1);if(AC)AC.suspend()}else if(AC)AC.resume()});document.addEventListener('contextmenu',e=>e.preventDefault());
 let hudN=0,spT='';const mx=$('#mm canvas').getContext('2d');
 function hud(){const s=Math.round(Math.hypot(PL.vx,PL.vz)*2.6);if(hudN++%4==0){const t=s+' MPH';if(t!=spT){spT=t;const c=pix(t,2,'#17384a'),e=$('#spd');e.width=c.width;e.height=c.height;e.style.width=c.style.width;e.getContext('2d').drawImage(c,0,0);e.setAttribute('aria-label',t)}
-  const q=(e,t)=>{if(e.textContent!=t)e.textContent=t};q($('#bn'),race?PL.d.n:'$'+cash+' '+PL.d.n);$('#hull i').style.width=cl(PL.hp,0,100)+'%';
+  const q=(e,t)=>{if(e.textContent!=t)e.textContent=t};q($('#bn'),race?PL.d.n:usd(bank)+' '+PL.d.n);$('#hull i').style.width=cl(PL.hp,0,100)+'%';
   q($('#job'),race?(race.t<0?'Get ready':'Place '+(race.pos||6)+' of 6. Lap '+(race.lap||1)+' of '+race.laps+'. '+tm(race.t)):job?job.n+'. '+Math.ceil(job.t)+'s':'Free cruising');
-  findGrab();const g=$('#bG'),f=PL.cap>.2&&!(PL.right>0);const w=PL.dead?'':f?'FLIP IT BACK':grabB?'GRAB '+grabB.d.n:'';g.hidden=!w;q(g,w);
+  findGrab();const g=$('#bG'),f=PL.cap>.2&&!(PL.right>0);const w=PL.dead?'':f?'FLIP IT BACK':grabB?(has(grabB.i)?'GRAB ':'BORROW ')+grabB.d.n:'';g.hidden=!w;q(g,w);
   const z=W.kind==2?W.S:520,k=92/z,ox=W.kind==2?0:PL.x-z/2,oz=W.kind==2?0:PL.z-z/2,c=W.cell;mx.imageSmoothingEnabled=false;mx.fillStyle=W.kind?'#6cb14b':'#177f8e';mx.fillRect(0,0,92,92);mx.drawImage(mmI,-ox*k,-oz*k,W.S*k,W.S*k);const d=(x,z2,r,col)=>{mx.fillStyle='#17384a';const X=cl((x-ox)*k,3,89)|0,Y=cl((z2-oz)*k,3,89)|0;mx.fillRect(X-r-1,Y-r-1,r*2+2,r*2+2);mx.fillStyle=col;mx.fillRect(X-r,Y-r,r*2,r*2)};for(const b of boats)if(b!==PL&&!b.dead&&Math.abs(b.x-ox-z/2)<z/2&&Math.abs(b.z-oz-z/2)<z/2)d(b.x,b.z,1,'#fff');if(job)d(job.x,job.z,3,'#ffc63a');d(PL.x,PL.z,2,'#ef5338');
   mx.strokeStyle='#ef5338';mx.lineWidth=2;const X=(PL.x-ox)*k,Y=(PL.z-oz)*k;mx.beginPath();mx.moveTo(X,Y);mx.lineTo(X+Math.sin(PL.h)*8,Y+Math.cos(PL.h)*8);mx.stroke()}
  const kn=$('#kn'),H=$('#thr').clientHeight,t=lev>0?.666*(1-lev):.666-lev*.334;kn.style.top=(3+t*(H-40-4))+'px';const L=lev>.05?'GO':lev<-.05?'BACK':'IDLE';if(kn.textContent!=L)kn.textContent=L;$('#thr').setAttribute('aria-valuenow',Math.round(lev*100));drawWheel()}
@@ -601,5 +617,6 @@ let last=0,acc=0;const DT=1/60;
 function frame(n){requestAnimationFrame(frame);const dt=Math.min(.1,(n-last)/1000||0);last=n;if(mode!='pause'){acc+=dt;let g=0;while(acc>=DT&&g++<5){tick(DT);acc-=DT}if(g>=5)acc=0}camera(mode=='pause'?0:dt);render();if(mode=='play')hud();snd()}
 resize();load(0);ui();requestAnimationFrame(frame);
 </script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
 </body>
 </html>

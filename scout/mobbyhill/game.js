@@ -316,7 +316,8 @@ function crumbReset(){CRUMB.length=0;G.s=0;const s=Math.sin(G.yaw),c=Math.cos(G.
 function crumbStep(){
   if(G.v<=0||G.air)return;const last=CRUMB[CRUMB.length-1],P=bodyPose(),d=Math.hypot(P.O[0]-last.x,P.O[2]-last.z);
   if(d<.5)return;G.s=last.s+d;CRUMB.push({s:G.s,x:P.O[0],y:P.O[1],z:P.O[2],yaw:G.yaw,p:G.pitch,r:G.roll});if(CRUMB.length>220)CRUMB.shift();}
-function crumbAt(s){let i=CRUMB.length-1;while(i>0&&CRUMB[i-1].s>s)i--;const b=CRUMB[i],a=CRUMB[Math.max(0,i-1)];
+function crumbAt(s){if(!CRUMB.length)crumbReset(); /* PURPLE EDIT: trail can be empty on the first frame */
+  let i=CRUMB.length-1;while(i>0&&CRUMB[i-1].s>s)i--;const b=CRUMB[i],a=CRUMB[Math.max(0,i-1)];
   const u=b.s===a.s?0:clamp((s-a.s)/(b.s-a.s),0,1),L=(p,q)=>p+(q-p)*u,LA=(p,q)=>p+normA(q-p)*u;
   return{O:[L(a.x,b.x),L(a.y,b.y),L(a.z,b.z)],B:basis(LA(a.yaw,b.yaw),LA(a.p,b.p),LA(a.r,b.r))};}
 function rescueStep(dt){

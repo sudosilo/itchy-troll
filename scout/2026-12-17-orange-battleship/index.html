@@ -49,17 +49,19 @@ canvas{width:100%;background:#eef6fb;border-radius:8px;touch-action:manipulation
 
   <div id="lobby">
     <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
+    <!-- PURPLE EDIT: play alone against the computer -->
+    <button id="solo">Play the computer</button>
     <button id="create">Create room</button>
     <div class="row">
       <input id="joinkey" placeholder="Room key" maxlength="4" autocomplete="off" autocapitalize="characters" style="flex:1;text-transform:uppercase">
       <button id="join" class="ghost">Join</button>
     </div>
-    <div class="muted">Two to four players share one ocean. Every move and shot is a typed command.</div>
+    <div class="muted">Play alone against the computer, or two to four players share one ocean. Every move and shot is a typed command.</div>
   </div>
 
   <div id="game">
     <div id="top">
-      <div>Room <span id="roomkey"></span></div>
+      <div><span id="roomlabel">Room</span> <span id="roomkey"></span></div>
       <button id="startbtn" style="padding:6px 12px">Start</button>
     </div>
     <div id="players"></div>
@@ -77,7 +79,7 @@ canvas{width:100%;background:#eef6fb;border-radius:8px;touch-action:manipulation
 <script>
 const SB_URL = "https://zasyjjoypkpvyqdueums.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inphc3lqam95cGtwdnlxZHVldW1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMjk1NjQsImV4cCI6MjEwNjgwNTU2NH0.PZrUvG4qsTpMQeihXbbzaFYUAAJ9YV7FtxLTkcQGFVI";
-const sb = supabase.createClient(SB_URL, SB_KEY);
+const sb = window.supabase ? supabase.createClient(SB_URL, SB_KEY) : null; // PURPLE EDIT: the computer game works without the room service
 
 const N = 16;
 const COLS = "abcdefghijklmnop";
@@ -95,6 +97,7 @@ const $ = id => document.getElementById(id);
 const me = {id: Math.random().toString(36).slice(2, 10), name: "", t: Date.now()};
 let room = "", ch = null, players = [], game = {started: false, slots: [], alive: new Set()};
 let fleet = [], shots = {}, contacts = [], incoming = {}, pending = {}, sonarReady = 0, lastCmd = "", out = false;
+let solo = false, bot = null;
 
 $("name").value = localStorage.getItem("fc_name") || "";
 const qp = new URLSearchParams(location.search).get("room");
@@ -118,6 +121,7 @@ function enter(key) {
   const nm = $("name").value.trim();
   if (!nm) { $("name").focus(); return; }
   localStorage.setItem("fc_name", nm);
+  if (!sb) { lobbyNote("Rooms need a connection. Play the computer works without one."); return; }
   me.name = nm; room = key.toUpperCase();
   history.replaceState(null, "", "?room=" + room);
   $("lobby").style.display = "none";
@@ -128,6 +132,21 @@ function enter(key) {
   log("Joined room " + room + ". Share the key so others can join.", "sys");
   log("Type help for the command list.", "sys");
 }
+function lobbyNote(t) { document.querySelector("#lobby .muted").textContent = t; }
+// PURPLE EDIT: one tap starts a game against the computer, no room and no connection needed.
+$("solo").onclick = () => {
+  const nm = $("name").value.trim();
+  if (nm) localStorage.setItem("fc_name", nm);
+  me.name = nm || "Captain"; solo = true;
+  history.replaceState(null, "", location.pathname);
+  $("lobby").style.display = "none";
+  $("game").style.display = "flex";
+  $("roomlabel").textContent = "Playing the computer";
+  players = [{id: me.id, name: me.name, t: 0}, {id: "bot", name: "Admiral Toaster", t: 1}];
+  sizeCanvas();
+  log("Tap a square, then Go to fire. Type sp for sonar, help for every order.", "sys");
+  startCmd();
+};
 $("create").onclick = () => {
   let k = ""; const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   for (let i = 0; i < 4; i++) k += A[Math.floor(Math.random() * A.length)];
@@ -169,17 +188,18 @@ function connect() {
   ch.on("broadcast", {event: "res"}, ({payload}) => onRes(payload));
   ch.on("broadcast", {event: "ping"}, ({payload}) => onPing(payload));
   ch.on("broadcast", {event: "echo"}, ({payload}) => onEcho(payload));
-  ch.on("broadcast", {event: "out"}, ({payload}) => {
-    if (!game.alive.has(payload.id)) return;
-    game.alive.delete(payload.id);
-    log(nameOf(payload.id) + "'s fleet is gone.", "sys");
-    checkWin(); drawPlayers();
-  });
+  ch.on("broadcast", {event: "out"}, ({payload}) => onOut(payload));
   ch.subscribe(async s => { if (s === "SUBSCRIBED") await ch.track({id: me.id, name: me.name, t: me.t}); });
 }
 
 const isHost = () => players.length && players[0].id === me.id;
-function send(event, payload) { ch && ch.send({type: "broadcast", event, payload}); }
+function onOut(p) {
+  if (!game.alive.has(p.id)) return;
+  game.alive.delete(p.id);
+  log(nameOf(p.id) + "'s fleet is gone.", "sys");
+  checkWin(); drawPlayers();
+}
+function send(event, payload) { if (solo) return bot && bot.hear(event, payload); ch && ch.send({type: "broadcast", event, payload}); }
 
 function drawPlayers() {
   const box = $("players"); box.innerHTML = "";
@@ -208,10 +228,19 @@ function startCmd() {
 function beginGame(slots) {
   game = {started: true, slots, alive: new Set(slots.map(p => p.id))};
   shots = {}; contacts = []; incoming = {}; pending = {}; out = false; fleet = [];
+  if (bot) { bot.stop(); bot = null; }
   const si = slotOf(me.id);
   drawPlayers();
   if (si < 0) { log("Game started. You are watching.", "sys"); draw(); return; }
   const q = [[0, 0], [8, 8], [8, 0], [0, 8]][si];
+  fleet = placeFleet(q);
+  if (solo) { sonarReady = 0; bot = makeBot(); }
+  log("Battle stations. Your fleet starts in the " + ["top left", "bottom right", "top right", "bottom left"][si] + " waters.", "sys");
+  draw();
+}
+
+function placeFleet(q) {
+  const fl = [];
   for (const k of ["c", "b", "d", "s"]) {
     const T = SHIPS[k];
     for (let tries = 0; tries < 500; tries++) {
@@ -219,16 +248,15 @@ function beginGame(slots) {
       const s = {k, ...T, dir, x: q[0] + Math.floor(Math.random() * 8), y: q[1] + Math.floor(Math.random() * 8), hits: Array(T.len).fill(false), fReady: 0, mReady: 0};
       const cs = cells(s);
       const okBox = cs.every(([x, y]) => x >= q[0] && x < q[0] + 8 && y >= q[1] && y < q[1] + 8);
-      if (okBox && !overlap(s, cs)) { fleet.push(s); break; }
+      if (okBox && !overlap(s, cs, fl)) { fl.push(s); break; }
     }
   }
-  log("Battle stations. Your fleet starts in the " + ["top left", "bottom right", "top right", "bottom left"][si] + " waters.", "sys");
-  draw();
+  return fl;
 }
 
-function overlap(s, cs) {
+function overlap(s, cs, fl = fleet) {
   const occ = new Set();
-  fleet.forEach(o => { if (o !== s) cells(o).forEach(c => occ.add(c + "")); });
+  fl.forEach(o => { if (o !== s) cells(o).forEach(c => occ.add(c + "")); });
   return cs.some(c => occ.has(c + ""));
 }
 
@@ -367,7 +395,7 @@ function checkWin() {
   if (left.length <= 1 && game.slots.length > 1) {
     game.done = true;
     log(left.length ? nameOf(left[0]) + " rules the ocean." : "No fleets left.", "win");
-    log("Host can type start for a rematch.", "sys");
+    log(solo ? "Tap Start for a rematch." : "Host can type start for a rematch.", "sys");
     setTimeout(() => { game.started = false; drawPlayers(); }, 500);
   }
 }
@@ -433,6 +461,158 @@ function run(line) {
 $("send").onclick = () => { run($("cmd").value); $("cmd").value = ""; $("cmd").focus(); };
 $("cmd").addEventListener("keydown", e => { if (e.key === "Enter") $("send").onclick(); });
 $("again").onclick = () => { if (lastCmd) run(lastCmd); };
+
+// PURPLE EDIT: the computer player. It follows the same reload, range, speed and sonar rules as a person,
+// and only knows what its own shots and sonar tell it. It never reads the player's fleet.
+const BOT_THINK = [5000, 8500];
+function makeBot() {
+  const id = "bot", ships = placeFleet([8, 8]), missed = {}, scanned = {}, struck = {};
+  let spots = [], wounds = [], dodge = new Set(), pingReady = 0, dead = false, timer = 0, goal = {x: 3, y: 3}, goalAt = Date.now();
+  const born = Date.now();
+  const near = (a, b, x, y) => Math.max(Math.abs(a - x), Math.abs(b - y));
+  const living = () => ships.filter(alive);
+  const ship = k => living().find(s => s.k === k);
+  const tell = (fn, p) => setTimeout(() => { if (!dead && !game.done) fn(p); }, 120);
+
+  function value(x, y, now) {
+    const k = x + "," + y;
+    if (ships.some(s => alive(s) && cells(s).some(([a, b]) => a === x && b === y))) return 0;
+    if (spots.some(c => c.x === x && c.y === y)) return 100;
+    if (now - (missed[k] || -1e9) < 20000 || now - (struck[k] || -1e9) < 12000) return 0;
+    if (wounds.some(w => Math.abs(w.x - x) + Math.abs(w.y - y) === 1)) return 30;
+    if (now - (scanned[k] || -1e9) < 9000) return .2;
+    if (near(x, y, goal.x, goal.y) <= 3) return 3;
+    return now - born < 60000 && x < 8 && y < 8 ? 3 : 1;
+  }
+  function aim(s, least, now) {
+    const list = []; let sum = 0;
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+      if (dist(s, x, y) > s.range) continue;
+      const v = value(x, y, now);
+      if (v >= least) { list.push([x, y, v]); sum += v; }
+    }
+    let n = Math.random() * sum;
+    return list.find(c => (n -= c[2]) <= 0) || list[0];
+  }
+  function shoot(least, now) {
+    for (const s of living().filter(s => now >= s.fReady).sort((a, b) => a.fcd - b.fcd)) {
+      const c = aim(s, least, now); if (!c) continue;
+      const [x, y] = c;
+      s.fReady = now + s.fcd;
+      missed[x + "," + y] = now;
+      spots = spots.filter(p => p.x !== x || p.y !== y);
+      tell(onShot, {sid: "b" + now + Math.random(), from: id, x, y});
+      return true;
+    }
+    return false;
+  }
+  function step(s, dir, k, now) {
+    if (now < s.mReady) return false;
+    for (k = Math.min(k, s.speed); k > 0; k--) {
+      const t = {...s, x: s.x + ({e: 1, w: -1}[dir] || 0) * k, y: s.y + ({s: 1, n: -1}[dir] || 0) * k}, cs = cells(t);
+      if (cs.every(([x, y]) => inGrid(x, y)) && !overlap(s, cs, ships)) { s.x = t.x; s.y = t.y; s.mReady = now + MOVE_CD; return true; }
+    }
+    return false;
+  }
+  function ping(now) {
+    const s = ship("s"); if (!s || now < pingReady) return false;
+    const [x, y] = cells(s).find((c, i) => !s.hits[i]);
+    let fresh = 0;
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (near(a, b, x, y) <= SONAR_R && value(a, b, now) >= 3) fresh++;
+    if (fresh < 9) return false;
+    pingReady = now + SONAR_CD;
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (near(a, b, x, y) <= SONAR_R) scanned[a + "," + b] = now;
+    tell(onPing, {from: id, x, y, r: SONAR_R});
+    return true;
+  }
+  function newGoal(now) {
+    let best = -1;
+    for (let i = 0; i < 12; i++) {
+      const x = 2 + Math.floor(Math.random() * 12), y = 2 + Math.floor(Math.random() * 12);
+      const age = Math.min(now - (scanned[x + "," + y] || born - 60000), 120000) * (.6 + Math.random() * .4);
+      if (age > best) { best = age; goal = {x, y}; }
+    }
+    goalAt = now;
+  }
+  function advance(now) {
+    const g = spots[0] || wounds[wounds.length - 1] || goal;
+    const keep = {s: 2, d: 3, b: 5};
+    for (const k of ["s", "d", "b"].sort(() => Math.random() - .5)) {
+      const s = ship(k); if (!s || dist(s, g.x, g.y) <= keep[k]) continue;
+      const dx = g.x - s.x, dy = g.y - s.y;
+      const ways = [[dx < 0 ? "w" : "e", Math.abs(dx)], [dy < 0 ? "n" : "s", Math.abs(dy)]].sort((a, b) => b[1] - a[1]);
+      for (const [d, far] of ways) if (far && step(s, d, far, now)) return true;
+    }
+    return false;
+  }
+  function flee(now) {
+    for (const s of living().filter(s => dodge.has(s.k))) {
+      dodge.delete(s.k);
+      if (Math.random() < .65) continue;
+      for (const d of ["n", "s", "e", "w"].sort(() => Math.random() - .5)) if (step(s, d, s.speed, now)) return true;
+    }
+    return false;
+  }
+  function think() {
+    if (dead || game.done) return;
+    if (!document.hidden) {
+      const now = Date.now();
+      spots = spots.filter(c => c.until > now);
+      wounds = wounds.filter(w => now - w.t < 25000);
+      if (!spots.length && !wounds.length && (now - (scanned[goal.x + "," + goal.y] || -1e9) < 9000 || now - goalAt > 45000)) newGoal(now);
+      flee(now) || shoot(100, now) || shoot(30, now) || ping(now) || (Math.random() < .6 && advance(now)) || shoot(3, now) || advance(now) || shoot(1, now);
+    }
+    rest();
+  }
+  function rest() { timer = setTimeout(think, BOT_THINK[0] + Math.random() * (BOT_THINK[1] - BOT_THINK[0])); }
+
+  function hear(event, p) {
+    if (dead) return;
+    const now = Date.now();
+    if (event === "shot") {
+      for (const s of ships) {
+        const i = cells(s).findIndex(([a, b]) => a === p.x && b === p.y);
+        if (i < 0) continue;
+        s.hits[i] = true; dodge.add(s.k);
+        tell(onRes, {sid: p.sid, shooter: p.from, owner: id, x: p.x, y: p.y, ship: s.name, sunk: !alive(s)});
+        if (!living().length) tell(onOut, {id});
+        return;
+      }
+    } else if (event === "ping") {
+      const found = [];
+      ships.forEach(s => cells(s).forEach(([a, b], i) => { if (!s.hits[i] && near(a, b, p.x, p.y) <= p.r) { found.push([a, b]); dodge.add(s.k); } }));
+      if (living().some(s => dist(s, p.x, p.y) <= p.r + 3)) { goal = {x: p.x, y: p.y}; goalAt = now; spots.push({x: p.x, y: p.y, until: now + 5000}); }
+      if (found.length) tell(onEcho, {to: p.from, owner: id, cells: found});
+    } else if (event === "echo" && p.to === id) {
+      p.cells.forEach(([x, y]) => spots.push({x, y, until: now + 8000}));
+    } else if (event === "res" && p.shooter === id) {
+      const k = p.x + "," + p.y;
+      delete missed[k]; struck[k] = now;
+      goal = {x: p.x, y: p.y}; goalAt = now;
+      if (p.sunk) wounds = wounds.filter(w => w.ship !== p.ship);
+      else wounds.push({x: p.x, y: p.y, ship: p.ship, t: now});
+    }
+  }
+  // a fleet down to two ships, or any fleet after five minutes, trails smoke, for either side, so a game cannot turn into an endless search
+  const smoke = setInterval(() => {
+    if (dead || game.done || document.hidden) return;
+    const now = Date.now(), a = living(), b = fleet.filter(alive);
+    const late = now - born > 300000, any = l => l[Math.floor(Math.random() * l.length)];
+    const at = s => cells(s).find((c, i) => !s.hits[i]);
+    if (a.length && (late || a.length < 3)) {
+      const [x, y] = at(any(a));
+      contacts.push({x, y, until: now + 10000, owner: id, from: ""});
+      log("Smoke spotted at " + coord(x, y) + ". An enemy ship is there.", "hit"); draw();
+    }
+    if (b.length && (late || b.length < 3)) {
+      const [x, y] = at(any(b));
+      spots.push({x, y, until: now + 10000});
+      log("Your fleet is trailing smoke at " + coord(x, y) + ". Keep moving.", "dmg");
+    }
+  }, 15000);
+  timer = setTimeout(think, 10000);
+  return {hear, stop() { dead = true; clearTimeout(timer); clearInterval(smoke); }};
+}
 
 const cv = $("map"), cx = cv.getContext("2d");
 let px = 0, cell = 0, pad = 0;

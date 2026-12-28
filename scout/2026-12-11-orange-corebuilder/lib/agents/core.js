@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { ask, extractBetween, extractJson } = require('../claude');
 const gh = require('../github');
+const { mayPush } = require('../gate');
 const { interrogate } = require('../checklist');
 
 const SPEC = fs.readFileSync(path.join(__dirname, '..', '..', 'spec', 'core-spec.md'), 'utf8');
@@ -194,6 +195,7 @@ async function step(job, save, log) {
   }
 
   if (job.stage === 'pushing') {
+    if (!(await mayPush(job, 'core', save, log))) return;
     const notes = await summarize(job, job.html).catch((e) => ({ summaryError: String(e.message || e) }));
     const audit = interrogate(job.html);
     const handoff = handoffDoc(job, notes, audit);

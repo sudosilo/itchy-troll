@@ -1,5 +1,6 @@
 // Agent 3: Design Agent. Sound, visuals that match the action, one coherent universe, story and canon, on-theme vocabulary.
 const gh = require('../github');
+const { mayPush } = require('../gate');
 const { extractJson } = require('../claude');
 const { interrogate } = require('../checklist');
 const scores = require('./scores');
@@ -71,6 +72,7 @@ async function step(job, save, log) {
   }
 
   if (job.stage === 'pushing') {
+    if (!(await mayPush(job, 'design', save, log))) return;
     await gh.putFile(job.name, 'index.html', job.html, 'design-agent: sound, visuals, story, theme');
     const handoff = {
       agent: 'design-agent',

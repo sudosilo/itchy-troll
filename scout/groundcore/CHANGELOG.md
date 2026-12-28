@@ -1,3 +1,5 @@
+2026-12-28, v2026.12.28. All four tabs fit on phone screens.
+
 GroundCore changelog
 
 2026-10-18, v2026.10.18. Fixed the build so a push to main deploys the app from its deploy folder.

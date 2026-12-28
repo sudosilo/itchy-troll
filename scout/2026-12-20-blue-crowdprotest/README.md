@@ -6,6 +6,6 @@ You add protesters one at a time and fit the crowd to the screen. You type one s
 
 Live at sudosilo.github.io/2026-12-20-blue-crowdprotest/2026-12-20-blue-crowdprotest-v1.html
 
-Latest change. 2026-12-20, v2026.12.20. Released the first version of Crowd Protest, a crowd generator with your own signs, banners, shirt prints and a painted van. Added a button to send everyone home.
+Latest change. 2026-12-28, v2026.12.28. Released version 2. The marchers now walk in a line, the chant follows a synchronized script, and each protester carries a custom sign.
 
 See CHANGELOG.md for the full history.

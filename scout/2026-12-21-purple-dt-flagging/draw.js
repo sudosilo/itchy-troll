@@ -5,7 +5,7 @@ const gapFor=v=>v<=30?100:350;
 const taperLen=(w,v)=>v<=40?w*v*v/60:w*v;
 const DIR={E:{u:[1,0],r:[0,1],road:'ew',opp:'W',name:'Eastbound'},W:{u:[-1,0],r:[0,-1],road:'ew',opp:'E',name:'Westbound'},
  N:{u:[0,-1],r:[1,0],road:'ns',opp:'S',name:'Northbound'},S:{u:[0,1],r:[-1,0],road:'ns',opp:'N',name:'Southbound'}};
-const SIGN={work:['Road work ahead','RW'],lane:['Lane closed ahead','LC'],merge:['Merge','M'],one:['One lane road ahead','1L'],fl:['Flagger ahead','F'],end:['End road work','END']};
+const SIGN={work:['Road work ahead','RW'],lane:['Lane closed ahead','LC'],merge:['Merge','M'],one:['One lane road ahead','1L'],fl:['Flagger ahead','F'],end:['End road work','END'],swc:['Sidewalk closed','SW']};
 const st=(d,p)=>[p[0]*DIR[d].u[0]+p[1]*DIR[d].u[1],p[0]*DIR[d].r[0]+p[1]*DIR[d].r[1]];
 const xy=(d,s,t)=>[s*DIR[d].u[0]+t*DIR[d].r[0]+0,s*DIR[d].u[1]+t*DIR[d].r[1]+0];
 const rectST=(d,q)=>{const a=st(d,[q.x,q.y]),b=st(d,[q.x+q.w,q.y+q.h]);return{s0:Math.min(a[0],b[0]),s1:Math.max(a[0],b[0]),t0:Math.min(a[1],b[1]),t1:Math.max(a[1],b[1])}};
@@ -20,7 +20,7 @@ function analyze(job){
     A.dirs[d]={d,n,v,hw,half,s0:w.s0,s1:w.s1,blk,mode:!blk.length?'open':blk.length<n?'merge':'full',B:SSD[v],G:gapFor(v)};
   }
   const D=A.dirs;
-  if(list.every(d=>D[d].mode==='open'))A.err='Nothing is blocked. Put the dig somewhere in the road and the crew can stop leaning on shovels.';
+  if(list.every(d=>D[d].mode==='open')&&!(job.ped&&(()=>{for(const d of list){const w=rectST(d,job.work),h=D[d].hw;if(w.t1>h+3.5&&w.t0<h+8.5)return true}})()))A.err='Nothing is blocked. Put the dig somewhere in the road and the crew can stop leaning on shovels.';
   for(const d of list)if(D[d].mode==='full'){
     A.flagging=true;
     if(D[d].n>1)A.err=DIR[d].name+' loses every lane it has. On a road that wide the book sends you to a crossover or a detour, and this version does not grade those.';
@@ -74,12 +74,14 @@ function solve(job){
         objs.push({k:'sign',t:type,p:xy(d,s,x.hw+8)})}}
     if(x.mode!=='open'){let s=x.s1+60;if(x.half!=null&&s>-x.half-5&&s<x.half+5)s=x.half+15;objs.push({k:'sign',t:'end',p:xy(d,s,x.hw+8)})}
   }
+  solveMore(job,A,objs);
   return{objs,off:A.off};
 }
 /* ---------- THE GRADER ---------- */
 function grade(job,plan){
   const A=analyze(job);if(A.err)return{err:A.err};
   const out=[],add=(max,got,msg,kill)=>out.push({max,got:Math.max(0,Math.min(max,got)),msg,kill:!!kill});
+  const posts={};
   const runs=plan.objs.filter(o=>o.k==='taper'||o.k==='line'),signs=plan.objs.filter(o=>o.k==='sign'),flags=plan.objs.filter(o=>o.k==='flag');
   for(const d in A.dirs){const x=A.dirs[d],nm=DIR[d].name;let start=null;
     if(x.mode!=='open'){
@@ -100,7 +102,7 @@ function grade(job,plan){
     if(x.flag){const z=zoneOf(A,x,start);let f=null;
       for(const o of flags){const p=st(d,o.p);if(p[1]>=x.hw&&p[1]<=x.hw+22&&p[0]<=z+3&&p[0]>=z-(A.near?160:320)&&(!f||p[0]>f[0]))f=p}
       if(!f){add(14,0,nm+' needs a flagger on the right shoulder, just ahead of the zone.');add(8,0,nm+' has no flagger for drivers to see.')}
-      else{add(14,14,nm+' flagger is posted on the shoulder.');const a=sees(job,x,f[0],f[1]),b=escapes(job,x,f[0],f[1]);
+      else{posts[d]=f;add(14,14,nm+' flagger is posted on the shoulder.');const a=sees(job,x,f[0],f[1]),b=escapes(job,x,f[0],f[1]);
         add(8,(a?5:0)+(b?3:0),nm+' flagger '+(a?'can be seen from '+x.B+' feet back':'is hidden from drivers '+x.B+' feet back')+(b?' and has a way out.':', and has something solid blocking the way out.'));ref=start==null?f[0]:Math.min(start,f[0])}
       if(ref==null)ref=z;
     }else if(ref==null&&x.mode!=='open')ref=x.s0-x.B-x.L;
@@ -121,6 +123,7 @@ function grade(job,plan){
     if(A.off)add(12,plan.off?12:0,plan.off?'The '+w+' '+(job.ctl==='signal'?'is':'are')+' out of the argument, so the flaggers are in charge.':'You are flagging against a live '+(job.ctl==='signal'?'signal':'stop sign')+'. Only a uniformed officer gets to do that.');
     else if(!A.flagging){const ok=!plan.off&&!flags.length;add(6,ok?6:0,ok?'Nobody is flagging, so the '+w+' can keep working.':plan.off?'The '+w+' did not need to be shut down here.':'No flagger is needed here, and one would fight the '+w+'.')}
     else add(6,plan.off?0:6,plan.off?'The '+w+' did not need to be shut down here.':'The '+w+' can stay on. The dig is far enough away.')}
+  gradeMore(job,A,plan,add,posts);
   const max=out.reduce((a,c)=>a+c.max,0),got=out.reduce((a,c)=>a+c.got,0);
   const full=out.every(c=>c.got>=c.max-.001),deadly=(A.off&&!plan.off)||out.some(c=>c.kill);
   return{score:full?100:Math.min(deadly?60:99,Math.floor(100*got/max)),deadly,checks:out,near:A.near&&(job.ew.n>1||job.ns.n>1)};
@@ -135,7 +138,10 @@ const JOBS=[
 {id:'quarter',name:'The southeast quarter',note:'Two streets, 25, stop signs north and south. One quarter of the intersection is a hole.',ew:{n:1,v:25},ns:{n:1,v:25},ctl:'stop',work:R(1,1,11,11),bld:corners(12,12),trk:[]},
 {id:'truck',name:'Somebody parked there',note:'A box truck is on the shoulder with its hazards on, which makes it legal in the driver\'s heart.',ew:{n:1,v:30},ns:{n:1,v:30},ctl:'signal',work:R(-11,1,10,10),bld:corners(12,12),trk:[R(45,-21,25,8)]},
 {id:'bigcorner',name:'Corner of a big one',note:'Two four lane roads, 35. The southeast corner takes a lane from two directions. The signal stays on.',ew:{n:2,v:35},ns:{n:2,v:35},ctl:'signal',work:R(13,13,10,10),bld:corners(24,24),trk:[]},
-{id:'fiber',name:'Fiber in the freaking middle',note:'A manhole dead center in a four lane crossing. It takes the inside lane from everybody.',ew:{n:2,v:35},ns:{n:2,v:35},ctl:'signal',work:R(-7,-7,14,14),hole:1,bld:corners(24,24),trk:[]}];
+{id:'fiber',name:'Fiber in the freaking middle',note:'A manhole dead center in a four lane crossing. It takes the inside lane from everybody.',ew:{n:2,v:35},ns:{n:2,v:35},ctl:'signal',work:R(-7,-7,14,14),hole:1,bld:corners(24,24),trk:[]},
+{id:'graveyard',name:'Graveyard shift',note:'Night, two lane street, 25. Two flaggers, and nobody can see either one until you light them up.',ew:{n:1,v:25},ns:null,ctl:'none',work:R(20,1,24,10),bld:[R(-150,34,90,50),R(60,-94,120,60)],trk:[],night:1},
+{id:'sidewalk',name:'Everybody walks here',note:'The dig eats the right lane and the sidewalk with it. People on foot need a way around, or they will invent one.',ew:{n:2,v:35},ns:{n:1,v:25},ctl:'signal',work:R(140,20,40,14),bld:corners(12,24),trk:[],ped:1},
+{id:'circus',name:'The whole circus',note:'Night, stop signs, people walking, and a fire truck that does not care about your cones.',ew:{n:1,v:30},ns:{n:1,v:25},ctl:'stop',work:R(40,7,30,15),bld:[R(-107,-87,80,55),R(30,-102,110,70),R(-132,32,100,60),R(84,32,70,85)],trk:[],night:1,ped:1,em:1}];
 JOBS.forEach((j,i)=>j.seed=i+3);
 const blank=()=>({name:'My intersection',seed:1+Math.floor(Math.random()*9999),note:'',ew:{n:2,v:35},ns:{n:1,v:25},ctl:'signal',work:R(-40,13,24,10),bld:corners(12,24),trk:[]});
 /* ---------- PURPLE PHONE EDIT: SCENERY AND UTILITIES ----------
@@ -167,12 +173,12 @@ const snapNow=()=>{hist.push(clone({job,plan}));if(hist.length>60)hist.shift()};
 function changed(){book=null;graded=mode==='craft';if(mode==='job'){trace=false;store.set('plan.'+job.id,plan)}else store.set('draft',{job,plan,siteId});if(open_==='result')shut();if(sim)simStart(level);ui();draw()}
 function sane(j){const num=(v,a,b,f)=>Number.isFinite(+v)?Math.min(b,Math.max(a,+v)):f,rd=r=>({n:num(r&&r.n,1,2,1)|0,v:SSD[r&&r.v]?+r.v:25}),rc=q=>R(num(q.x,-3000,3000,0),num(q.y,-3000,3000,0),num(q.w,4,600,20),num(q.h,4,600,20));
   const pt=a=>Array.isArray(a)&&a.length>=2&&a.every(v=>Number.isFinite(v)&&Math.abs(v)<5000),D=j.add||{},A=a=>(Array.isArray(a)?a:[]).slice(0,80);
-  return{seed:num(j.seed,1,99999,1)|0,bare:j.bare?1:0,add:{trees:A(D.trees).filter(t=>pt(t)&&t.length===3).map(t=>[t[0],t[1],num(t[2],3,20,8)]),util:A(D.util).filter(u=>UTIL[u.k]&&pt(u.a)&&pt(u.b)),power:A(D.power).filter(u=>pt(u.a)&&pt(u.b))},name:String(j.name||'Shared zone').slice(0,60),note:'',ew:rd(j.ew),ns:j.ns?rd(j.ns):null,ctl:['signal','stop','none'].includes(j.ctl)?j.ctl:'none',work:rc(j.work||{}),hole:j.hole?1:0,bld:(j.bld||[]).slice(0,60).map(rc),trk:(j.trk||[]).slice(0,60).map(rc)}}
+  return{night:j.night?1:0,ped:j.ped?1:0,em:j.em?1:0,seed:num(j.seed,1,99999,1)|0,bare:j.bare?1:0,add:{trees:A(D.trees).filter(t=>pt(t)&&t.length===3).map(t=>[t[0],t[1],num(t[2],3,20,8)]),util:A(D.util).filter(u=>UTIL[u.k]&&pt(u.a)&&pt(u.b)),power:A(D.power).filter(u=>pt(u.a)&&pt(u.b))},name:String(j.name||'Shared zone').slice(0,60),note:'',ew:rd(j.ew),ns:j.ns?rd(j.ns):null,ctl:['signal','stop','none'].includes(j.ctl)?j.ctl:'none',work:rc(j.work||{}),hole:j.hole?1:0,bld:(j.bld||[]).slice(0,60).map(rc),trk:(j.trk||[]).slice(0,60).map(rc)}}
 function sanePlan(p){const pt=a=>Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(v)&&Math.abs(v)<5000);
-  return{off:!!(p&&p.off),objs:((p&&p.objs)||[]).slice(0,400).filter(o=>(o.k==='taper'||o.k==='line')?pt(o.a)&&pt(o.b):o.k==='sign'?SIGN[o.t]&&pt(o.p):o.k==='flag'&&pt(o.p))}}
+  return{off:!!(p&&p.off),objs:((p&&p.objs)||[]).slice(0,400).filter(o=>(o.k==='taper'||o.k==='line')?pt(o.a)&&pt(o.b):o.k==='sign'?SIGN[o.t]&&pt(o.p):o.k==='path'?pt(o.a)&&pt(o.b):['flag','tower','bar'].includes(o.k)&&pt(o.p))}}
 function openJob(j){mode='job';job=clone(j);plan=sanePlan(store.get('plan.'+j.id,null));reset();store.set('last',j.id)}
 function openCraft(j,p,id){mode='craft';job=sane(j);plan=sanePlan(p);siteId=id||null;reset()}
-function reset(){hist=[];trace=false;graded=mode==='craft';tool='move';ruler=null;drag=null;book=null;wide=false;if(cam)leave();close_();simStart(level);ui();draw();say(job.name+'. '+(job.note||'Draw your own zone, then grade it against the book.'),9000)}
+function reset(){night=job.night?true:mode==='craft'?false:store.get('night',false);hist=[];trace=false;graded=mode==='craft';tool='move';ruler=null;drag=null;book=null;wide=false;if(cam)leave();close_();simStart(level);ui();draw();say(job.name+'. '+(job.note||'Draw your own zone, then grade it against the book.'),9000)}
 /* ---------- VIEW ---------- */
 const cv=$('c'),g=cv.getContext('2d');let W=0,H=0,dpr=1;
 function size(){dpr=Math.min(3,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;paint()}
@@ -187,7 +193,7 @@ function ln(a,b){const p=toS(a),q=toS(b);g.beginPath();g.moveTo(p[0],p[1]);g.lin
 function hatch(q,col,step){const a=toS([q.x,q.y]),w=q.w*view.z,h=q.h*view.z;g.save();g.beginPath();g.rect(a[0],a[1],w,h);g.clip();g.strokeStyle=col;g.lineWidth=1;g.beginPath();for(let i=-h;i<w;i+=step){g.moveTo(a[0]+i,a[1]+h);g.lineTo(a[0]+i+h,a[1])}g.stroke();g.restore()}
 function box(q,fill,col,lw){const a=toS([q.x,q.y]);g.fillStyle=fill;g.fillRect(a[0],a[1],q.w*view.z,q.h*view.z);g.strokeStyle=col;g.lineWidth=lw;g.strokeRect(a[0],a[1],q.w*view.z,q.h*view.z)}
 function cone(p,col){const s=toS(p);if(s[0]<-9||s[1]<-9||s[0]>W+9||s[1]>H+9)return;const r=Math.max(2.4,1.3*view.z);g.fillStyle=col;g.beginPath();g.moveTo(s[0],s[1]-r*1.3);g.lineTo(s[0]+r,s[1]+r);g.lineTo(s[0]-r,s[1]+r);g.fill()}
-const conesOf=o=>{const L=Math.hypot(o.b[0]-o.a[0],o.b[1]-o.a[1]),v=runV(o),sp=o.k==='line'?2*v:L<=105?20:v,n=Math.max(1,Math.ceil(L/sp-.01)),r=[];for(let i=0;i<=n;i++)r.push([o.a[0]+(o.b[0]-o.a[0])*i/n,o.a[1]+(o.b[1]-o.a[1])*i/n]);return r};
+const conesOf=o=>{const L=Math.hypot(o.b[0]-o.a[0],o.b[1]-o.a[1]),v=runV(o),sp=o.k==='path'?9:o.k==='line'?2*v:L<=105?20:v,n=Math.max(1,Math.ceil(L/sp-.01)),r=[];for(let i=0;i<=n;i++)r.push([o.a[0]+(o.b[0]-o.a[0])*i/n,o.a[1]+(o.b[1]-o.a[1])*i/n]);return r};
 /* PURPLE PHONE EDIT: layers on the paper */
 function under(){const S=scene(job);if(on.walk){const D=job.ns?['E','W','N','S']:['E','W'];for(const d of D){const hw=job[DIR[d].road].n*LW,h=job.ns?job[DIR[d].road==='ew'?'ns':'ew'].n*LW:0;for(const[a,b]of h?[[-6000,-h-3],[h+3,6000]]:[[-6000,6000]]){const p=toS(xy(d,a,hw+3)),q=toS(xy(d,b,hw+9));g.fillStyle='rgba(150,160,178,.22)';g.fillRect(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))}
     if(h&&view.z>.5){g.strokeStyle='rgba(120,130,150,.5)';g.lineWidth=1.6*view.z;for(let t=2;t<hw;t+=4)ln(xy(d,-h-8.5,t),xy(d,-h-2,t))}}}
@@ -198,7 +204,7 @@ function over(){const S=scene(job),vis=(p,m)=>{const s=toS(p);return s[0]>-m&&s[
   if(on.lights&&view.z>.25)for(const l of S.lights){const s=vis(l.p,40);if(s){g.strokeStyle='#7d889c';g.lineWidth=1.3;ln(l.p,l.q);g.fillStyle='#7d889c';g.beginPath();g.arc(s[0],s[1],Math.max(1.6,.7*view.z),0,7);g.fill()}}
   if(on.trees)for(const t of S.trees){const s=vis(t,40);if(!s)continue;const r=Math.max(2,t[2]*view.z);g.fillStyle='rgba(150,190,120,.45)';g.strokeStyle='#4e7a3a';g.lineWidth=1.1;g.beginPath();if(r<6)g.arc(s[0],s[1],r,0,7);else for(let i=0;i<=8;i++){const a=i*Math.PI/4,b=a-Math.PI/8;i?g.quadraticCurveTo(s[0]+r*1.22*Math.cos(b),s[1]+r*1.22*Math.sin(b),s[0]+r*.88*Math.cos(a),s[1]+r*.88*Math.sin(a)):g.moveTo(s[0]+r*.88,s[1])}g.fill();g.stroke();if(r>6){g.fillStyle='#7a5b3a';g.beginPath();g.arc(s[0],s[1],r*.13,0,7);g.fill()}}
   if(on.power)for(const l of S.power){g.strokeStyle='#5a4632';g.lineWidth=1;for(let i=1;i<l.length;i++)ln(l[i-1],l[i]);for(const p of l){const s=vis(p,20);if(!s)continue;const r=Math.max(2.2,1*view.z);g.fillStyle='#7a5b3a';g.beginPath();g.arc(s[0],s[1],r,0,7);g.fill();if(view.z>.5){const a=l[0],b=l[l.length-1],h=Math.abs(b[0]-a[0])>Math.abs(b[1]-a[1]),k=4*view.z;g.beginPath();h?(g.moveTo(s[0],s[1]-k),g.lineTo(s[0],s[1]+k)):(g.moveTo(s[0]-k,s[1]),g.lineTo(s[0]+k,s[1]));g.lineWidth=1.6;g.stroke()}}}}
-function carsOn(){if(!sim)return;for(const c of sim.cars){const a=toS(xy(c.d,c.s,c.t-3.2)),b=toS(xy(c.d,c.s-c.len,c.t+3.2));let x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]),w=Math.abs(a[0]-b[0]),h=Math.abs(a[1]-b[1]);if(x>W||y>H||x+w<0||y+h<0)continue;const m=3.2;if(w<m){x-=(m-w)/2;w=m}if(h<m){y-=(m-h)/2;h=m}g.fillStyle=c.a<-3?'#f0787a':c.col;g.strokeStyle=INK;g.lineWidth=1;g.fillRect(x,y,w,h);if(view.z>.5){g.strokeRect(x,y,w,h);const p=toS(xy(c.d,c.s-c.len*.28,c.t-2.6)),q=toS(xy(c.d,c.s-c.len*.42,c.t+2.6));g.fillStyle='#37445e';g.fillRect(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))}}}
+function carsOn(){if(!sim)return;for(const c of sim.cars){const hwd=c.em&&c.em!=='cop'?4:3.2,a=toS(xy(c.d,c.s,c.t-hwd)),b=toS(xy(c.d,c.s-c.len,c.t+hwd));let x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]),w=Math.abs(a[0]-b[0]),h=Math.abs(a[1]-b[1]);if(x>W||y>H||x+w<0||y+h<0)continue;const m=3.2;if(w<m){x-=(m-w)/2;w=m}if(h<m){y-=(m-h)/2;h=m}g.fillStyle=c.a<-3&&!c.em?'#f0787a':c.col;g.strokeStyle=INK;g.lineWidth=1;g.fillRect(x,y,w,h);if(view.z>.5){g.strokeRect(x,y,w,h);const p=toS(xy(c.d,c.s-c.len*.28,c.t-2.6)),q=toS(xy(c.d,c.s-c.len*.42,c.t+2.6));g.fillStyle='#37445e';g.fillRect(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))}}}
 function road(){const ew=job.ew.n*LW,ns=job.ns?job.ns.n*LW:0,F=6000,c=10,o=ns+c,pw='#fcfdf6';g.fillStyle=pw;
   const fr=(x,y,w,h)=>{const a=toS([x,y]);g.fillRect(a[0],a[1],w*view.z,h*view.z)};
   fr(-F,-ew,2*F,2*ew);if(job.ns)fr(-ns,-F,2*ns,2*F);
@@ -219,7 +225,7 @@ function road(){const ew=job.ew.n*LW,ns=job.ns?job.ns.n*LW:0,F=6000,c=10,o=ns+c,
 }
 function oct(p,r,col){g.fillStyle=col;g.beginPath();for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;g.lineTo(p[0]+r*Math.cos(a),p[1]+r*Math.sin(a))}g.fill()}
 function runV(o){return Math.abs(o.a[0]-o.b[0])>=Math.abs(o.a[1]-o.b[1])||!job.ns?job.ew.v:job.ns.v}
-function obj(o,col){
+function obj(o,col){if(objMore(o,col))return;
   if(o.k==='taper'||o.k==='line'){const L=Math.hypot(o.b[0]-o.a[0],o.b[1]-o.a[1]),v=runV(o),sp=o.k==='line'?2*v:L<=105?20:v,n=Math.max(1,Math.ceil(L/sp-.01));
     g.strokeStyle=col||CONE;g.globalAlpha=.55;g.lineWidth=1.3;ln(o.a,o.b);g.globalAlpha=1;for(let i=0;i<=n;i++)cone([o.a[0]+(o.b[0]-o.a[0])*i/n,o.a[1]+(o.b[1]-o.a[1])*i/n],col||CONE)}
   else if(o.k==='sign'){const s=toS(o.p),r=Math.max(12,3*view.z);g.fillStyle=col?'#e4eefb':'#ff9f1c';g.strokeStyle=col||INK;g.lineWidth=1.4;g.beginPath();
@@ -238,7 +244,7 @@ function paint(){if(!W||!job)return;if(cam&&paint3())return;g.setTransform(dpr,0
   const w=job.work;box(w,'rgba(217,72,15,.16)',CONE,2);hatch(w,'rgba(217,72,15,.6)',6);
   for(const p of[[w.x,w.y],[w.x+w.w,w.y],[w.x,w.y+w.h],[w.x+w.w,w.y+w.h]])cone(p,CONE);
   if(job.hole){const p=toS([w.x+w.w/2,w.y+w.h/2]);g.fillStyle='#fffef8';g.strokeStyle=INK;g.lineWidth=2;g.beginPath();g.arc(p[0],p[1],Math.max(3,2*view.z),0,7);g.fill();g.stroke()}
-  carsOn();over();
+  carsOn();over();if(night)dark2();lifeOn();
   for(const o of plan.objs)obj(o);
   if(trace){g.fillStyle='rgba(255,255,255,.45)';g.fillRect(0,0,W,H);for(const o of getBook().objs)obj(o,PEN)}
   if(drag&&drag.rect){box(drag.rect,'rgba(28,100,184,.15)',PEN,2)}

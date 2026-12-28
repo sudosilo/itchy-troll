@@ -260,12 +260,48 @@
       });
     });
   }
+
+  /* Rows still under Unsorted in Category View move to the category CATS or the auto-sort scan gives them. */
+  function sortUnsorted() {
+    var box = document.getElementById("category-view"); if (!box) return;
+    var un = section(box, "Unsorted"); if (!un) return;
+    var rows = [], n = un.nextElementSibling;
+    while (n && n.tagName !== "H2") { if (n.tagName === "P") rows.push(n); n = n.nextElementSibling; }
+    rows.forEach(function (p) {
+      var a = p.querySelector("a"); if (!a) return;
+      var c = CATS[(a.title || a.textContent).trim()]; if (!c) return;
+      var head = section(box, c); if (!head) return;
+      var m = head.nextElementSibling;
+      while (m && m.tagName !== "H2") m = m.nextElementSibling;
+      box.insertBefore(p, m || null);
+    });
+  }
+  /* Rows whose address failed the weekly check get a small warning mark. */
+  function flagBroken(list, when) {
+    if (!list.length) return;
+    var bad = {};
+    list.forEach(function (b) { bad[String(b.url).replace(/^https?:\/\//, "").replace(/\/$/, "")] = b.code; });
+    Array.prototype.forEach.call(document.querySelectorAll("#category-view p > a:first-child, #alpha-view p > a:first-child"), function (a) {
+      var k = String(a.getAttribute("href") || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+      if (!(k in bad) || a.parentNode.querySelector(".broken-mark")) return;
+      var w = document.createElement("span");
+      w.className = "broken-mark"; w.textContent = "\u26A0";
+      w.title = "This address did not load in the weekly check" + (when ? " on " + String(when).slice(0, 10) : "") + (bad[k] ? " (answered " + bad[k] + ")" : "");
+      w.style.cssText = "margin-left:6px;color:#e0a000;font-size:.9em;cursor:help";
+      a.parentNode.insertBefore(w, a.nextSibling);
+    });
+  }
   function start() {
     css();
     var load = function (f) { return fetch(f + "?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { sites: [] }; }).catch(function () { return { sites: [] }; }); };
-    Promise.all([load("railway-sites-v1.json"), load("cloudflare-sites-v1.json"), load("pages-v1.json"), load("stores-v1.json")]).then(function (j) {
+    Promise.all([load("railway-sites-v1.json"), load("cloudflare-sites-v1.json"), load("pages-v1.json"), load("stores-v1.json"), load("cats-auto-v1.json"), load("broken-v1.json")]).then(function (j) {
+      // categories picked by the auto-sort scan fill in wherever CATS has none
+      var auto = (j[4] && j[4].cats) || {};
+      for (var an in auto) if (!CATS[an] && auto[an] !== "Unsorted") CATS[an] = auto[an];
       var pages = ((j[2] && j[2].sites) || []).map(function (g) { return { name: g.name, domain: String(g.url).replace(/^https?:\/\//, "").replace(/\/$/, ""), kind: "site", lastDeploy: g.built || g.pushed }; });
       addSites(((j[0] && j[0].sites) || []).concat((j[1] && j[1].sites) || [], pages, (j[3] && j[3].sites) || []));
+      sortUnsorted();
+      flagBroken((j[5] && j[5].broken) || [], j[5] && j[5].checked);
       mark();
     });
     var n = 0, t = setInterval(function () { mark(); if (++n > 16) clearInterval(t); }, 1500);

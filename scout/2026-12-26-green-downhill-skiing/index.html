@@ -26,7 +26,8 @@ button{font:inherit;color:var(--ink);border:0;cursor:pointer;touch-action:none}
 button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .top button{min-width:62px;height:44px;padding:0 10px;background:#ffffffc9;font-weight:700;font-size:14px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 #mult{position:absolute;top:60px;right:18px;font-size:30px;font-weight:800;color:#c2430f;pointer-events:none}
-#toast{position:absolute;left:0;right:0;top:21%;text-align:center;pointer-events:none;font-weight:800;font-size:clamp(22px,6vw,38px);line-height:1.1;opacity:0;text-shadow:0 2px 0 #fff,0 -1px 0 #fff,2px 0 0 #fff,-2px 0 0 #fff}
+#warn{position:absolute;top:128px;left:50%;transform:translateX(-50%);max-width:92%;white-space:nowrap;pointer-events:none;background:#17324a;color:#fff;font-weight:800;font-size:15px;padding:6px 16px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}#warn:empty{display:none}#warn.red{background:#c2331f}
+#toast{position:absolute;left:0;right:0;top:max(21%,172px);text-align:center;pointer-events:none;font-weight:800;font-size:clamp(22px,6vw,38px);line-height:1.1;opacity:0;text-shadow:0 2px 0 #fff,0 -1px 0 #fff,2px 0 0 #fff,-2px 0 0 #fff}
 #toast small{display:block;font-size:.58em;margin-top:4px}
 #toast.show{animation:pop 1.5s ease-out}
 @keyframes pop{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}20%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-18px)}}
@@ -44,7 +45,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 #go{margin-top:14px;width:100%;height:54px;background:var(--go);color:#fff;font-weight:800;font-size:20px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);touch-action:manipulation}
 [hidden]{display:none!important}
 @media (max-width:380px){.pad button{width:72px;height:72px;font-size:14px}#bJ{width:92px;height:92px}.pad{gap:7px}}
-@media (max-height:420px){.pad button{background:#ffffff8c}#bJ{background:#f2672ecc}#card{padding:12px 22px;max-width:560px}#card h1{font-size:24px}#card p{font-size:15px;margin-top:5px}#go{height:46px;margin-top:9px}}
+@media (max-height:420px){#warn{top:10px;font-size:14px}#toast{top:21%}.pad button{background:#ffffff8c}#bJ{background:#f2672ecc}#card{padding:12px 22px;max-width:560px}#card h1{font-size:24px}#card p{font-size:15px;margin-top:5px}#go{height:46px;margin-top:9px}}
 </style>
 <script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
@@ -54,6 +55,7 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
   <div class="hud"><div id="score">0</div><div id="sub"></div><div id="lives"><i></i><i></i><i></i></div><div id="en"><b id="enF"></b></div><div id="enT">Energy</div></div>
   <div id="mult"></div>
   <div class="top"><button id="bS">Sound</button><button id="bP">Pause</button></div>
+  <div id="warn"></div>
   <div id="toast" aria-live="polite"></div>
   <div class="pad" id="padL"><button id="bL">BACK<small>flip / slow</small></button><button id="bR">FRONT<small>flip / lean</small></button></div>
   <div class="pad" id="padR"><button id="bJ">JUMP<small>hold to tuck</small></button></div>
@@ -79,7 +81,7 @@ try{best=+localStorage.getItem('ski-best')||0;muted=localStorage.getItem('ski-mu
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 
 /* ---------- sound, all generated ---------- */
-let ac,master,wind,windF;
+let ac,master,wind,windF,rumble;
 function audio(){
   if(ac){if(ac.state==='suspended')ac.resume();return}
   const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
@@ -87,6 +89,7 @@ function audio(){
   const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   audio.noise=b;const s=ac.createBufferSource();s.buffer=b;s.loop=true;windF=ac.createBiquadFilter();windF.type='bandpass';windF.Q.value=.7;
   wind=ac.createGain();wind.gain.value=0;s.connect(windF);windF.connect(wind);wind.connect(master);s.start();
+  const s2=ac.createBufferSource(),q2=ac.createBiquadFilter();s2.buffer=b;s2.loop=true;s2.playbackRate.value=.5;q2.type='lowpass';q2.frequency.value=170;rumble=ac.createGain();rumble.gain.value=0;s2.connect(q2);q2.connect(rumble);rumble.connect(master);s2.start();
 }
 function tone(f,t,dur,type,vol,to){if(!ac)return;const o=ac.createOscillator(),a=ac.createGain(),n=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,n);if(to)o.frequency.exponentialRampToValueAtTime(to,n+dur);
   a.gain.setValueAtTime(vol,n);a.gain.exponentialRampToValueAtTime(.001,n+dur);o.connect(a);a.connect(master);o.start(n);o.stop(n+dur)}
@@ -94,6 +97,7 @@ function puff(dur,f,vol){if(!ac)return;const s=ac.createBufferSource(),q=ac.crea
   a.gain.setValueAtTime(vol,n);a.gain.exponentialRampToValueAtTime(.001,n+dur);s.connect(q);q.connect(a);a.connect(master);s.start(n,Math.random());s.stop(n+dur)}
 
 /* ---------- slope builder ---------- */
+let beasts=[],balls=[],AV={on:0,x:0,fade:0,next:0,t:0};
 let pts,obs,gems,gaps,gx,gy,S,parts,trail,last;
 function seg(dx,m,k){gx+=dx;gy+=dx*m;pts.push({x:gx,y:gy,k:k||0})}
 const base=()=>.33+Math.min(.1,gx/500000);
@@ -123,8 +127,17 @@ function ramp(z,gap){ // z 0 small, 1 medium, 2 big
   const L=[420,640,900][z],e=gx+L;while(gx<e)seg(R(50,80),b+.14+R(-.03,.03));
   cruise([420,560,760][z]+gx/220*.5);
 }
+// GREEN PHONE EDIT: Sasquatch, the Abominable Snowman and marching penguins
+function beast(d){
+  const k=d<7000?'peng':d<12000?(Math.random()<.5?'peng':'sas'):['peng','sas','yeti'][Math.random()*3|0];
+  cruise(k==='yeti'?1050:720);
+  if(k==='peng'){const n=5+(Math.random()*3|0);cruise(n*32);beasts.push({k,x:gx,n,t:0,w:n*32,lim:gx+420});cruise(620)}
+  else beasts.push({k,x:gx,t:0,w:k==='sas'?34:30,shots:0});
+  cruise(680);
+}
 function build(){
-  const d=gx,r=Math.random();let p;
+  const d=gx;let r=Math.random(),p;
+  if(d>3000&&last!=='beast'&&r<.3){last='beast';return beast(d)}r=Math.random();
   do{p=['trees','ramp','roll','gap'][r<.36?0:r<.74?1:r<.84?2:3];if(p===last&&p!=='ramp')p='ramp'}while(0);
   if(d<5000&&p==='gap')p='ramp';last=p;
   const z=d<4500?(Math.random()<.6?0:1):Math.random()*3|0;
@@ -137,7 +150,7 @@ function ground(x){const i=gi(x),p=pts[i],q=pts[i+1],m=(q.y-p.y)/(q.x-p.x);retur
 let mode='menu',cam={x:0,y:0,z:1},time=0,shake=0,start=0;
 const inp={l:0,r:0,j:0};
 function reset(){
-  pts=[{x:-1400,y:-1400*.33,k:0}];obs=[];gems=[];gaps=[];parts=[];trail=[];gx=-1400;gy=-1400*.33;last='';
+  pts=[{x:-1400,y:-1400*.33,k:0}];obs=[];gems=[];gaps=[];parts=[];trail=[];beasts=[];balls=[];pops=[];AV={on:0,x:0,fade:0,next:12000,t:0};gx=-1400;gy=-1400*.33;last='';
   cruise(3000);put(gx,0);cruise(760);ramp(0);while(gx<4000)build();
   const o=ground(0);
   S={x:0,y:o.y,v:330,vx:0,vy:0,air:false,rot:o.a,w:0,spin:0,airT:0,grab:0,coy:0,buf:0,score:0,mult:1,lives:3,inv:0,down:0,boost:0,c:.3,flips:0,nextM:1000,bestAir:0,hold:0,en:1,tired:false};
@@ -171,7 +184,7 @@ function crash(why){
 }
 function up(){ // back on skis after a wipeout
   const gp=gaps.find(q=>S.x>q.a-30&&S.x<q.b+20);if(gp)S.x=gp.b+50;
-  const o=ground(S.x);S.y=o.y;S.rot=o.a;S.air=false;S.v=300;S.inv=2.2;S.en=Math.max(S.en,.6);S.tired=false;S.w=0;S.down=0;
+  const o=ground(S.x);S.y=o.y;S.rot=o.a;S.air=false;S.v=300;S.inv=2.2;S.en=Math.max(S.en,.6);S.tired=false;S.w=0;S.down=0;if(AV.on)stopAV(900); // it rolls past, one wipeout is enough
 }
 function land(o){
   const d=Math.abs(wrap(S.rot-o.a)),va=Math.atan2(S.vy,S.vx),sp=Math.hypot(S.vx,S.vy);
@@ -191,8 +204,61 @@ function land(o){
   if(n||S.grab>.3){if(!rough){S.mult=Math.min(8,S.mult+1);if(clean)S.boost=1.6}
     [523,659,784,1047].slice(0,rough?2:4).forEach((f,i)=>tone(f,i*.07,.25,'triangle',.18))}
 }
+const duck=()=>inp.j&&S.hold>=TAP;
+function stumble(a,b){S.mult=1;S.boost=0;if(S.air){S.vx*=.6}else S.v=Math.max(260,S.v*.55);S.inv=.9;shake=8;toast(a,b);puff(.25,1200,.6)}
+function creatures(dt){
+  for(const b of beasts){
+    const d=b.x-S.x;if(d<2600)b.t+=dt;
+    if(b.k==='peng'){
+      if(!b.hit&&d<1500&&b.x<b.lim)b.x+=46*dt;
+      if(b.done)continue;const tail=b.x-(b.n-1)*32;
+      if(S.x>b.x+22){b.done=1;if(S.inv<=0){const n=150*S.mult;S.score+=n;pops.push({x:b.x,y:ground(b.x).y-80,t:0,s:'+'+n});tone(880,0,.09,'square',.05,1200);tone(990,.1,.09,'square',.05,1300)}}
+      else if(S.inv<=0&&S.x>tail-20&&S.y>ground(S.x).y-22){b.done=1;b.hit=.001;stumble('Penguin pileup','Multiplier lost');for(let i=0;i<4;i++)tone(700+i*160,i*.06,.1,'square',.06,1500)}
+      continue;
+    }
+    const yeti=b.k==='yeti',gy=ground(b.x).y;
+    if(!b.done&&d<900&&!b.roar){b.roar=1;tone(yeti?170:110,0,.7,'sawtooth',.2,yeti?70:48);tone(yeti?210:140,.08,.6,'square',.07,60)}
+    if(yeti&&!b.done&&d>380&&d<[1020,640][b.shots]&&S.down<=0){ // snowballs, thrown at where you are heading
+      b.shots++;b.throwT=.45;const sp=S.air?S.vx:S.v*.95,t=d/(sp+300),mx=b.x-26-300*t,my=ground(mx).y-46,y0=gy-70;
+      balls.push({x:b.x-26,y:y0,vx:-300,vy:(my-y0-350*t*t)/t,t:0});tone(420,0,.2,'sine',.14,180)}
+    if(b.throwT>0)b.throwT-=dt;
+    if(b.done)continue;
+    if(S.x>b.x+b.w+16){b.done=1;if(S.inv<=0){const n=(yeti?200:250)*S.mult;S.score+=n;pops.push({x:b.x,y:gy-130,t:0,s:'+'+n})}continue}
+    if(S.inv<=0&&Math.abs(d)<b.w*.7){
+      const h=gy-S.y; // how high the skis are above his feet
+      if(yeti?h<62:(h<112&&!(duck()&&h<34))){b.done=b.hit=1;crash(yeti?'Abominable Snowman got you':'Sasquatch got you');return}
+    }
+  }
+  for(const q of balls){
+    q.t+=dt;if(q.dead)continue;q.vy+=700*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;
+    if(q.y>ground(q.x).y-4){q.dead=1;spray(q.x,q.y,8,-60,-90);continue}
+    const low=duck()||S.air&&inp.j;
+    if(S.inv<=0&&S.down<=0&&Math.abs(q.x-S.x)<22&&Math.abs(q.y-(S.y-(low?14:32)))<(low?18:27)){q.dead=1;spray(q.x,q.y,16,120,-120);S.en=Math.max(.05,S.en-.2);stumble('Snowballed','Multiplier lost')}
+  }
+}
+// GREEN PHONE EDIT: the avalanche chases from behind and wipes you out if it catches you
+function avalanche(dt){
+  if(!AV.on){
+    if(AV.fade>0){AV.fade-=dt;AV.x+=AV.roll*dt;AV.roll*=Math.exp(-1.1*dt)}
+    else if(S.x>AV.next&&S.down<=0){AV={on:1,pan:AV.pan,x:S.x-820,fade:0,next:0,t:0,roll:0};S.en=Math.max(S.en,.8);S.tired=false;toast('Avalanche','Hold Jump and tuck');tone(70,0,1.2,'sawtooth',.25,40);shake=10}
+    return;
+  }
+  AV.t+=dt;const v=(608+Math.min(160,S.x/600))*(AV.t<1?.8:1);
+  AV.x=Math.max(AV.x+v*dt,S.x-860);
+  const d=S.x-AV.x;if(d<330)shake=Math.max(shake,(330-d)/90);
+  if(d<18&&S.down<=0&&S.inv<=0){stopAV(560);crash('Buried by the avalanche');S.vx=260;return}
+  if(AV.t>12){stopAV(250);const n=1000*S.mult;S.score+=n;toast('Outran the avalanche','+'+n.toLocaleString('en-US'));[392,523,659,784].forEach((f,i)=>tone(f,i*.09,.3,'triangle',.2))}
+}
+function stopAV(roll){AV.on=0;AV.fade=1.8;AV.roll=roll;AV.next=S.x+R(17000,26000)}
+function warn(){
+  let t='',red=0;
+  if(AV.on){t='Avalanche '+Math.max(0,(S.x-AV.x)/20|0)+' m behind';red=1}
+  if(!red||S.x-AV.x>300){const b=beasts.find(b=>!b.done&&b.x>S.x&&b.x-(b.k==='peng'?b.w:0)-S.x<1150);
+    if(b){t={sas:'Sasquatch ahead, hold Jump to tuck',yeti:'Abominable Snowman ahead, jump him',peng:'Penguins ahead, jump the line'}[b.k];red=0}}
+  const e=$('warn');if(e.textContent!==t)e.textContent=t;e.className=red?'red':'';
+}
 function step(dt){
-  time+=dt;S.inv=Math.max(0,S.inv-dt);S.boost=Math.max(0,S.boost-dt);S.squash=Math.max(0,(S.squash||0)-dt*3);S.buf=Math.max(0,S.buf-dt);S.coy=Math.max(0,S.coy-dt);
+  time+=dt;avalanche(dt);creatures(dt);S.inv=Math.max(0,S.inv-dt);S.boost=Math.max(0,S.boost-dt);S.squash=Math.max(0,(S.squash||0)-dt*3);S.buf=Math.max(0,S.buf-dt);S.coy=Math.max(0,S.coy-dt);
   while(gx<S.x+4200)build();
   if(inp.j)S.hold+=dt;
   if(tucked())spend(dt*(S.air?.1:.15));else S.en=Math.min(1,S.en+dt*(S.air?.09:S.tired?.2:.17));
@@ -246,7 +312,7 @@ function step(dt){
 let pops=[];
 function trim(){
   const c=S.x-1500;let n=0;while(n<pts.length-3&&pts[n+1].x<c)n++;if(n>40)pts.splice(0,n);
-  obs=obs.filter(b=>b.x>c);gems=gems.filter(b=>b.on&&b.x>c);gaps=gaps.filter(b=>b.b>c);
+  obs=obs.filter(b=>b.x>c);gems=gems.filter(b=>b.on&&b.x>c);gaps=gaps.filter(b=>b.b>c);beasts=beasts.filter(b=>b.x>c);balls=balls.filter(b=>b.x>c&&b.t<5);
 }
 
 /* ---------- drawing ---------- */
@@ -296,6 +362,57 @@ function terrain(x0,x1,bot){
     poly('#ffffff',a.x,a.y,b.x+.6,b.y,b.x+.6,b.y+9,a.x,a.y+9)}
   for(i=s;i<e-1;i++){const b=pts[i];if(b.pop){poly('#17324a',b.x-3,b.y,b.x,b.y,b.x,b.y-46,b.x-3,b.y-46);const f=Math.sin(time*7+b.x)*3;poly('#1f9d61',b.x,b.y-46,b.x-27,b.y-38+f,b.x-3,b.y-29)}}
 }
+const FUR={sas:['#7d4f2c','#5d3819','#96633b','#c99a6c','#3a210e'],yeti:['#f4f9fd','#a9c0d8','#ffffff','#6f95c2','#27476e']};
+function shag(x,y,w,h,c1,c2){ // a shaggy body block, lit from the left
+  const n=5;for(const[c,a,b]of[[c1,-1,.15],[c2,.15,1]]){g.fillStyle=c;g.beginPath();g.moveTo(x+w*a*.8,y);g.lineTo(x+w*b*.8,y);
+    if(b===1)for(let i=1;i<=n;i++){g.lineTo(x+w*1.13,y+h*(i-.25)/n);g.lineTo(x+w*.94,y+h*i/n)}else g.lineTo(x+w*b,y+h);
+    for(let i=0;i<=4;i++){const q=lerp(b,a,i/4);g.lineTo(x+w*q,y+h+(i%2?9:0))}
+    if(a===-1)for(let i=n;i>=1;i--){g.lineTo(x-w*.94,y+h*i/n);g.lineTo(x-w*1.13,y+h*(i-.25)/n)}g.fill()}
+}
+function monster(b){
+  const y=ground(b.x).y,F=FUR[b.k],T=b.t,sw=Math.sin(T*4);g.save();g.translate(b.x,y+3);
+  if(b.k==='sas'){ // wide stance, a gap between the legs to ski through
+    const st=Math.sin(T*3)*2;
+    limb(17,-72,34+st,-34,10,9,F[1]);limb(34+st,-34,33,0,9,11,F[1]);poly(F[4],20,0,24,-8,44,-8,46,1);
+    limb(-17,-72,-34-st,-34,10,9,F[0]);limb(-34-st,-34,-35,0,9,11,F[0]);poly(F[4],-52,1,-46,-8,-25,-8,-24,0);
+    limb(26,-116,46,-88+sw*4,9,8,F[1]);limb(46,-88+sw*4,40,-58+sw*8,8,7,F[1]);poly(F[4],34,-58+sw*8,46,-58+sw*8,42,-47+sw*8);
+    shag(0,-128,30,62,F[0],F[1]);limb(-26,-116,-48,-92-sw*4,9,8,F[2]);limb(-48,-92-sw*4,-46,-60-sw*8,8,7,F[2]);poly(F[4],-52,-60-sw*8,-40,-60-sw*8,-46,-48-sw*8);
+    poly(F[0],-20,-122,-22,-146,-8,-164,6,-160,6,-122);poly(F[1],6,-122,6,-160,18,-146,17,-122);
+    poly(F[3],-20,-146,-4,-148,-2,-130,-17,-127);poly(F[4],-21,-149,-2,-151,-2,-146,-21,-144);poly('#fff',-17,-144,-13,-144,-13,-140,-17,-140);poly('#fff',-9,-144,-5,-144,-5,-140,-9,-140);poly(F[4],-15,-134,-5,-134,-6,-131,-14,-131);
+  }else{ // Abominable Snowman, squat with arms up
+    const th=b.throwT>0?b.throwT/.45:0;
+    limb(12,-30,15,0,11,12,F[1]);limb(-12,-30,-15,0,11,12,F[0]);poly(F[3],-31,1,-26,-7,-5,-7,-3,1);poly(F[4],4,1,6,-7,24,-7,28,1);
+    limb(22,-62,42,-76+sw*4,9,8,F[1]);limb(42,-76+sw*4,46,-98+sw*5,8,7,F[1]);poly(F[3],39,-97+sw*5,53,-99+sw*5,50,-110+sw*5,41,-109+sw*5);
+    shag(0,-76,28,52,F[0],F[1]);const hx=lerp(-42,-52,th),hy=lerp(-100-sw*5,-52,th);
+    limb(-22,-62,-40,-74+th*12,9,8,F[2]);limb(-40,-74+th*12,hx,hy,8,7,'#e3edf7');poly(F[3],hx-8,hy,hx+6,hy,hx+4,hy-12,hx-7,hy-11);
+    poly(F[0],-20,-68,-23,-86,-15,-94,-8,-91,-3,-99,3,-92,3,-68);poly(F[1],3,-68,3,-92,10,-96,14,-89,21,-85,18,-68);
+    poly(F[3],-18,-86,2,-87,3,-70,-14,-68);poly('#fff',-15,-83,-9,-84,-9,-78,-15,-78);poly('#fff',-5,-84,1,-84,1,-78,-5,-78);poly(F[4],-13,-82,-10,-82,-10,-79,-13,-79);poly(F[4],-3,-82,0,-82,0,-79,-3,-79);
+    poly(F[4],-13,-76,1,-76,-1,-70,-11,-69);poly('#fff',-11,-76,-8,-76,-9.5,-72);poly('#fff',-4,-76,-1,-76,-2.5,-72);
+  }
+  g.restore();
+}
+function penguins(b,dt){
+  if(b.hit&&mode==='play')b.hit+=dt;
+  for(let i=b.n-1;i>=0;i--){
+    const x=b.x-i*32,q=ground(x),walk=!b.hit&&b.x<b.lim,ph=b.t*9,sw=walk?Math.sin(ph):0;let y=q.y,a=q.a*.4+sw*.13;
+    if(b.hit&&b.hit<1.5){const t=b.hit/1.5;y-=Math.sin(t*Math.PI)*(38+hash(i)*46);a+=t*TAU*(i%2?1:-1)}
+    g.save();g.translate(x,y+1-15);g.rotate(a);g.translate(0,15);
+    poly('#f28a1c',-7+sw*3,0,-1+sw*3,0,-1,-4,-6,-4);poly('#f28a1c',1-sw*3,0,8-sw*3,0,6,-4,1,-4);
+    poly('#22364d',-10,-5,-11,-18,-6,-30,2,-34,3,-3);poly('#152536',3,-3,2,-34,9,-30,12,-18,10,-5);poly('#ffffff',-3,-4,-3,-19,2,-24,8,-19,8,-5);
+    poly('#152536',-9,-21,-15-sw*2,-10,-10,-9);poly('#ffffff',3,-31,8,-30,8,-26,3,-26);poly('#17324a',5,-30,7,-30,7,-28,5,-28);poly('#f28a1c',9,-29,17,-26,9,-25);
+    if(i===0){poly('#d6483b',-8,-24,9,-24,10,-20,-8,-20);poly('#d6483b',-6,-33,8,-33,7,-45,-5,-45);poly('#ffc648',-7,-35,9,-35,8,-31,-6,-31);const k=walk?Math.abs(sw)*8:0;poly('#ffc648',13,-14-k,15,-14-k,17,-36-k,15,-36-k);poly('#f2672e',13,-36-k,16,-41-k,19,-36-k,16,-32-k)}
+    g.restore();
+  }
+}
+function drawAV(x0){
+  if(!AV.on&&AV.fade<=0)return;if(AV.x<x0-160)return;
+  const f=AV.on?1:clamp(AV.fade/1.2,0,1);g.globalAlpha=f;
+  for(let k=0;k<3;k++){const c=['#b3cde2','#dbe9f4','#ffffff'][k];g.fillStyle=c;
+    for(let x=AV.x-k*26;x>x0-90;x-=[46,42,38][k]){const u=AV.x-x,n=Math.round(u/9),h=[150,104,58][k]*clamp(.35+u/210,0,1)*(.8+.3*Math.sin(time*7+n+k*2)),r=[58,48,40][k]*(.75+.3*Math.sin(time*9+n*2.3+k)),y=ground(x).y-h+r*.4;
+      g.beginPath();for(let j=0;j<7;j++){const a=j/7*TAU+time*3+n;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}g.fill();
+      const G0=ground(x).y+8;g.fillRect(x-24,y,50,Math.max(0,G0-y))}}
+  g.globalAlpha=1;if(AV.on&&mode==='play'&&Math.random()<.7)spray(AV.x+R(-30,20),ground(AV.x).y-R(10,110),2,620,-130,Math.random()<.4?'#dbe9f4':'#ffffff');
+}
 function limb(x1,y1,x2,y2,w1,w2,c){const a=Math.atan2(y2-y1,x2-x1)+Math.PI/2,s=Math.sin(a),k=Math.cos(a);poly(c,x1+k*w1,y1+s*w1,x2+k*w2,y2+s*w2,x2-k*w2,y2-s*w2,x1-k*w1,y1-s*w1)}
 function skier(){
   if(S.inv>0&&S.down<=0&&Math.floor(time*11)%2)return;
@@ -318,24 +435,27 @@ function skier(){
 }
 function draw(dt){
   const bz=W/clamp(W*1.35,730,1240),o=ground(S.x),alt=Math.max(0,Math.min(o.y,S.y+900)-S.y);
-  const wz=Math.min(bz,H/430)/(1+clamp((alt-60)/900,0,.4)+clamp((S.v-520)/1300,0,.3));
+  const wz=Math.min(bz,H/430)/(1+clamp((alt-60)/900,0,.4)+clamp((S.v-520)/1300,0,.3)+.16*(AV.pan||0));
   cam.z=dt?lerp(cam.z,wz,Math.min(1,dt*2.6)):wz;
   const tx=S.x,ty=lerp(S.y,Math.min(o.y,S.y+260),.3);cam.x=tx;cam.y=dt?lerp(cam.y,ty,Math.min(1,dt*9)):ty;
   shake*=Math.exp(-7*dt);
   g.setTransform(DPR,0,0,DPR,0,0);sky();
   const hz=H*.56;range(.02,W*.34+90,H*.34,hz,'#a9c6dd','#8fb2ce',1);range(.05,W*.2+80,H*.17,hz+H*.06,'#b9d3e3','#a1c1d6',0);
   farTrees(.12,46,hz+H*.03,54,'#8fbfb9','#7badaa','#e3f0f7');farTrees(.26,74,hz+H*.13,92,'#5fa596','#478a7e','#edf5fa');
-  const z=cam.z,sxp=W*(W>H?.3:.25),syp=H*(W>H?.4:.47),ox=sxp-cam.x*z+R(-1,1)*shake,oy=syp-cam.y*z+R(-1,1)*shake;
+  AV.pan=lerp(AV.pan||0,AV.on?1:0,Math.min(1,(dt||0)*2));
+  const z=cam.z,sxp=W*((W>H?.3:.25)+.16*AV.pan),syp=H*(W>H?.4:.47),ox=sxp-cam.x*z+R(-1,1)*shake,oy=syp-cam.y*z+R(-1,1)*shake;
   g.setTransform(DPR*z,0,0,DPR*z,DPR*ox,DPR*oy);
   const x0=cam.x-sxp/z-60,x1=cam.x+(W-sxp)/z+60,bot=cam.y+(H-syp)/z+80;
   // big scenery pines standing behind the run
   for(let i=Math.floor(x0/170)-1;i*170<x1+100;i++){const r=hash(i*13+3);if(r<.68)continue;const x=i*170+r*90;if(x>pts[pts.length-1].x||x<pts[0].x||gaps.some(q=>x>q.a-90&&x<q.b+50))continue;const q=ground(x);if(q.k)continue;g.globalAlpha=.24;pine(x,q.y+10,120+r*90);g.globalAlpha=1}
   terrain(x0,x1,bot);
   for(const b of obs)if(b.x>x0-40&&b.x<x1+40)thing(b);
+  for(const b of beasts)if(b.x>x0-80&&b.x-(b.k==='peng'?b.w:0)<x1+80)b.k==='peng'?penguins(b,dt):monster(b);
+  for(const q of balls)if(!q.dead){g.save();g.translate(q.x,q.y);g.rotate(q.t*9);poly('#ffffff',-12,-3,-4,-12,7,-10,12,0,6,11,-6,10);poly('#8fb2d2',7,-10,12,0,6,11,-6,10,3,3);g.restore()}
   for(const m of gems)if(m.on&&m.x>x0&&m.x<x1){const w=9*Math.abs(Math.cos(time*3+m.x*.01))+2;poly('#ffc648',m.x,m.y-13,m.x-w,m.y,m.x,m.y+13);poly('#e8901a',m.x,m.y-13,m.x+w,m.y,m.x,m.y+13)}
   if(S.air&&o.k!==2&&alt>4){g.globalAlpha=clamp(.3-alt/1600,.08,.3);const s=clamp(28-alt/22,10,28),A=ground(S.x-s),B=ground(S.x+s);if(Math.abs(A.y-B.y)<60)poly('#17324a',S.x-s,A.y,S.x,o.y-1,S.x+s,B.y,S.x,o.y+7);g.globalAlpha=1}
   if(S.boost>0&&!S.air)for(let i=0;i<4;i++){const y=S.y-10-i*11,l=50+hash(i+Math.floor(time*20))*60;poly('#1f9d61',S.x-26,y,S.x-26-l,y-l*.33-2,S.x-26-l,y-l*.33)}
-  skier();
+  skier();drawAV(x0);
   for(const p of parts){g.globalAlpha=1-p.t/p.l;const s=p.s,a=p.r;poly(p.c,p.x+Math.cos(a)*s,p.y+Math.sin(a)*s,p.x+Math.cos(a+2.1)*s,p.y+Math.sin(a+2.1)*s,p.x+Math.cos(a+4.2)*s,p.y+Math.sin(a+4.2)*s)}
   g.globalAlpha=1;g.textAlign='center';g.font='800 24px "Trebuchet MS",sans-serif';g.fillStyle='#17324a';for(const p of pops)g.fillText(p.s,p.x,p.y-p.t*50);
 }
@@ -344,13 +464,13 @@ function draw(dt){
 let prev=0,acc=0;
 function frame(t){
   const dt=Math.min(.05,(t-prev)/1000||0);prev=t;
-  if(mode==='play'){acc+=dt;while(acc>=1/120&&mode==='play'){step(1/120);acc-=1/120}trim();hud();
+  if(mode==='play'){acc+=dt;while(acc>=1/120&&mode==='play'){step(1/120);acc-=1/120}trim();hud();warn();
     for(const p of parts){p.t+=dt;p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*4}parts=parts.filter(p=>p.t<p.l);for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<.9)}
-  if(ac&&wind){const v=mode==='play'&&S.down<=0?(S.air?Math.hypot(S.vx,S.vy):S.v):0;wind.gain.setTargetAtTime(v?.03+v/9000+(S.air?0:.04):0,ac.currentTime,.08);windF.frequency.setTargetAtTime(S.air?420+v*.5:900+v*1.4,ac.currentTime,.08)}
+  if(ac&&wind){const v=mode==='play'&&S.down<=0?(S.air?Math.hypot(S.vx,S.vy):S.v):0;wind.gain.setTargetAtTime(v?.03+v/9000+(S.air?0:.04):0,ac.currentTime,.08);rumble.gain.setTargetAtTime(mode==='play'&&AV.on?clamp(1.5-(S.x-AV.x)/700,.35,1.5):0,ac.currentTime,.2);windF.frequency.setTargetAtTime(S.air?420+v*.5:900+v*1.4,ac.currentTime,.08)}
   draw(mode==='pause'?0.0001:dt);requestAnimationFrame(frame);
 }
-function panel(t,a,b,btn){$('pT').textContent=t;$('p1').textContent=a;$('p2').textContent=b;$('p2').hidden=!b;$('go').textContent=btn;$('panel').hidden=false;$('padL').hidden=$('padR').hidden=true;inp.l=inp.r=inp.j=0;document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'))}
-function menu(){panel('Downhill Skiing','Tap Jump to clear trees. Hold Jump to grab your skis and tuck for speed. In the air, hold Back or Front to flip, then let go and land on your skis.','Jumping and tucking use energy, and riding easy brings it back. Run out and you are exhausted. Tap Jump at the lip of a ramp for extra height. You get three wipeouts.'+(best?' Best run '+best.toLocaleString('en-US')+'.':''),'Start skiing')}
+function panel(t,a,b,btn){$('pT').textContent=t;$('p1').textContent=a;$('p2').textContent=b;$('p2').hidden=!b;$('go').textContent=btn;$('panel').hidden=false;$('warn').textContent='';$('padL').hidden=$('padR').hidden=true;inp.l=inp.r=inp.j=0;document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'))}
+function menu(){panel('Downhill Skiing','Tap Jump to clear trees. Hold Jump to grab your skis and tuck for speed. In the air, hold Back or Front to flip, then let go and land on your skis.','Jumping and tucking use energy. Tuck under Sasquatch, jump the Abominable Snowman and the penguins, and outrun the avalanche. You get three wipeouts.'+(best?' Best run '+best.toLocaleString('en-US')+'.':''),'Start skiing')}
 function over(){mode='over';const s=S.score|0,n=s>best;if(n){best=s;save('ski-best',s)}
   panel(n?'New best run':'Run over',s.toLocaleString('en-US')+' points over '+(S.x/20|0)+' m, with '+S.flips+(S.flips===1?' flip':' flips')+' landed.','Longest air '+S.bestAir.toFixed(1)+' seconds. Best run '+best.toLocaleString('en-US')+'.','Ski again')}
 function pause(){if(mode!=='play')return;mode='pause';panel('Paused','Your run is waiting right where you left it.','','Keep skiing')}
@@ -369,5 +489,6 @@ addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')return paus
 addEventListener('keyup',e=>{const k=KEY[e.code];if(k)press(k,0)});
 reset();menu();draw(0);requestAnimationFrame(frame);
 </script>
+<script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
 </body>
 </html>

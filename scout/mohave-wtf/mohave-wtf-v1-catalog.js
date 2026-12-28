@@ -3266,6 +3266,114 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-27-orange-deckstore",
+  "url": "https://sudosilo.github.io/2026-12-27-orange-deckstore/",
+  "line": "Entertainment Software",
+  "date": "2026-12-27",
+  "title": "Dick Deck Store Build Your Own Console",
+  "tag": "Your name on a tiny console.",
+  "blurb": "Design your own tiny game console. Pick the look, the parts and the games, then type the name that goes on the deck. You can tilt the deck with your phone, and every deck is forty dollars.",
+  "ver": "2",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves your design in the browser",
+   "size": 217
+  }
+ },
+ {
+  "id": "2026-12-27-blue-screendoorsubmarine",
+  "url": "https://sudosilo.github.io/2026-12-27-blue-screendoorsubmarine/",
+  "line": "Entertainment Software",
+  "date": "2026-12-27",
+  "title": "Screen Door Submarine Deep Dive Simulator",
+  "tag": "Keep the sea outside.",
+  "blurb": "Dive a submarine with a steering stick and ballast, ping the seafloor onto your sonar chart, and launch a drone. Fire torpedoes at practice targets and watch the pressure gauge, because its glass cracks as the hull gives way.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves your logbook in the browser",
+   "size": 6
+  }
+ },
+ {
+  "id": "2026-12-26-green-space-z",
+  "url": "https://sudosilo.github.io/2026-12-26-green-space-z/",
+  "line": "Entertainment Software",
+  "date": "2026-12-26",
+  "title": "Space Z Launch and Docking Simulator",
+  "tag": "Launch. Meet. Dock.",
+  "blurb": "Fly a rocket up from a launch tower and catch it back on the tower. Meet a waiting ship, dock and move fuel, or let the game dock for you. Deploy satellites from the dispenser and launch at the best moment of the day.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser, live sky data",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves ships in the browser",
+   "size": 165
+  }
+ },
+ {
+  "id": "2026-11-28-green-buffet-tycoon",
+  "url": "https://sudosilo.github.io/2026-11-28-green-buffet-tycoon/2026-11-28-green-buffet-v3.html",
+  "line": "Entertainment Software",
+  "date": "2026-11-28",
+  "title": "Buffet Tycoon Restaurant Manager",
+  "tag": "Fill the trays. Fill the seats.",
+  "blurb": "Build and run an all you can eat buffet. Set the kitchen and the menu, place your tables, hire staff and run promotions while guests roll in. Pause or speed up the day and keep an eye on your books.",
+  "ver": "3",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 127
+  }
+ },
+ {
+  "id": "2026-11-26-orange-centipede",
+  "url": "https://2026-11-26-orange-centipede.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Centipede Text Edition",
+  "tag": "Shoot the segments.",
+  "blurb": "An arcade shooter built from text characters. Drag a finger or use the arrow keys to steer your ship, and it fires on its own. Clear the heads fast, chain hits for a combo, and earn extra ships as your score climbs.",
+  "ver": "4",
+  "spec": {
+   "engine": "Text character graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen, mouse or keyboard",
+   "storage": "Saves high scores in the browser",
+   "size": 50
+  }
+ },
+ {
+  "id": "2026-11-25-purple-lobhill",
+  "url": "https://2026-11-25-purple-lobhill.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Lob Hill Artillery Command",
+  "tag": "Aim. Lob. Win the hill.",
+  "blurb": "Take turns driving a tank, turning the turret and setting your shot power, then fire over the hill at your rival. Play a campaign, a quick match or a two player game. Check the stats screen when the smoke clears.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves campaign progress in the browser",
+   "size": 70
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

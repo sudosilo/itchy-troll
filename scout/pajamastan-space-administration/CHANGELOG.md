@@ -1,5 +1,9 @@
 Pajamastan Space Administration changelog
 
+2026-12-27, v2026.12.27.2. Version 6 moves the Space Z pad to a dry lake in Mohave County, Arizona. The booster and the ship now carry the names Mohave Technology Group and Pajamastan. The flight was recorded again from the updated Space Z, so the tower now catches the booster and lowers it onto its mount. A new Docking view shows Ship 2 meeting Ship 1 in orbit, latching on and moving its fuel across. The camera follows the flight by itself until you drag it.
+
+2026-12-27, v2026.12.27. Version 5 rebuilds the globe. Earth now has a day side, city lights at night, clouds, sun glint and thin air, and the aurora is drawn as curtains from NOAA's live forecast map. The shield, field lines and solar wind move at the measured speed. A Sun view wears the latest GOES picture with today's sunspot regions. Ride puts you beside the ISS, Tiangong, Hubble, GPS, GOES or Starlink, modeled near true size, with real sunlight, eclipses and storm effects. Space Z plays the full flight recorded from the Space Z simulator, from the ship, the booster or the globe. A Launches tab shows the coming launches and their pads. The solar wind and NASA event feeds moved to their new addresses. A browser with 3D turned off still gets the live readings.
+
 2026-11-27, v2026.11.27. Added a link between this page and Rocketbench, and a space weather launch badge. Known satellite orbits are now shared with Rocketbench.
 
 2026-11-08, v2026.11.08. Created the page with a globe showing live solar activity, the magnetosphere, the poles, and satellite risk. Added a solar burst simulator for flares, proton storms, and coronal mass ejections. Added live satellite positions with space weather hazard coloring, tap for details and orbit. A backup orbit feed now takes over when the main source refuses, and bad orbit records are skipped.

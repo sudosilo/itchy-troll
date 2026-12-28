@@ -6,6 +6,6 @@ You fill your ship's bays with weapons, pick your targets, and fight a rival. Th
 
 Live at sudosilo.github.io/2026-12-07-blue-bayduel
 
-Latest change. 2026-12-08, v2026.12.08. The app moved to GitHub Pages. Ships now have naval hulls, the turret bays are smaller, and the background is a sea.
+Latest change. 2026-12-28, v2026.12.28. Rivals now keep your top four winning strategies instead of only the best one. They pick based on how you opened last time, never start with the same plan twice in a row, and switch plans mid fight depending on your shields, your guns, what you are building and who is ahead. Until you have four, they fill in with plans of their own.
 
 See CHANGELOG.md for the full history.

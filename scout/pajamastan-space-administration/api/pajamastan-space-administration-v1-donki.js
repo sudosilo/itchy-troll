@@ -12,8 +12,7 @@ module.exports = async (req, res) => {
   }
   const qs = `startDate=${start}&endDate=${end}`;
   const sources = [
-    `https://kauai.ccmc.gsfc.nasa.gov/DONKI/WS/get/${type}?${qs}`,
-    `https://api.nasa.gov/DONKI/${type}?${qs}&api_key=${process.env.NASA_API_KEY || 'DEMO_KEY'}`
+    `https://ccmc.gsfc.nasa.gov/DONKI-API/get/${type}?${qs}`
   ];
   for (const url of sources) {
     try {

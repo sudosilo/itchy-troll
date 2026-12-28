@@ -73,7 +73,7 @@ button:active:not(:disabled){transform:translateY(1px)}
     <button id="speedBtn">1x</button>
     <button id="resetBtn" class="danger">Reset</button>
   </div>
-  <div id="runbar"><span id="modeName">Free build</span><span id="hudExtra"></span><button id="modeBtn">Modes</button></div>
+  <div id="runbar"><span id="modeName">Free build</span><span id="hudExtra"></span><button id="undoBtn" disabled>Undo</button><button id="modeBtn">Modes</button></div>
   <div id="orders"></div>
   <div id="stage">
     <canvas id="board"></canvas>
@@ -909,9 +909,43 @@ document.getElementById('resetBtn').addEventListener('click', function(){
 document.getElementById('hint').addEventListener('click', function(){ this.style.display='none'; try{ localStorage.setItem('botwarehouse.hint','1'); }catch(e){} });
 try{ if(localStorage.getItem('botwarehouse.hint')) document.getElementById('hint').style.display='none'; }catch(e){}
 
+/* ---------- PURPLE EDIT: undo ---------- */
+// Every tap or drag that changes the floor is one step. A new or reset floor starts with no steps.
+var undoSteps = [], undoState = null, undoBase = null, undoBtn = document.getElementById('undoBtn');
+function floorSnap(){ return compsOf(function(){ return true; }).map(function(c){ return {id:c.id, type:c.type, x:c.x, y:c.y, dir:c.dir, sku:c.sku, stock:c.stock}; }); }
+function floorKey(f){ return f.map(function(c){ return [c.id,c.x,c.y,c.dir,c.sku].join(); }).sort().join('|'); }
+function undoSync(){ if(undoState!==S){ undoState = S; undoSteps = []; undoBase = floorSnap(); } undoBtn.disabled = !undoSteps.length; }
+function undoCommit(){
+  undoSync(); if(touches.size) return;
+  var now = floorSnap();
+  if(floorKey(now)!==floorKey(undoBase)){ undoSteps.push(undoBase); if(undoSteps.length>100) undoSteps.shift(); }
+  undoBase = now; undoBtn.disabled = !undoSteps.length;
+}
+function undo(){
+  undoSync(); var want = undoSteps.pop(); if(!want) return;
+  var keep = {}; want.forEach(function(w){ keep[w.id] = 1; });
+  compsOf(function(c){ return !keep[c.id]; }).forEach(function(c){ removeAt(c.x, c.y); });
+  var here = want.filter(function(w){ return S.comps[w.id]; }), gone = want.filter(function(w){ return !S.comps[w.id]; });
+  here.forEach(function(w){ var c = S.comps[w.id]; S.grid[c.y*COLS+c.x] = null; });
+  here.forEach(function(w){
+    var c = S.comps[w.id]; c.x = w.x; c.y = w.y; c.dir = w.dir; S.grid[c.y*COLS+c.x] = c.id;
+    if(c.type==='shelf' && c.sku!==w.sku){ setShelfSku(c, w.sku); c.stock = w.stock; }
+  });
+  gone.forEach(function(w){
+    var c = place(w.type, w.x, w.y, {dir:w.dir, sku:w.sku, stock:w.stock}); if(!c) return;
+    undoSteps.forEach(function(f){ f.forEach(function(o){ if(o.id===w.id) o.id = c.id; }); });
+  });
+  layoutChanged(); selected = null; closeSheet(); refreshPalette();
+  undoBase = floorSnap(); undoBtn.disabled = !undoSteps.length; toast('Undone');
+}
+window.addEventListener('pointerdown', function(){ undoSync(); if(!touches.size) undoBase = floorSnap(); }, true);
+['pointerup','pointercancel','click'].forEach(function(ev){ window.addEventListener(ev, undoCommit); });
+undoBtn.addEventListener('click', undo);
+
 /* ---------- HUD ---------- */
 var ordersEl = document.getElementById('orders');
 function renderHud(){
+  undoSync();
   document.getElementById('shippedCount').textContent = S.shipped;
   document.getElementById('openCount').textContent = S.orders.length;
   ordersEl.innerHTML = '';

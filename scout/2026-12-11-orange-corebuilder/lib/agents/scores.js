@@ -1,5 +1,6 @@
 // Agent 2: Scores Agent. Interrogates which game modes exist, adds the missing ones, wires every mode into the score hub.
 const gh = require('../github');
+const { mayPush } = require('../gate');
 const { extractJson } = require('../claude');
 const { interrogate } = require('../checklist');
 const { RULES, loadGame, rewrite, auditRepair, gameKey, ask } = require('../common');
@@ -116,6 +117,7 @@ async function step(job, save, log) {
   }
 
   if (job.stage === 'pushing') {
+    if (!(await mayPush(job, 'scores', save, log))) return;
     const plan = job.scoresPlan;
     await registerBoards(job, plan, log);
     await gh.putFile(job.name, 'index.html', job.html, 'scores-agent: modes, achievements, score hub');

@@ -10,6 +10,7 @@ const AGENTS = {
 };
 const { MODEL } = require('./lib/claude');
 const { announce } = require('./lib/notify');
+const gate = require('./lib/gate');
 const status = require('./lib/status');
 
 const PORT = process.env.PORT || 8080;
@@ -25,6 +26,10 @@ const save = () => fs.writeFileSync(FILE, JSON.stringify(jobs, null, 2));
 
 for (const j of jobs) if (!j.agent) j.agent = j.stage === 'done' ? 'complete' : 'core';
 
+// Stop everything: env AGENTS_PAUSED=true, or the Stop everything button (saved in data/paused).
+const PAUSE_FILE = path.join(DATA, 'paused');
+const paused = () => process.env.AGENTS_PAUSED === 'true' || fs.existsSync(PAUSE_FILE);
+
 // ---------- the loops, one per agent ----------
 const busy = {};
 global.__busy = busy;
@@ -32,7 +37,8 @@ async function tickAgent(name) {
   if (busy[name]) return;
   busy[name] = true;
   try {
-    for (const job of jobs.filter((j) => j.agent === name && j.stage !== 'failed')) {
+    if (paused()) return;
+    for (const job of jobs.filter((j) => j.agent === name && !['failed', 'stopped', 'awaiting_approval'].includes(j.stage))) {
       const log = (msg) => { job.log.push(new Date().toISOString().slice(11, 19) + ' ' + name + ': ' + msg); save(); };
       try {
         await AGENTS[name].step(job, save, log);
@@ -86,7 +92,7 @@ const PAGE = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8');
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8');
-  if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, model: MODEL(), jobs: jobs.length });
+  if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, model: MODEL(), jobs: jobs.length, paused: paused() });
   if (req.method === 'GET' && url.pathname === '/jobs') return send(res, 200, jobs.slice().reverse().map(publicJob));
 
   if (req.method === 'POST' && url.pathname === '/build') {
@@ -113,6 +119,36 @@ http.createServer(async (req, res) => {
     save();
     tick();
     return send(res, 200, publicJob(job));
+  }
+
+  // Approve or Stop from the phone alert buttons (job token) or the page (PIN).
+  if (req.method === 'POST' && (url.pathname === '/approve' || url.pathname === '/stop')) {
+    const b = await readBody(req);
+    const id = url.searchParams.get('id') || b.id;
+    const t = url.searchParams.get('t');
+    const job = jobs.find((j) => j.id === id);
+    if (!job) return send(res, 404, { error: 'no job' });
+    const byToken = t && job.gateToken && t === job.gateToken;
+    if (!byToken && PIN && b.pin !== PIN) return send(res, 401, { error: 'bad pin' });
+    let ok;
+    if (url.pathname === '/approve') ok = gate.approve(job, byToken ? t : job.gateToken);
+    else ok = gate.stop(job, byToken ? 'stopped from phone alert' : 'stopped from page');
+    save();
+    if (ok && url.pathname === '/approve') tick();
+    return send(res, ok ? 200 : 409, { ok, stage: job.stage });
+  }
+
+  if (req.method === 'POST' && (url.pathname === '/stopall' || url.pathname === '/resume')) {
+    const b = await readBody(req);
+    if (PIN && b.pin !== PIN) return send(res, 401, { error: 'bad pin' });
+    if (url.pathname === '/stopall') {
+      fs.writeFileSync(PAUSE_FILE, new Date().toISOString());
+      for (const j of jobs) gate.stop(j, 'stop everything');
+    } else {
+      try { fs.unlinkSync(PAUSE_FILE); } catch {}
+    }
+    save();
+    return send(res, 200, { ok: true, paused: paused() });
   }
 
   if (req.method === 'POST' && url.pathname === '/retry') {
