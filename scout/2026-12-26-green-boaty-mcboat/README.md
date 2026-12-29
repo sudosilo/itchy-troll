@@ -8,6 +8,6 @@ Live at sudosilo.github.io/2026-12-26-green-boaty-mcboat
 
 This app is checked every morning by Control Troll.
 
-Latest change. Boats cost money now. Two are free, the other nine are bought once with cash you earn, and a bought boat is yours for good, even after a crash. Money saves between games. Boats you take on the water are borrowed until you crash them, unless you own them.
+Latest change. 2026-12-28, v2026.12.28. Boats cost money now. Two are free, the other nine are bought once with cash you earn, and a bought boat is yours for good, even after a crash. Money saves between games. Boats you take on the water are borrowed until you crash them, unless you own them.
 
 See CHANGELOG.md for the full history.

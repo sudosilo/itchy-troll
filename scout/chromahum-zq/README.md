@@ -8,4 +8,6 @@ Live at chromahum-zq.vercel.app
 
 This app is checked every morning by Control Troll.
 
+Latest change. 2026-12-26, v2026.12.26. Version 12 gives the whole app a new hairline look, with thin lines and a clean futuristic feel.
+
 Full history is in CHANGELOG.md.

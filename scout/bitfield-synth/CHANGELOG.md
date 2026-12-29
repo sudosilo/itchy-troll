@@ -1,3 +1,5 @@
+2026-12-28, v2026.12.28. BLUE PHONE. A Screens tab adds scopes, dead channels and other broken monitor pictures, plus stackable screen damage and channel surfing.
+
 2026-11-18, v2026.11.18. A mobile control dock now replaces the hamburger drawer.
 
 2026-09-08, v2026.09.08. Version 8 adds a hamburger drawer and a full bleed canvas. Version 9 follows with further refinements.

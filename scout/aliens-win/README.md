@@ -1,13 +1,13 @@
-The Aliens Win
+Aliens Win
 
-The Aliens Win is a shooter where you fly a UFO. It is for anyone who wants a quick arcade round.
+Six round visitors parked their moon in a loading zone and it got towed. The only prize money in town is the desert bowling league, so they bowl, and they are the balls.
 
-Pick a ship, then press Initiate Harvest. You fly the UFO and fire lasers at targets while enemy shots return. Waves advance with a banner, and a game over screen lets you try again.
+Pull back anywhere to aim, let go to throw, drag sideways to steer, and tap to use that bowler's power. Ten venues, six bowlers, a pro shop, and a newspaper front page after every match.
 
 Live at aliens-win.vercel.app
 
-This app is checked every morning by Control Troll.
+The code is in src. game.js is the built bundle, made with esbuild from src/main.js using three and @dimforge/rapier3d-compat.
 
-Latest change. 2026-10-31, v2026.10.31. Added a handoff document for the project. The game itself did not change.
+Latest change. 2026-12-28, v2026.12.28. Rebuilt from zero as a 3D physics bowling game at the same address.
 
 See CHANGELOG.md for the full history.

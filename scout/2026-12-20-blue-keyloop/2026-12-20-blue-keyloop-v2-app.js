@@ -7,7 +7,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),pickOf=a=>a[Math.floor(Math.rando
 const AHEAD=.13;
 
 /* ---------- settings kept on this phone ---------- */
-const DEF={skin:"desk",skinLine:true,line:"clean",amt:70,bpm:112,swing:0,metro:true,keyLock:true,key:9,greet:true,sayNums:false,bank:0,eqAll:true,seqStack:false,seqRate:1,shake:true,tilt:false,callers:true,calm:false,groove:true,share:false,followFx:false,speed:{},seen:{},best:{},voices:{},choir:0};
+const DEF={skin:"desk",skinLine:true,line:"clean",amt:70,bpm:112,swing:0,metro:true,keyLock:true,key:9,greet:true,sayNums:false,bank:0,eqAll:true,seqStack:false,seqRate:1,shake:true,tilt:false,callers:true,calm:false,groove:true,share:false,followFx:false,speed:{},lineOpen:false,lastCaller:-1,seen:{},best:{},voices:{},choir:0};
 let O=Object.assign({},DEF);
 try{Object.assign(O,JSON.parse(localStorage.getItem(PRE+"-settings")||"{}"))}catch(e){}
 if(!KL.SKINS[O.skin])O.skin="desk";
@@ -118,9 +118,10 @@ function schedule(step,t0){
     if(seqDue())seqStep();
     if(G)gameLoop(t);
     heat*=.93;
-    if(O.callers&&!G&&!ringing&&E.cycle>0&&E.cycle%14===9&&Math.random()<.75)ringIn(t);
-    else if(ringing&&E.cycle>=ringing.until){ringing=null;callUi()}
+    if((O.callers||O.lineOpen)&&!G&&!chop&&!ringing&&!guest&&!recBusy&&E.cycle%100000>0&&(E.cycle>=nextRing||nextRing-E.cycle>60))ringIn();
+    else if(ringing&&E.cycle>=ringing.until){ringing=null;nextRing=E.cycle+(O.lineOpen?3:12);callUi()}
   }
+  if(guest&&step%4===2)judge();
   const busy=L.some(l=>l&&!l.hold);
   if(step%4===0){vis.push({t:t0,k:"beat"});if((E.mode==="solo"&&E.cycle===0)||!busy||O.metro)A.fire.tone(A.N.mix,t0,step===0?1800:1100,"square",(step===0?.22:.12)*(busy?.5:1),.03)}
   if(ringing&&step<6)A.fire.samp(A.N.sfx,t,A.buf("bellring"),step===0?.28:0,1,.9);
@@ -252,7 +253,7 @@ function dialWord(s){
 
 /* ---------- games ---------- */
 function game(kind){
-  chop=null;  menu(false);Q=[];for(let i=0;i<4;i++)L[i]=null;applyBlank();seq=null;ringing=null;entry="";eq=null;callUi();seqUi();if(!E.running)startEngine();
+  if(guest)dumpCaller();  chop=null;  menu(false);Q=[];for(let i=0;i<4;i++)L[i]=null;applyBlank();seq=null;ringing=null;entry="";eq=null;callUi();seqUi();if(!E.running)startEngine();
   G={kind:kind,score:0,lives:3,seq:"",at:0,phase:"wait",used:new Set(),kindName:{sum:"Quick sums",tone:"Tone memory",make:"Make the number"}[kind]};
   say(G.kindName+", here we go",2600);
 }
@@ -336,12 +337,52 @@ function endBuild(){const t=A.ctx.currentTime;A.N.build.frequency.cancelSchedule
 function boom(t){
   A.N.build.frequency.cancelScheduledValues(t);A.N.build.frequency.setValueAtTime(12,t);
   A.fire.samp(A.N.sfx,t,A.buf("boom"),.85);A.fire.samp(A.N.sfx,t,A.buf("crash"),.5);if(O.skin==="pay")A.fire.samp(A.N.sfx,t,A.buf("coin"),.7);
-  E.drop=null;vis.push({t:t,k:"boom"});heat=1;
+  E.drop=null;if(guest)guest.dropped=true;vis.push({t:t,k:"boom"});heat=1;
 }
 /* ---------- surprise callers ---------- */
-function ringIn(){const n=1+Math.floor(Math.random()*99);ringing={n:n,bank:Math.floor(Math.random()*6),until:E.cycle+2};fact="Press answer to put them on";say("Incoming call from number "+n,cycleDur()*2000);callUi()}
-function answer(){const v={bank:ringing.bank,n:ringing.n};ringing=null;callUi();let i=L.findIndex((l,k)=>!l&&!Q.some(q=>q.line===k&&q.v));if(i<0)i=(sel+3)%4;queue(i,v);lastNum=v.n;fact=facts(v.n);say(KL.BANKS[v.bank].name+" "+v.n+" is on line "+(i+1),3000);happy()}
-const callUi=()=>{$("callBtn").textContent=ringing?"ANSWER":"CALL";$("callBtn").classList.toggle("ring",!!ringing)};
+/* A shape rings in, says what it wants, and stays on the line until it hears it or runs out of patience. */
+let guest=null,voices=[],keepU=[];
+const pleased=()=>O.best.callers||0;
+function ringIn(){let i;do{i=Math.floor(Math.random()*KL.CALLERS.length)}while(i===O.lastCaller);O.lastCaller=i;ringing={who:KL.CALLERS[i],until:E.cycle+3};fact="Press answer to hear them out";say(ringing.who.name+" is calling",cycleDur()*3000);callUi()}
+function callVoice(who,text,done){
+  let spoke=false,over=false;const fin=()=>{if(over)return;over=true;if(guest)guest.talk=0;A.duck(false);if(done)done()},words=text.split(" ").length;
+  A.duck(true);if(guest)guest.talk=1;
+  const mumble=()=>{const d=A.mumble(A.ctx.currentTime+.05,Math.min(22,words),who.pitch);setTimeout(fin,d*1000+200)};
+  if(!synth){mumble();return}
+  synth.cancel();if(!voices.length)voices=synth.getVoices().filter(v=>/^en/i.test(v.lang));
+  const u=new SpeechSynthesisUtterance(text);u.pitch=who.pitch;u.rate=who.rate;if(voices.length)u.voice=voices[KL.CALLERS.indexOf(who)%voices.length];
+  u.onstart=()=>{spoke=true};u.onend=fin;u.onerror=()=>{if(!spoke&&!over){spoke=true;mumble()}else fin()};keepU=[u];synth.speak(u);
+  setTimeout(()=>{if(!spoke&&!over){spoke=true;u.onend=null;synth.cancel();mumble()}},1600);setTimeout(fin,4000+words*900);
+}
+function answer(){
+  const who=ringing.who;ringing=null;flashUntil=0;G=null;chop=null;const lv=pleased(),r=KL.request(lv);
+  guest={who:who,parts:r.parts,text:r.text,met:r.parts.map(()=>false),until:E.cycle+16,hinted:false,talk:0,mood:0,dropped:false,ready:performance.now()+2500};
+  callUi();callVoice(who,who.hi+" "+r.text+"?",()=>{if(guest&&!guest.over)guest.until=Math.max(guest.until,E.cycle+14)});
+}
+function hintNow(){const i=guest.met.findIndex(x=>!x);if(i<0)return;guest.hint=guest.parts[i].h;callVoice(guest.who,"Let me put it another way. "+guest.hint)}
+function sayAgain(){if(guest.over)return;guest.asks=(guest.asks||0)+1;if(guest.asks%2===0)hintNow();else{guest.hint=null;callVoice(guest.who,"I said, "+guest.text+".")}}
+function hearing(){return {ls:L.filter(l=>l&&!l.hold&&!(l.pat&&!l.pat.some(p=>p.length))),fx:pedals,dropped:guest.dropped}}
+function judge(){
+  if(!guest||guest.over)return;const s=hearing(),was=guest.met.filter(Boolean).length;guest.met=guest.parts.map(p=>!!p.ok(s));const n=guest.met.filter(Boolean).length;
+  if(n>was&&n<guest.met.length){A.fire.samp(A.N.sfx,A.ctx.currentTime+.01,A.buf("bell"),.35,1.5,.8);warm(.1);stages(q=>q.burst(12))}
+  if(n===guest.met.length&&performance.now()>guest.ready){endCall(true);return}
+  if(!guest.hinted&&E.cycle>=guest.until-7&&!guest.talk){guest.hinted=true;hintNow()}
+  if(E.cycle>=guest.until)endCall(false);
+}
+function endCall(good){
+  const g=guest;g.over=true;g.mood=good?1:-1;g.hint=good?g.who.ok:g.who.no;
+  if(good){O.best.callers=pleased()+1;save();callersUi();A.endless(A.ctx.currentTime+.05);heat=1;stages(q=>{q.burst(90);q.flash()});buzz([40,40,90])}else sad();
+  callVoice(g.who,g.hint,()=>setTimeout(()=>{if(guest===g){guest=null;callUi()}},900));callUi();
+  nextRing=E.cycle+(O.lineOpen?4:14+Math.floor(Math.random()*8));
+}
+/* hanging up on somebody leaves the music alone */
+function dumpCaller(){if(synth)synth.cancel();keepU=[];guest=null;A.duck(false);nextRing=E.cycle+(O.lineOpen?3:14);callUi();say("You hung up on them. The beat plays on.",2600)}
+let nextRing=6;
+/* the request shrinks until all of it shows */
+function fitReq(b){const p=$("reqT");p.textContent=b;for(let z=14;z>=9.5;z-=.5){p.style.fontSize=z+"px";p.style.lineHeight=(z*1.17)+"px";if(p.scrollHeight<=p.clientHeight+1)break}}
+function takeCall(){closeAll();wake();if(guest)return;G=null;chop=null;if(!E.running)startEngine();ringIn()}
+const callersUi=()=>{$("served").textContent="Callers pleased: "+pleased()+"."};
+const callUi=()=>{$("callBtn").textContent=ringing?"ANSWER":guest?"SAY AGAIN":"CALL";$("callBtn").classList.toggle("ring",!!ringing);$("endBtn").textContent=guest?"BYE":"HANG UP";document.body.classList.toggle("oncall",!!guest)};
 
 /* ---------- announcer ---------- */
 const synth=window.speechSynthesis;
@@ -356,14 +397,15 @@ function greet(done){
   setTimeout(()=>{if(!spoke)fin()},1800);setTimeout(fin,22000);
 }
 function call(){
-  wake();if(ringing){answer();return}
+  wake();if(ringing){answer();return}if(guest){sayAgain();return}
   if(E.running)return;
   if(E.calling){greetNo++;if(synth)synth.cancel();startEngine();return}
   E.calling=true;say("Connecting. Press call again to skip.",3500);
   const t=A.ctx.currentTime+.05;A.fire.duo(A.N.sfx,t,440,480,.7,.07);greet(()=>{if(E.calling&&!E.running)startEngine()});
 }
 function hangUp(){
-  greetNo++;E.calling=false;E.running=false;clearInterval(E.timer);E.timer=null;Q=[];for(let i=0;i<4;i++){if(L[i])redial=bare(L[i]);L[i]=null}
+  if(guest){dumpCaller();return}
+  nextRing=6;  greetNo++;E.calling=false;E.running=false;clearInterval(E.timer);E.timer=null;Q=[];for(let i=0;i<4;i++){if(L[i])redial=bare(L[i]);L[i]=null}
   if(E.drop){endBuild();E.drop=null}entry="";eq=null;seq=null;chop=null;ringing=null;log=[];vis=[];heat=0;fact="";flashUntil=0;E.pos=-1;if(G)over("You hung up");E.fill=0;
   if(synth)synth.cancel();
   if(A.ctx){const g=A.N.out.gain,t=A.ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(0,t);g.setValueAtTime(.78,t+.5);setTimeout(()=>{if(!E.running)A.fire.samp(A.N.sfx,A.ctx.currentTime,A.buf("tick"),.8)},560)}
@@ -411,6 +453,7 @@ function text(){
   else if(E.mode==="solo"&&(!p||p.cycle===0))s="Metronome count in";else if(!l)s=L.some(Boolean)?"Line "+(sel+1)+" is free":"Metronome";
   else s=(l.hold?"On hold: ":"")+KL.BANKS[l.bank].name+" "+l.n+", "+l.def.name;
   if($("status").textContent!==s)$("status").textContent=s;
+  if(guest){const h=flashUntil>now&&!guest.over?flash:guest.who.name+"  "+guest.met.map(m=>m?"\u25cf":"\u25cb").join(" "),b=guest.hint||(guest.met.some(Boolean)||guest.text.length>120?guest.parts.filter((p,i)=>!guest.met[i]).map(p=>p.t).join(", "):guest.text);if($("reqN").textContent!==h)$("reqN").textContent=h;if($("reqT").textContent!==b){fitReq(b)}$("reqP").style.width=clamp((guest.until-E.cycle)/16,0,1)*100+"%"}
   let f=chop?"0 undo   # wipe   * finish":fact;if(G)f="Score "+G.score+"   Lives "+G.lives+(G.kind==="sum"&&G.phase==="input"?"   Loops left "+Math.max(0,G.due-E.cycle):"");if($("fact").textContent!==f)$("fact").textContent=f;
   const up=Q.filter(q=>q.v||L[q.line]).slice(0,4),n=up.length?"Next "+up.map(q=>(q.v?(q.v.rev?"\u2212":"")+q.v.n:"off")+" on "+(q.line+1)).join(", "):E.mode==="band"?"In the band at "+bpmNow():E.running?"Queue empty":"";
   if($("next").textContent!==n)$("next").textContent=n;
@@ -421,7 +464,7 @@ function frame(ts){
   if(A.ctx){const now=A.ctx.currentTime;if(!wave)wave=new Uint8Array(A.N.an.fftSize);A.N.an.getByteTimeDomainData(wave);
     for(let i=0;i<vis.length;i++){const v=vis[i];if(v.t>now)continue;vis.splice(i--,1);if(now-v.t>.3&&v.k!=="boom")continue;
       if(v.k==="num"||v.k==="count")stages(s=>s.number(v.s));else if(v.k==="key")glow(v.s);else if(v.k==="boom"){$("dropBtn").classList.remove("armed");stages(s=>{s.flash();s.burst(90);s.shake()});buzz([60,40,120])}else if(v.k==="beat"){if(!L.some(Boolean))stages(s=>s.hit("k",0,0))}else stages(s=>s.hit(v.k,v.i,heat))}}
-  const p=posNow(),st={pos:p?p.p:-1,beat:p?p.p*8:0,on:E.calling,heat:heat,wave:wave,lines:L,ring:ringing&&true,finger:finger,num:String(lastNum===null?0:lastNum).slice(-5)};
+  const p=posNow(),st={pos:p?p.p:-1,beat:p?p.p*8:0,on:E.calling,heat:heat,wave:wave,lines:L,ring:ringing&&true,caller:guest?guest.who:ringing?ringing.who:null,talk:guest?guest.talk:0,mood:guest?guest.mood:0,finger:finger,num:String(lastNum===null?0:lastNum).slice(-5)};
   (bigOn?big:stage).draw(ts,st);text();
 }
 const lineEls=[];
@@ -492,6 +535,7 @@ function mailSheet(id){
 function setVoice(id,v){return KL.bend(id,v,O.key).then(()=>{O.voices[id]=v;save();L.concat(Q.map(q=>q.v)).forEach(l=>{if(l&&l.bank===6&&l.n===id){l.voice=v;if(l.def)l.def=KL.mailLoop(l)}});linesUi()})}
 function sing(id){KL.study(id).then(()=>{O.choir=KL.choirId=id;save();bank(7);closeAll();L.forEach((l,i)=>{if(l&&l.bank===7)L[i]=load(bare(l))});dial(lastNum&&dialOf(lastNum)?lastNum:7);say("Your choir is ready. Dial any number.",3500)})}
 function chopOn(id){
+  if(guest)dumpCaller();
   KL.study(id).then(()=>{if(G)G=null;seq=null;seqUi();entry="";eq=null;if(!E.running)startEngine();
     let i=L.findIndex((l,k)=>l&&l.pat&&l.n===id);if(i<0){i=L.findIndex((l,k)=>!l&&!Q.some(q=>q.line===k));if(i<0)i=sel;Q=Q.filter(q=>q.line!==i);L[i]=load({bank:6,n:id,voice:O.voices[id],pat:Array.from({length:32},()=>[])});applyVol()}
     /* the whole message steps back so the pieces can be heard */
@@ -529,7 +573,7 @@ B.sync.on("hello",m=>{
 function mailLoad(){Object.keys(mailRaw).forEach(id=>{if(KL.mail[id])return;const m=mailRaw[id],b=A.ctx.createBuffer(1,m.data.length,m.rate);b.getChannelData(0).set(m.data);KL.mail[id]={buf:b,bpm:m.bpm};KL.study(id);if(O.voices[id])KL.bend(id,O.voices[id],O.key)})}
 let recBusy=false;
 async function leaveMessage(want){
-  if(recBusy)return;chop=null;let id=want>0&&!mailRaw[want]?want:1;while(mailRaw[id])id++;if(id>99){toast("All ninety nine mailboxes are full");return}
+  if(recBusy)return;if(guest)dumpCaller();ringing=null;callUi();chop=null;let id=want>0&&!mailRaw[want]?want:1;while(mailRaw[id])id++;if(id>99){toast("All ninety nine mailboxes are full");return}
   if(!navigator.mediaDevices||!window.AudioWorkletNode){toast("This browser cannot record from the microphone");return}
   recBusy=true;wake();const btn=$("mailBtn");btn.textContent="Waiting for the microphone";let ms;
   try{ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:true}})}catch(e){recBusy=false;btn.textContent="Leave a message";toast("The microphone was not allowed");return}
@@ -592,7 +636,7 @@ Object.keys(A.LINES).forEach(id=>{const o=el("option","",A.LINES[id].name);o.val
 $("lineSel").value=O.line;$("lineSel").addEventListener("change",e=>{O.line=e.target.value;save();wake();lineSound()});
 $("keySel").value=O.key;$("keySel").addEventListener("change",e=>{O.key=+e.target.value;save();Object.keys(O.voices).forEach(i=>{if(O.voices[i]==="robot"&&KL.mail[i])KL.bend(i,"robot",O.key)})});
 const bind=(id,k,fn)=>{const c=$(id);c.checked=!!O[k];c.addEventListener("change",()=>{O[k]=c.checked;save();if(fn)fn(c.checked)})};
-bind("skinLine","skinLine");bind("seqStack","seqStack");bind("eqAll","eqAll");bind("metro","metro");bind("keyLock","keyLock");bind("callers","callers");bind("greetOn","greet");bind("sayNums","sayNums");bind("bandGroove","groove");bind("bandShare","share");bind("bandFx","followFx");
+bind("skinLine","skinLine");bind("seqStack","seqStack");bind("eqAll","eqAll");bind("metro","metro");bind("keyLock","keyLock");bind("callers","callers");bind("lineOpen","lineOpen",v=>{if(v)nextRing=E.cycle+1});$("takeBtn").addEventListener("click",takeCall);callersUi();bind("greetOn","greet");bind("sayNums","sayNums");bind("bandGroove","groove");bind("bandShare","share");bind("bandFx","followFx");
 bind("calm","calm",v=>{KL.calm=v;document.body.classList.toggle("calm",v)});document.body.classList.toggle("calm",O.calm);
 bind("shakeOn","shake");bind("tiltOn","tilt",v=>{if(!v&&A.ctx)A.finger(null)});
 const slide=(id,k,fn)=>{const c=$(id),v=$(id+"Val");c.value=O[k];v.textContent=O[k];c.addEventListener("input",()=>{O[k]=+c.value;v.textContent=O[k];save();if(fn)fn()})};
@@ -626,7 +670,7 @@ $("midiBtn").addEventListener("click",()=>{const m=t=>$("midiStatus").textConten
 document.addEventListener("keydown",e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.repeat||e.ctrlKey||e.metaKey)return;const k=e.key;
   if(/^[0-9]$/.test(k))key(k);else if(k==="+"||k==="-"||k==="/")op(k);else if(k==="x")op("*");else if(k==="=")op("=");else if(k==="*"||k==="Backspace")key("*");else if(k==="Escape")closeAll();else if(k==="#"||(k==="Enter"&&e.target.tagName!=="BUTTON"))key("#");else return;e.preventDefault()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&A.ctx&&A.ctx.state==="suspended"&&E.running)A.ctx.resume()});
-const fit=()=>{stage.size();if(bigOn)big.size();layRotary()};window.addEventListener("resize",fit);
+const fit=()=>{if(guest)fitReq($("reqT").textContent);stage.size();if(bigOn)big.size();layRotary()};window.addEventListener("resize",fit);
 skin(O.skin,true);$("bankBtn").textContent=KL.BANKS[O.bank].name;if(O.bank===2){const f=()=>{wake();A.loadMouth();removeEventListener("pointerdown",f)};addEventListener("pointerdown",f)}
 speedUi();bestUi();linesUi();mapUi();bandUi();fit();
 if(gift)say("Someone sent you a groove. Tap Call.",9e5);
@@ -634,5 +678,5 @@ if(B.sync.room)B.sync.connect();
 /* messages stored on this phone need the audio engine before they can play */
 addEventListener("pointerup",()=>{if(A.ctx)mailLoad()});
 requestAnimationFrame(frame);
-KL.debug={E:E,L:L,B:B,O:O,pedals:pedals,leaveMessage:leaveMessage,mailSheet:mailSheet,get chop(){return chop},get Q(){return Q},get G(){return G},get seq(){return seq},key:key,op:op,skin:skin,bank:bank};
+KL.debug={E:E,L:L,B:B,O:O,pedals:pedals,leaveMessage:leaveMessage,takeCall:takeCall,get guest(){return guest},get ringing(){return ringing},load:load,mailSheet:mailSheet,get chop(){return chop},get Q(){return Q},get G(){return G},get seq(){return seq},key:key,op:op,skin:skin,bank:bank};
 })();

@@ -1201,7 +1201,7 @@ var MOHAVE_CATALOG = [
  },
  {
   "id": "67-press-proccessor",
-  "url": "https://67-press-proccessor.vercel.app",
+  "url": "https://sudosilo.github.io/67-press-proccessor/",
   "line": "Productivity and Utilities",
   "date": "2026-10-08",
   "title": "67 Press Processor",
@@ -3371,6 +3371,222 @@ var MOHAVE_CATALOG = [
    "hardware": "Touchscreen or mouse",
    "storage": "Saves campaign progress in the browser",
    "size": 70
+  }
+ },
+ {
+  "id": "2026-12-28-orange-spinoff",
+  "url": "https://sudosilo.github.io/2026-12-28-orange-spinoff/",
+  "line": "Entertainment Software",
+  "date": "2026-12-29",
+  "title": "Spinoff Tile Spinner",
+  "tag": "Four spins, one new tile.",
+  "blurb": "A black and white tile game for phones and browsers. Tap the tile in the middle to spin it, and four spins make a new tile. Send tiles walking to break new ones off, and watch the field keep growing.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 29
+  }
+ },
+ {
+  "id": "2026-12-09-green-skyfreight",
+  "url": "https://sudosilo.github.io/2026-12-09-green-skyfreight/",
+  "line": "Entertainment Software",
+  "date": "2026-12-10",
+  "title": "SkyFreight World Logistics",
+  "tag": "Move the world's cargo.",
+  "blurb": "A logistics game played on a spinning globe. Run planes, ships and canals between about a thousand airports. Take on a world race, challenges and events, and your progress and stats are saved.",
+  "ver": "2",
+  "spec": {
+   "engine": "2D canvas globe",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 17
+  }
+ },
+ {
+  "id": "2026-11-27-orange-parallaxwire",
+  "url": "https://2026-11-27-orange-parallaxwire.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-27",
+  "title": "Parallax Wire 3D Capture Studio",
+  "tag": "Many photos, one wireframe.",
+  "blurb": "Turn photos taken from several phones or angles into refined images and wireframes. Matching copes with phones at different heights and angles, and the automatic object pick finds your subject for you. Your notes stay saved.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Needs an internet connection",
+   "hardware": "Touchscreen or mouse, phone photos",
+   "storage": "Saves notes in the browser",
+   "size": 56
+  }
+ },
+ {
+  "id": "2026-11-26-orange-bingo",
+  "url": "https://2026-11-26-orange-bingo.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Bingo Night Party Edition",
+  "tag": "Join, mark, shout bingo.",
+  "blurb": "A shared bingo game for a group. Join a game, get your card, and watch the caller draw the next number. Claim bingo when your card is full, then start a new game.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Needs an internet connection",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Remembers your card in the browser",
+   "size": 11
+  }
+ },
+ {
+  "id": "2026-11-25-purple-turret-sight",
+  "url": "https://turret-sight.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Turret Sight Tank Artillery",
+  "tag": "Aim from the driver seat.",
+  "blurb": "A low poly tank artillery game aimed from the turret seat. Line up the sight, set your shot and fire at the targets ahead. The creator seal shows its own flag.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 30
+  }
+ },
+ {
+  "id": "2026-11-25-green-hopper",
+  "url": "https://2026-11-25-green-hopper.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Hopper Endless Runner",
+  "tag": "Keep hopping.",
+  "blurb": "An endless side scroller with moving obstacles, new zones and combos. Take on 30 missions, pass through flight rings and unlock new looks as you go.",
+  "ver": "9",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 87
+  }
+ },
+ {
+  "id": "2026-11-24-blue-estate-dossier",
+  "url": "https://2026-11-24-blue-estate-dossier.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-24",
+  "title": "Estate Dossier",
+  "tag": "Know what is exposed.",
+  "blurb": "A dossier app that maps where personal information is exposed and tracks the cleanup. See exposures on a radial map or in a list, sort them by urgency and work through tasks. Sign in to keep your data encrypted and synced between devices.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Needs an internet connection and sign in",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Encrypted storage for each account",
+   "size": 148
+  }
+ },
+ {
+  "id": "2026-11-23-orange-explode",
+  "url": "https://2026-11-23-orange-explode.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-23",
+  "title": "Explode Photo Toy",
+  "tag": "Pull a picture apart.",
+  "blurb": "Pick a photo, tap anything in it to cut that object out, then slide to spread the pieces apart. Drag the pieces around, zoom and pan, and play it back with labels. A focus mode fades the background.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, photos",
+   "storage": "None required",
+   "size": 26
+  }
+ },
+ {
+  "id": "2026-11-22-orange-hubview",
+  "url": "https://2026-11-22-orange-hubview.vercel.app",
+  "line": "Business Solutions",
+  "date": "2026-11-22",
+  "title": "Hub View Parts Explorer",
+  "tag": "See every part, apart.",
+  "blurb": "A three dimensional exploded view of cars. Pick a make and model, paint the body panels, search for parts and open a card with specs, manual pages and links. An extra explode mode spreads out every part of every assembly.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Needs an internet connection",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves choices in the browser",
+   "size": 226
+  }
+ },
+ {
+  "id": "2026-11-19-orange-drivethru",
+  "url": "https://2026-11-19-orange-drivethru.vercel.app",
+  "line": "Business Solutions",
+  "date": "2026-11-20",
+  "title": "Lane Listener Order Taker",
+  "tag": "Say it, see the ticket.",
+  "blurb": "A drive-thru order listener. Type or speak an order to the lane and it reads the order back as a ticket. Use tap mode to pick quantity, size and options by hand, and teach it phrases it did not understand.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Microphone input",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, microphone",
+   "storage": "Remembers taught phrases in the browser",
+   "size": 31
+  }
+ },
+ {
+  "id": "2026-11-19-blue-just-five-more",
+  "url": "https://2026-11-19-blue-just-five-more.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-19",
+  "title": "Just Five More",
+  "tag": "Always five more.",
+  "blurb": "A work game where every task ends with a request to do five more. Work through seven tasks, write excuse memos and face a performance review that never rewards overachieving. Each shift posts to the Score Hub.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Needs an internet connection for the Score Hub",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 38
+  }
+ },
+ {
+  "id": "2026-11-16-pipe-weave",
+  "url": "https://2026-11-16-pipe-weave.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-17",
+  "title": "Pipe Weave",
+  "tag": "Grow pipes to fill the screen.",
+  "blurb": "A pipe drawing toy that keeps growing pipes until the screen is covered. Pick a preset, use fill canvas to top up the gaps and read the coverage. The fill style has a current rules choice.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 102
   }
  },
  {

@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Spinoff</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h8v8H0z'/%3E%3Cpath d='M0 0h4v4H0zM4 4h4v4H4z'/%3E%3C/svg%3E">
+<style>
+html,body{margin:0;padding:0;background:#fff;color:#000;overscroll-behavior:none}
+#game{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none;image-rendering:crisp-edges;image-rendering:pixelated}
+#bottom-space{height:96px;background:#fff}
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<canvas id="game" tabindex="0" role="application" aria-label="Spinoff, a black and white tile spinning game. Press space to spin the chosen tile."></canvas>
+<div id="bottom-space"></div>
+<script>
+'use strict';
+/* ============ RULES OF THE GAME (numbers to tune live here) ============ */
+const TURNS=4;            // quarter spins to make one tile
+const RING=8;             // tiles around the middle, nine with the middle
+const WAKE=3;             // points before a tile spins by itself
+const FLOOR=8;            // points for the second floor
+const AUTO=0.6;           // seconds for one automatic quarter spin
+const AWAY_MAX=4*3600;    // longest time away that still counts
+const KEY='spinoff.v1';
+const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+
+let S=null;               // whole saved state
+let shareDirty=true;
+let live=true;            // false while catching up on time away
+let fly=[],bits=[];       // drawing only
+const k=(x,y)=>x+','+y;
+
+function newGen(x,y,e){
+  return {id:S.nid++,x,y,e,h:1,pts:0,awake:false,feed:false,stage:0,bank:0,pot:0,q:0,turn:0,acc:0,dir:0,rr:0};
+}
+function newGame(){
+  S={v:1,nid:1,r:2,map:1,gens:[],tiles:{},paved:{},total:0,walker:null,made:0,merges:0,walks:0,best:1,fed:0,sound:true,t:Date.now()};
+  const g=newGen(0,0,0);S.gens.push(g);S.paved[k(0,0)]=1;shareDirty=true;
+}
+const worth=g=>Math.pow(2,g.e+g.h-1);
+const ease=e=>Math.pow(2,e)*Math.max(.4,Math.pow(.9,e));
+const goal=g=>g.awake?FLOOR*Math.pow(3,g.h-1)*ease(g.e):WAKE*ease(g.e);
+const inMap=(x,y)=>Math.abs(x)<=S.r&&Math.abs(y)<=S.r;
+/* ORANGE PHONE EDIT: quick lookups, so the field can keep growing without slowing down */
+let gi={a:null,n:-1,m:null},pc={p:null,n:0};
+function genAt(x,y){
+  if(gi.a!==S.gens||gi.n!==S.gens.length)gi={a:S.gens,n:S.gens.length,m:new Map(S.gens.map(g=>[k(g.x,g.y),g]))};
+  return gi.m.get(k(x,y));
+}
+function pave(c){if(S.paved[c])return false;pavedCount();S.paved[c]=1;pc.n++;return true}
+const near=(a,b)=>a!==b&&Math.abs(a.x-b.x)<=2&&Math.abs(a.y-b.y)<=2;
+const mapCells=()=>(2*S.r+1)**2;
+function pavedCount(){if(pc.p!==S.paved)pc={p:S.paved,n:Object.keys(S.paved).length};return pc.n}
+
+/* Ground is shared: a cell touched by two growing tiles is worth half to each. */
+function shares(){
+  const occ=new Set(S.gens.map(g=>k(g.x,g.y))),use={};
+  for(const g of S.gens)if(!g.feed)for(const d of DIRS){const c=k(g.x+d[0],g.y+d[1]);use[c]=(use[c]||0)+1}
+  for(const g of S.gens){
+    let s=0;
+    for(const d of DIRS){
+      const x=g.x+d[0],y=g.y+d[1],c=k(x,y);
+      if(!inMap(x,y)||occ.has(c))continue;
+      s+=g.feed?1:1/use[c];
+    }
+    g.share=g.feed?1:Math.max(1/RING,s/RING);
+  }
+  shareDirty=false;
+}
+function ringTiles(g){
+  const a=[];
+  for(const d of DIRS){const c=k(g.x+d[0],g.y+d[1]),t=S.tiles[c];if(t&&t.o===g.id)a.push(c)}
+  return a;
+}
+const ringCount=g=>g.bank+ringTiles(g).length;
+
+function eat(g){           // pull every ring tile into the middle
+  for(const c of ringTiles(g)){
+    const t=S.tiles[c];g.bank++;g.pot+=t.v;delete S.tiles[c];
+    if(live){const p=c.split(',').map(Number);fly.push({x0:p[0],y0:p[1],to:g,v:t.v,b:t.b,t:0,d:.3,inn:true})}
+  }
+}
+function give(g,v,from){   // one new tile goes to g
+  S.made++;
+  let spot=null;
+  for(let i=0;i<8;i++){
+    const d=DIRS[(g.dir+i)%8],x=g.x+d[0],y=g.y+d[1],c=k(x,y);
+    if(!inMap(x,y)||S.tiles[c]||genAt(x,y))continue;
+    if(S.walker&&S.walker.tx===x&&S.walker.ty===y)continue;
+    if(from!==g&&Math.max(Math.abs(from.x-x),Math.abs(from.y-y))>1)continue;
+    spot=[x,y,c];g.dir=(g.dir+i+1)%8;break;
+  }
+  if(!spot&&from!==g)for(let i=0;i<8;i++){
+    const d=DIRS[(g.dir+i)%8],x=g.x+d[0],y=g.y+d[1],c=k(x,y);
+    if(!inMap(x,y)||S.tiles[c]||genAt(x,y)||(S.walker&&S.walker.tx===x&&S.walker.ty===y))continue;
+    spot=[x,y,c];break;
+  }
+  if(spot){
+    S.tiles[spot[2]]={v,b:g.stage,o:g.id};
+    if(live){fly.push({from,x1:spot[0],y1:spot[1],c:spot[2],v,b:g.stage,t:0,d:.28})}
+    if(pave(spot[2]))growMap();
+  }else{                   // ring has no room, so the middle holds it
+    eat(g);g.bank++;g.pot+=v;
+  }
+  if(ringCount(g)>=RING)merge(g);
+}
+function merge(g){
+  eat(g);
+  const mult=g.stage?9:1;
+  S.total+=(g.pot-(g.done||0)+worth(g))*mult;
+  g.bank=0;S.merges++;
+  if(g.stage===0){g.stage=1;g.done=g.pot;sfx('merge')}
+  else{
+    g.stage=0;g.pts+=g.pot/16;g.pot=0;g.done=0;sfx('point');
+    if(live)burst(g,8);
+    level(g);
+  }
+}
+function level(g){
+  let up=false;
+  if(!g.awake&&g.pts>=goal(g)){g.pts=Math.max(0,g.pts-goal(g));g.awake=true;up=true;say('IT IS AWAKE. IT SPINS BY ITSELF NOW.')}
+  while(g.awake&&g.pts>=goal(g)&&g.h<400){g.pts-=goal(g);g.h++;up=true;
+    if(g.h>S.best){S.best=g.h;if(g.h===2)say('A SECOND FLOOR. ITS TILES ARE WORTH DOUBLE.')}}
+  if(up){sfx('floor');if(live)burst(g,20)}
+}
+function growMap(){
+  if(pavedCount()<mapCells())return;
+  S.r++;S.map++;shareDirty=true;sfx('map');say('GROUND FILLED. THE MAP JUST GOT BIGGER.');
+}
+function spin(g){
+  g.turn++;g.q++;
+  if(g.q<TURNS)return;
+  g.q=0;const v=worth(g);
+  if(g.feed){
+    const n=S.gens.filter(o=>!o.feed&&near(g,o));
+    if(n.length){give(n[g.rr++%n.length],v,g);S.fed++}
+    else S.total+=v;
+  }else give(g,v,g);
+}
+function step(dt){
+  if(shareDirty)shares();
+  for(const g of S.gens.slice()){
+    if(!g.awake)continue;
+    g.acc+=dt*g.share/AUTO;
+    while(g.acc>=1){g.acc--;spin(g)}
+  }
+  const w=S.walker;
+  if(w){w.t+=dt;if(w.t>=w.d)settle()}
+}
+/* Break one tile off and walk it away. */
+function canBreak(g){
+  if(!g.awake)return 'WAKE THIS ONE UP FIRST.';
+  if(S.walker)return 'ONE IS ALREADY WALKING.';
+  if(S.gens.some(o=>!o.awake))return 'RAISE ONE NEW TILE AT A TIME.';
+  if(g.feed)return 'IT IS FEEDING. TAP GROW FIRST.';
+  if(!ringTiles(g).length)return 'NO LOOSE TILE YET. GIVE IT A SPIN.';
+  if(S.gens.length>=mapCells())return 'NO ROOM ON THE MAP.';
+  return '';
+}
+function freeCells(){
+  const a=[];
+  for(let x=-S.r;x<=S.r;x++)for(let y=-S.r;y<=S.r;y++)if(!genAt(x,y))a.push([x,y]);
+  return a;
+}
+function breakOff(c,tx,ty){
+  const t=S.tiles[c];if(!t||genAt(tx,ty))return false;
+  const [x,y]=c.split(',').map(Number);
+  delete S.tiles[c];
+  const dc=k(tx,ty),other=S.tiles[dc];
+  if(other){const o=S.gens.find(g=>g.id===other.o);delete S.tiles[dc];if(o){o.bank++;o.pot+=other.v}}
+  S.walker={e:Math.round(Math.log2(t.v)),x,y,tx,ty,t:0,d:.4+Math.hypot(tx-x,ty-y)*.45};
+  S.walks++;sfx('snap');return true;
+}
+function settle(){
+  const w=S.walker;S.walker=null;
+  const g=newGen(w.tx,w.ty,w.e);S.gens.push(g);shareDirty=true;
+  if(pave(k(g.x,g.y)))growMap();
+  ui.sel=g.id;sfx('land');
+}
+function catchUp(sec){
+  if(sec<5)return;
+  if(!S.debt)S.debt0=S.total;
+  S.debt=Math.min(AWAY_MAX,(S.debt||0)+sec);
+}
+function payDebt(ms){      // small bites, so a big map never freezes the phone
+  const end=performance.now()+ms;live=false;
+  while(S.debt>0&&performance.now()<end)for(let i=0;i<5&&S.debt>0;i++){step(AUTO);S.debt-=AUTO}
+  live=true;
+  if(S.debt<=0){S.debt=0;const n=S.total-S.debt0;if(n>0)say('WHILE YOU WERE GONE IT COUNTED '+fmt(Math.floor(n))+' MORE.')}
+}
+function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.v===1&&d.gens&&d.gens.length){S=d;shareDirty=true;return true}}catch(e){}
+  return false;
+}
+function fmt(n){
+  if(n<1000)return n%1?String(Math.floor(n*10)/10):String(n);
+  if(n>=1e18)return n.toExponential(1).toUpperCase().replace('+','');
+  const u=['','K','M','B','T','Q'];let i=0;
+  while(n>=1000&&i<u.length-1){n/=1000;i++}
+  return (n<10?Math.floor(n*10)/10:Math.floor(n))+u[i];
+}
+
+/* ============ ONE BIT SCREEN: every dot is black or white ============ */
+const cv=document.getElementById('game'),cx=cv.getContext('2d');
+let W=0,H=0,img=null,px=null,PXCSS=2;
+const B=0xff000000,A=0xffffffff;
+const F={};
+(' 0000000000!00005F0000"0007000700#147F147F14$242A7F2A12%2313086462&3649562050\'0008070300(001C224100)0041221C00*2A1C7F1C2A+08083E0808,0080703000-0808080808.0000606000/2010080402'+
+'03E4141413E100427F4000272494949463214149 4D33'.replace(' ','')+'41814127F1052745454539'+'63C4A49493174121110907836494949369464949291E:0000140000;0040340000<0008142241=1414141414>0041221408?0201590906@3E415D594E'+
+'A7C1211127CB7F49494936C3E41414122D7F4141413EE7F49494941F7F09090901G3E41415173H7F0808087FI00417F4100J2040413F01K7F08142241L7F40404040M7F021C027FN7F0408107FO3E4141413EP7F09090906Q3E4151215ER7F09192946S2649494932T03017F0103U3F4040403FV1F2040201FW3F4038403FX6314081463Y0304780403Z6159494D43')
+.replace(/([\s\S])([0-9A-F]{10})/g,(m,c,h)=>{F[c]=h.match(/../g).map(q=>parseInt(q,16));return ''});
+
+function resize(){
+  const dpr=window.devicePixelRatio||1,vw=document.documentElement.clientWidth,vh=window.innerHeight;
+  const dot=Math.max(1,Math.round(dpr*(Math.min(vw,vh)>=700?2.5:Math.max(1.6,Math.min(vw,vh)/180))));
+  PXCSS=dot/dpr;
+  W=Math.floor(vw/PXCSS);H=Math.floor(Math.max(230,vh-(vh<500?48:96))/PXCSS);
+  cv.width=W;cv.height=H;cv.style.width=W*PXCSS+'px';cv.style.height=H*PXCSS+'px';
+  img=cx.createImageData(W,H);px=new Uint32Array(img.data.buffer);
+}
+let clipT=0,clipB=1e9,clipR=1e9;
+function dotAt(x,y,c){if(x>=0&&y>=clipT&&x<W&&x<clipR&&y<H&&y<clipB)px[y*W+x]=c}
+function hl(x0,x1,y,c){if(y<clipT||y<0||y>=H||y>=clipB)return;x0=Math.max(0,x0);x1=Math.min(W-1,clipR-1,x1);for(let i=y*W+x0,e=y*W+x1;i<=e;i++)px[i]=c}
+function rect(x,y,w,h,c){for(let j=0;j<h;j++)hl(x,x+w-1,y+j,c)}
+function box(x,y,w,h,f,c){rect(x,y,w,h,c);rect(x+1,y+1,w-2,h-2,f)}
+function line(x0,y0,x1,y1,c){
+  x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy,n=0;
+  while(n++<4000){dotAt(x0,y0,c);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}
+}
+function poly(p,c){
+  let a=1e9,b=-1e9;for(const q of p){a=Math.min(a,q[1]);b=Math.max(b,q[1])}
+  a=Math.max(clipT,0,Math.floor(a));b=Math.min(H-1,clipB-1,Math.ceil(b));
+  for(let y=a;y<=b;y++){
+    const m=y+.5;let l=1e9,r=-1e9;
+    for(let i=0;i<p.length;i++){
+      const u=p[i],v=p[(i+1)%p.length];
+      if((u[1]<=m)===(v[1]<=m))continue;
+      const x=u[0]+(m-u[1])/(v[1]-u[1])*(v[0]-u[0]);l=Math.min(l,x);r=Math.max(r,x);
+    }
+    if(r>=l)hl(Math.round(l),Math.round(r),y,c);
+  }
+}
+function slope(p,q){       // grid line, only the part on screen
+  const s=q[1]>p[1]?.5:-.5,a=Math.max(0,Math.round(p[0])),b=Math.min(W-1,clipR-1,Math.round(q[0]));
+  for(let x=a;x<=b;x++)dotAt(x,Math.round(p[1]+(x-p[0])*s),B);
+}
+function edge(p,c){for(let i=0;i<p.length;i++){const u=p[i],v=p[(i+1)%p.length];line(u[0],u[1],v[0],v[1],c)}}
+const tw_=(s,z=1)=>s.length*6*z-z;
+function text(s,x,y,c=B,z=1){
+  s=String(s).toUpperCase();x=Math.round(x);y=Math.round(y);
+  for(const ch of s){
+    const g=F[ch]||F['?'];
+    for(let i=0;i<5;i++)for(let j=0;j<8;j++)if(g[i]>>j&1){if(z===1)dotAt(x+i,y+j,c);else rect(x+i*z,y+j*z,z,z,c)}
+    x+=6*z;
+  }
+}
+const ctext=(s,x,y,c,z=1)=>text(s,x-tw_(String(s),z)/2,y,c,z);
+function wrap(s,n){const o=[];let l='';for(const w of s.split(' ')){if((l+' '+w).trim().length>n){o.push(l);l=w}else l=(l+' '+w).trim()}if(l)o.push(l);return o}
+
+/* ============ LOOK ============ */
+const ZOOM=[24,36,60];
+const ui={sel:1,z:1,cx:0,cy:0,pick:null,msg:'',msgT:0,help:0,sure:0,away:'',hold:null,btn:[],down:null};
+const vis=new Map();      // smooth spin and height for each tile
+let area={x:0,y:0,w:0,h:0},T=0;
+const TW=()=>ZOOM[ui.z];
+const FH=()=>Math.round(TW()/5);
+function iso(x,y){const t=TW();return [area.x+area.w/2-ui.cx+(x-y)*t/2,area.y+area.h/2-ui.cy+(x+y)*t/4]}
+function uniso(sx,sy){const t=TW(),a=(sx-area.x-area.w/2+ui.cx)/(t/2),b=(sy-area.y-area.h/2+ui.cy)/(t/4);return [Math.round((a+b)/2),Math.round((b-a)/2)]}
+function V(g){let v=vis.get(g.id);if(!v){v={a:g.turn,h:g.h,bump:0};vis.set(g.id,v)}return v}
+const flat=()=>!!ui.pick;
+const tall=g=>flat()?1:V(g).h;
+const wide=()=>1;        // ORANGE PHONE EDIT: a piece fills its spot and touches the wall
+
+function prism(sx,sy,size,th,z0,z1,o={}){
+  const t=TW(),R=size*Math.SQRT1_2,c=[];
+  for(let i=0;i<4;i++){const a=th+Math.PI/4+i*Math.PI/2,p=Math.cos(a)*R,q=Math.sin(a)*R;c.push([(p-q)*t/2,(p+q)*t/4])}
+  const at=(i,z)=>[sx+c[i%4][0],sy+c[i%4][1]-z];
+  for(let i=0;i<4;i++){
+    const n=th+Math.PI/2+i*Math.PI/2,na=Math.cos(n),nb=Math.sin(n);
+    if(na+nb<=.02)continue;
+    const dark=na-nb>.001,f=[at(i,z0),at(i+1,z0),at(i+1,z1),at(i,z1)];
+    poly(f,dark?B:A);edge(f,B);
+    if(o.floors)for(let z=z0+o.floors;z<z1-1;z+=o.floors){const p=at(i,z),q=at(i+1,z);line(p[0],p[1],q[0],q[1],dark?A:B)}
+    if(o.eyes){
+      const e=(u,w)=>{const p=at(i,z0),q=at(i+1,z0);return[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u-(z1-z0)*w]};
+      for(const u of [.32,.68]){const p=e(u,.6);rect(Math.round(p[0])-1,Math.round(p[1])-1,2,3,dark?A:B)}
+    }
+  }
+  const top=[0,1,2,3].map(i=>at(i,z1));
+  poly(top,o.black?B:A);
+  if(o.pie)for(let i=0;i<4;i++)if(i<o.pie)poly([[sx,sy-z1],at(i,z1),at(i+1,z1)],B);
+  edge(top,B);
+  if(o.cross){line(...top[0],...top[2],B);line(...top[1],...top[3],B)}
+  if(o.stage){
+    const m=[0,1,2,3].map(i=>[sx+c[i][0]*.45,sy+c[i][1]*.45-z1]);poly(m,B);
+    edge([0,1,2,3].map(i=>[sx+c[i][0]*.55,sy+c[i][1]*.55-z1]),A);
+  }
+}
+function slab(sx,sy,v,b,lift=0){
+  const t=TW(),th=Math.max(2,Math.round(t/13));
+  prism(sx,sy,1,0,lift,lift+th,{black:b});
+  if(ui.z>0){const s=fmt(b?v*9:v);if(tw_(s)<t*.7)ctext(s,sx+1,sy-lift-th-3,b?A:B)}
+}
+function drawGen(g){
+  const v=V(g),[sx,sy]=iso(g.x,g.y),fh=FH(),hh=tall(g),w=wide(g);
+  const fr=g.turn-v.a,hop=Math.sin(Math.PI*Math.min(1,Math.abs(fr)))*fh*.35;
+  const base=Math.max(0,(hh-1)*fh);
+  if(base>0)prism(sx,sy,w,0,0,base,{floors:fh});
+  const th=v.a*Math.PI/2,fit=w/(Math.abs(Math.cos(th))+Math.abs(Math.sin(th))); // stays inside its spot while turning
+  prism(sx,sy,fit,th,base+hop,base+hop+fh+v.bump*3,{pie:g.q,cross:true,stage:g.stage});
+}
+function plate(g){
+  const [sx,sy]=iso(g.x,g.y),y=Math.round(sy-tall(g)*FH()-TW()/4-13);
+  let s='';
+  if(!g.awake)s='Z';else if(g.h>1||g.feed)s=String(g.h);
+  if(!s||ui.z===0&&g.h<2&&!g.feed)return;
+  const w=tw_(s)+6,x=Math.round(sx-w/2);
+  box(x,y,w,11,g.feed?B:A,B);text(s,x+3,y+2,g.feed?A:B);
+}
+function burst(g,n){for(let i=0;i<n;i++){const a=Math.random()*6.28;bits.push({g,a,v:12+Math.random()*26,up:20+Math.random()*30,t:0,d:.5+Math.random()*.4})}}
+
+function layout(){
+  const land=W>H*1.25;
+  const pw=land?Math.min(178,Math.floor(W*.48)):Math.min(W,230);
+  const ph=80;
+  const P=land?{x:W-pw,y:Math.max(26,H-ph),w:pw,h:ph}:{x:Math.floor((W-pw)/2),y:H-ph,w:pw,h:ph};
+  area=land?{x:0,y:24,w:W-pw,h:H-24}:{x:0,y:24,w:W,h:H-24-ph};
+  return {P,land};
+}
+function button(id,x,y,w,h,label,o={}){
+  const on=ui.down&&ui.down.btn===id||o.on;
+  box(x,y,w,h,on?B:A,B);
+  if(!on&&!o.off)rect(x+1,y+h-2,w-2,1,B);
+  ctext(label,x+w/2+.5,y+Math.floor((h-7)/2),on?A:B);
+  if(o.off)line(x+4,y+h/2,x+w-5,y+h/2,B);
+  ui.btn.push({id,x,y,w,h});
+}
+function hint(){
+  if(ui.pick)return ui.pick.c?'TAP WHERE IT SHOULD WALK TO.':'';
+  if(S.debt>0)return 'COUNTING WHAT IT MADE WHILE YOU WERE GONE.';
+  if(ui.msgT>0)return ui.msg;
+  const g=S.gens[0];
+  if(S.made===0)return S.gens[0].q===0?'TAP THE TILE IN THE MIDDLE.':'4 SPINS MAKE 1 TILE. SPINS LEFT: '+(TURNS-g.q);
+  if(S.merges===0)return 'FILL THE RING. NINE TILES, COUNTING THE MIDDLE. HOLD TO SPIN FAST.';
+  if(S.merges===1)return 'NINE BECAME ONE. NOW IT MAKES 9S. FILL THE RING AGAIN.';
+  if(!S.gens.some(o=>o.awake))return 'THAT IS A POINT. '+WAKE+' POINTS AND IT SPINS BY ITSELF.';
+  if(S.walks===0)return 'TAP WALK TO BREAK A TILE OFF AND START A NEW ONE.';
+  if(S.gens.length===2&&!S.gens[1].awake)return 'RAISE THE NEW ONE THE SAME WAY. FARTHER APART IS FASTER.';
+  if(S.best>1&&S.fed===0&&S.gens.length>1)return 'FEED MAKES A TOWER STOP GROWING AND GIVE ITS TILES TO A NEIGHBOR.';
+  return '';
+}
+function draw(){
+  px.fill(A);ui.btn=[];
+  const {P,land}=layout(),t=TW();
+  const sel=S.gens.find(g=>g.id===ui.sel)||S.gens[0];ui.sel=sel.id;
+  clipT=22;clipB=land?H:P.y;clipR=land?P.x:W;
+  // ORANGE PHONE EDIT: one even grid, same wall on all four sides, any map size
+  const r=S.r,q=r+.5;
+  for(let i=0;i<4;i++){const e=q+2*i/t,L=iso(-e,e),R=iso(e,-e),U=iso(-e,-e),D=iso(e,e);slope(L,U);slope(L,D);slope(U,R);slope(D,R)}
+  for(let i=-q;i<=q;i++){slope(iso(-q,i),iso(q,i));slope(iso(i,q),iso(i,-q))}
+  const cs=[[area.x,area.y],[area.x+area.w,area.y],[area.x,area.y+area.h],[area.x+area.w,area.y+area.h]].map(p=>uniso(...p));
+  const lim=(i,f)=>Math.max(-r,Math.min(r,f(...cs.map(c=>c[i]))));
+  const xa=lim(0,Math.min),xb=lim(0,Math.max),ya=lim(1,Math.min),yb=lim(1,Math.max);
+  for(let x=xa;x<=xb;x++)for(let y=ya;y<=yb;y++)if(!S.paved[k(x,y)]){
+    const [sx,sy]=iso(x,y);rect(Math.round(sx)-1,Math.round(sy),2,1,B);
+  }
+  // ring around the chosen tile
+  if(!ui.pick){
+    const e=v=>Math.max(-q,Math.min(q,v)),m=o=>[iso(e(sel.x-1.5-o),e(sel.y-1.5-o)),iso(e(sel.x+1.5+o),e(sel.y-1.5-o)),iso(e(sel.x+1.5+o),e(sel.y+1.5+o)),iso(e(sel.x-1.5-o),e(sel.y+1.5+o))];
+    edge(m(0),B);edge(m(.05),B);
+  }
+  const seen=(x,y,h)=>{const [a,b]=iso(x,y);return a>area.x-t&&a<area.x+area.w+t&&b>area.y-t&&b-h<area.y+area.h+t};
+  const O=[];
+  const hidden=new Set(fly.filter(f=>!f.inn).map(f=>f.c));
+  for(const c in S.tiles){
+    if(hidden.has(c))continue;
+    const [x,y]=c.split(',').map(Number),q=S.tiles[c];if(!seen(x,y,0))continue;
+    O.push([x+y,()=>{const [sx,sy]=iso(x,y);const me=ui.pick&&ui.pick.c===c;slab(sx,sy,q.v,q.b,me?3+Math.round(2*Math.abs(Math.sin(T*6))):0)}]);
+  }
+  for(const g of S.gens)if(seen(g.x,g.y,tall(g)*FH()+9))O.push([g.x+g.y+.1,()=>drawGen(g)]);
+  for(const f of fly){
+    const u=Math.min(1,f.t/f.d);
+    const src=f.from||f.to,h=tall(src)*FH();
+    const a=f.inn?iso(f.x0,f.y0):iso(src.x,src.y),b=f.inn?iso(src.x,src.y):iso(f.x1,f.y1);
+    const z=(f.inn?h*u:h*(1-u))+Math.sin(Math.PI*u)*t*.35;
+    O.push([f.inn?src.x+src.y+.2:Math.max(f.x1+f.y1,src.x+src.y)+.2,()=>slab(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,f.v,f.b,z)]);
+  }
+  const w=S.walker;
+  if(w){
+    const u=Math.max(0,Math.min(1,(w.t-.4)/(w.d-.4))),x=w.x+(w.tx-w.x)*u,y=w.y+(w.ty-w.y)*u;
+    O.push([x+y+.3,()=>{
+      const [sx,sy]=iso(x,y),leg=Math.round(t/6*Math.min(1,w.t/.3)),s=Math.sin(T*16)*t/12;
+      for(const [o,q] of [[-t/8,s],[t/8,-s]]){const lx=Math.round(sx+o);for(let i=0;i<2;i++)line(lx+i,sy-leg,lx+i+q,sy+2,B);rect(Math.round(lx+q),Math.round(sy)+2,4,2,B)}
+      prism(sx,sy,.7,0,leg+Math.abs(s)*.6,leg+Math.abs(s)*.6+FH(),{eyes:1,cross:1});
+    }]);
+  }
+  O.sort((a,b)=>a[0]-b[0]);for(const o of O)o[1]();
+  for(const g of S.gens)plate(g);
+  if(ui.pick&&Math.sin(T*7)>-.3){
+    for(const [x,y] of freeCells()){if(k(x,y)===ui.pick.c||S.tiles[k(x,y)])continue;const [sx,sy]=iso(x,y);const q=t*.3;poly([[sx,sy-q/2],[sx+q,sy],[sx,sy+q/2],[sx-q,sy]],B)}
+  }
+  for(const b of bits){const [sx,sy]=iso(b.g.x,b.g.y),h=tall(b.g)*FH();rect(Math.round(sx+Math.cos(b.a)*b.v*b.t*2),Math.round(sy-h-b.up*b.t*2+90*b.t*b.t),2,2,B)}
+  clipT=0;clipB=1e9;clipR=1e9;
+  // top bar
+  rect(0,0,W,22,A);rect(0,22,W,1,B);
+  text(fmt(Math.floor(S.total)),4,3,B,2);
+  const gx=Math.max(4+tw_(fmt(Math.floor(S.total)),2)+8,66);
+  text('MAP '+S.map,gx,3);text(pavedCount()+'/'+mapCells(),gx,12);
+  button('help',W-23,0,23,23,'?');button('zoom',W-45,0,23,23,['+','+','-'][ui.z]);
+  // hint
+  const h=hint();
+  if(h){
+    const cols=Math.floor((Math.min(area.w,230)-12)/6),L=wrap(h,cols),bh=L.length*10+6,bw=Math.max(...L.map(s=>tw_(s)))+12;
+    const x=Math.round(area.x+(area.w-bw)/2),y=area.y+4;
+    box(x,y,bw,bh,A,B);rect(x+2,y+bh,bw-1,1,B);L.forEach((s,i)=>text(s,x+6,y+4+i*10));
+  }
+  panel(P,sel);
+  if(ui.help)help();
+}
+function panel(P,g){
+  const {x,y,w,h}=P;
+  rect(x,y,w,h,A);if(P.x>0&&W>H*1.25){rect(x,23,1,H,B)}else rect(0,y,W,1,B);
+  const L=x+5,R=x+w-5;
+  const many=S.gens.length>1;
+  text(!g.awake?'NEW TILE, NOT AWAKE':(g.h===1?'1 FLOOR':g.h+' FLOORS')+(g.feed?', FEEDING':', GROWING'),L,y+6);
+  if(many){button('prev',R-45,y+1,23,19,'<');button('next',R-22,y+1,23,19,'>')}
+  // nine boxes
+  const n=1+ringCount(g);
+  for(let i=0;i<9;i++){const bx=L+i*9;box(bx,y+23,8,8,i<n?B:A,B)}
+  text(g.feed?'GIVES '+fmt(worth(g)):fmt(worth(g)*(g.stage?9:1))+'S  '+n+'/9',L+87,y+24);
+  // progress
+  const need=goal(g),bw=w-10;
+  box(L,y+35,bw,6,A,B);rect(L+1,y+36,Math.max(0,Math.floor((bw-2)*Math.min(1,g.pts/need))),4,B);
+  const share=Math.round((g.share||1)*100)+'%';
+  text((g.awake?'NEXT FLOOR ':'WAKE UP ')+fmt(g.pts)+'/'+fmt(Math.ceil(need)),L,y+45);
+  if(g.awake)text(share,R-tw_(share),y+45);
+  const b=Math.floor((bw-6)/3),by=y+55;
+  if(ui.pick)button('cancel',L,by,bw,23,'NEVER MIND');
+  else{
+    button('spin',L,by,b,23,'SPIN');
+    button('feed',L+b+3,by,b,23,g.feed?'GROW':'FEED',{off:!g.awake});
+    button('walk',L+2*b+6,by,bw-2*b-6,23,'WALK',{off:!!canBreak(g)});
+  }
+}
+const HELP=[
+ ['SPIN','4 SPINS MAKE 1 TILE. FILL THE RING SO THERE ARE 9, COUNTING THE MIDDLE. THEY MERGE INTO 1.','THEN IT MAKES A SECOND KIND, THE BLACK 9S. FILL THAT RING AND THE MIDDLE EARNS POINTS.'],
+ ['WAKE UP','ENOUGH POINTS AND A TILE SPINS BY ITSELF. ABOUT 5 MINUTES LATER IT GROWS A SECOND FLOOR.','EVERY FLOOR DOUBLES WHAT ITS TILES ARE WORTH. YOU CAN STILL SPIN IT TO HELP.'],
+ ['WALK','BREAK OFF ONE LOOSE TILE AND WALK IT ANYWHERE. IT KEEPS ITS NUMBER AND MAKES MORE OF THE SAME.','THE OLD TILE HAS A HOLE TO REFILL. RAISE ONE NEW TILE AT A TIME.'],
+ ['SHARE','NEIGHBORS SPLIT THE GROUND BETWEEN THEM, SO CROWDS ARE SLOW. THE PERCENT SHOWS THE SPEED.','FEED STOPS A TOWER FROM GROWING. IT GIVES UP ITS GROUND AND THROWS ITS TILES TO NEIGHBORS.'],
+ ['FILL','TOUCH EVERY SPOT ON THE MAP WITH A TILE AND THE MAP GETS BIGGER. THE SKY HAS NO TOP.','DRAG TO LOOK AROUND. THE GAME KEEPS COUNTING UP TO 4 HOURS WHILE YOU ARE GONE.']];
+function help(){
+  ui.btn=[];rect(0,0,W,H,A);
+  const w=Math.min(W-12,250),x=Math.floor((W-w)/2),p=HELP[ui.help-1],cols=Math.floor((w-4)/6);
+  const small=H<190;let y=small?4:16;
+  text(p[0],x,y,B,small?2:3);text(ui.help+'/'+HELP.length,x+w-18,y);y+=small?19:32;
+  for(const s of [p[1],p[2]]){for(const l of wrap(s,cols)){text(l,x,y);y+=small?9:11}y+=small?3:8}
+  const b=Math.floor((w-6)/3),by=H-28;
+  button('hnext',x,by-(small?0:27),small?b:w,23,ui.help<HELP.length?'NEXT':'PLAY');
+  const s0=small?1:0,bb=small?b:Math.floor((w-3)/2);
+  button('sound',x+(small?b+3:0),by,bb,23,S.sound?'SOUND ON':'SOUND OFF');
+  button('reset',x+(small?2*b+6:bb+3),by,bb,23,ui.sure?'SURE?':'START OVER');
+}
+function say(s){if(!live)return;ui.msg=s;ui.msgT=4}
+
+/* ============ SOUND ============ */
+let ac=null,lastS={};
+function beep(f,t,d,v=.05,type='square'){
+  const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;
+  o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0005,n+d);
+  o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d);
+}
+function sfx(n,q=0){
+  if(!live||!S.sound||!ac||ac.state!=='running')return;
+  const t=ac.currentTime;if(lastS[n]&&t-lastS[n]<.05)return;lastS[n]=t;
+  if(n==='spin')beep([262,330,392,523][q],0,.07);
+  if(n==='merge')[392,494,587].forEach((f,i)=>beep(f,i*.05,.1,.03));
+  if(n==='point')[523,659,784].forEach((f,i)=>beep(f,i*.06,.14,.04));
+  if(n==='floor')[262,330,392,523,784].forEach((f,i)=>beep(f,i*.08,.22,.05));
+  if(n==='map')[196,262,330,392,523,659,784,1047].forEach((f,i)=>beep(f,i*.07,.25,.05));
+  if(n==='snap'){beep(900,0,.03);beep(180,.04,.12)}
+  if(n==='land')beep(110,0,.18,.08);
+  if(n==='no')beep(120,0,.12,.05);
+}
+function wakeAudio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
+
+/* ============ TOUCH ============ */
+function handSpin(g){const q=g.q;spin(g);sfx('spin',q)}
+function startPick(g,c){
+  const no=canBreak(g);if(no){say(no);sfx('no');return}
+  ui.pick={g:g.id,c:c||ringTiles(g)[0]};ui.sel=g.id;
+}
+function press(id){
+  const g=S.gens.find(o=>o.id===ui.sel);
+  if(id!=='reset')ui.sure=0;
+  if(id==='help')ui.help=1;
+  if(id==='hnext')ui.help=ui.help<HELP.length?ui.help+1:0;
+  if(id==='sound'){S.sound=!S.sound;save()}
+  if(id==='reset'){if(ui.sure){newGame();vis.clear();fly=[];bits=[];ui.sel=1;ui.cx=ui.cy=0;ui.help=0;ui.sure=0;ui.pick=null;ui.msgT=0;save()}else ui.sure=1}
+  if(id==='zoom'){const a=TW();ui.z=(ui.z+1)%3;const m=TW()/a;ui.cx*=m;ui.cy*=m}
+  if(id==='cancel')ui.pick=null;
+  if(id==='walk')startPick(g);
+  if(id==='feed'){
+    if(!g.awake){say('WAKE THIS ONE UP FIRST.');sfx('no')}
+    else{
+      g.feed=!g.feed;shareDirty=true;
+      if(g.feed){eat(g);say(S.gens.some(o=>!o.feed&&near(g,o))?'FEEDING ITS NEIGHBORS.':'NO GROWING NEIGHBOR WITHIN 2 SPOTS. IT JUST ADDS TO YOUR COUNT.')}
+    }
+  }
+  if(id==='prev'||id==='next'){
+    const i=S.gens.indexOf(g),n=S.gens.length,o=S.gens[(i+(id==='next'?1:n-1))%n];
+    ui.sel=o.id;ui.cx=(o.x-o.y)*TW()/2;ui.cy=(o.x+o.y)*TW()/4;
+  }
+}
+function pt(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/PXCSS,(e.clientY-r.top)/PXCSS]}
+function hitGen(x,y){
+  const t=TW(),L=S.gens.slice().sort((a,b)=>b.x+b.y-a.x-a.y);
+  for(const g of L){
+    const [sx,sy]=iso(g.x,g.y),d=Math.abs(x-sx),w=t*.5;if(d>w)continue;
+    const e=(1-d/w)*t/4;if(y>=sy-tall(g)*FH()-e&&y<=sy+e)return g;
+  }
+}
+cv.addEventListener('pointerdown',e=>{
+  if(ui.down)return;e.preventDefault();cv.focus({preventScroll:true});wakeAudio();
+  try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  const [x,y]=pt(e),b=ui.btn.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
+  ui.down={id:e.pointerId,x,y,cx:ui.cx,cy:ui.cy,btn:b&&b.id,moved:false};
+  if(b){if(b.id==='spin'){const g=S.gens.find(o=>o.id===ui.sel);handSpin(g);ui.hold={g,t:-.2}}return}
+  if(ui.help||y<area.y||y>area.y+area.h||x>area.x+area.w)return;
+  ui.down.map=true;
+  if(!ui.pick){const g=hitGen(x,y);if(g){ui.sel=g.id;ui.down.gen=true;handSpin(g);ui.hold={g,t:-.2}}}
+});
+cv.addEventListener('pointermove',e=>{
+  const d=ui.down;if(!d||d.id!==e.pointerId)return;
+  const [x,y]=pt(e);
+  if(!d.moved&&Math.hypot(x-d.x,y-d.y)>7){d.moved=true;if(d.map)ui.hold=null}
+  if(d.moved&&d.map){const m=(S.r+1)*TW();ui.cx=Math.max(-m,Math.min(m,d.cx-(x-d.x)));ui.cy=Math.max(-m*2.5,Math.min(m,d.cy-(y-d.y)))}
+});
+function up(e){
+  const d=ui.down;if(!d||d.id!==e.pointerId)return;
+  ui.down=null;ui.hold=null;
+  if(e.type==='pointercancel')return;
+  const [x,y]=pt(e);
+  if(d.btn){const b=ui.btn.find(b=>b.id===d.btn);if(d.btn!=='spin'&&b&&x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)press(d.btn);return}
+  if(!d.map||d.moved||d.gen)return;
+  const [cx0,cy0]=uniso(x,y),c=k(cx0,cy0);
+  if(ui.pick){
+    const p=ui.pick;
+    if(!inMap(cx0,cy0)){ui.pick=null;return}
+    if(c===p.c){ui.pick=null;return}
+    if(genAt(cx0,cy0)){say('THAT SPOT IS TAKEN.');sfx('no');return}
+    ui.pick=null;breakOff(p.c,cx0,cy0);save();return;
+  }
+  const t=S.tiles[c];
+  if(t){const g=S.gens.find(o=>o.id===t.o);if(g)startPick(g,c)}
+}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();wakeAudio();if(!ui.help)handSpin(S.gens.find(o=>o.id===ui.sel))}
+  if(e.code==='ArrowLeft'){e.preventDefault();press('prev')}if(e.code==='ArrowRight'){e.preventDefault();press('next')}
+  if(e.code==='Escape'){ui.pick=null;ui.help=0}
+});
+
+/* ============ CLOCK ============ */
+let last=0,sinceSave=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt=(now-last)/1000;last=now;if(!(dt>0))return;
+  if(dt>5){comeBack(dt);dt=.016}
+  dt=Math.min(dt,.25);T+=dt;
+  if(ui.hold){ui.hold.t+=dt;while(ui.hold&&ui.hold.t>=.11){ui.hold.t-=.11;handSpin(ui.hold.g)}}
+  if(S.debt>0)payDebt(12);
+  step(dt);
+  if(ui.pick&&!S.tiles[ui.pick.c]){            // that tile got merged while choosing
+    const g=S.gens.find(o=>o.id===ui.pick.g),r=ringTiles(g);
+    ui.pick.c=r[0]||null;
+  }
+  if(ui.msgT>0)ui.msgT-=dt;
+  for(const g of S.gens){const v=V(g);v.a+=(g.turn-v.a)*Math.min(1,dt*16);if(g.turn-v.a<.01)v.a=g.turn;v.h+=(g.h-v.h)*Math.min(1,dt*5);if(Math.abs(g.h-v.h)<.02)v.h=g.h}
+  fly=fly.filter(f=>(f.t+=dt)<f.d);bits=bits.filter(b=>(b.t+=dt)<b.d);
+  draw();cx.putImageData(img,0,0);
+  if((sinceSave+=dt)>4){sinceSave=0;save()}
+}
+function comeBack(sec){catchUp(sec);vis.clear();fly=[]}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();ui.hold=null;ui.down=null}});
+addEventListener('pagehide',save);
+addEventListener('resize',resize);
+if(load()){
+  if(S.walker)settle();
+  resize();comeBack((Date.now()-S.t)/1000);
+}else{newGame();resize()}
+requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
+</script>
+</body>
+</html>

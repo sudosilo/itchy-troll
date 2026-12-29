@@ -340,6 +340,7 @@ function drawFinger(g,k,active){
 var palmNode=null,palmFrame=0;
 function render(force){
  while(scene.firstChild)scene.removeChild(scene.firstChild);
+ if(war){drawWar();return} /* ORANGE PHONE EDIT */
  if(contest){drawArena();return}
  el("rect",{x:0,y:286,width:360,height:14,fill:"url(#floor)"},scene);
  el("line",{x1:0,y1:286,x2:360,y2:286,stroke:"#1d1a16","stroke-width":1.5},scene);
@@ -491,6 +492,7 @@ function canStart(){
 var LOCK={thumb:0.45,middle:0.55,index:0.6,ring:0.8,pinky:0.9};
 function pressStart(e){
  if(e){e.preventDefault()}
+ if(war){warPress();return} /* ORANGE PHONE EDIT */
  if(contest){contestTap();return}
  if(chal){chal.press=true;return}
  if(hold)return;
@@ -522,7 +524,7 @@ function pressStart(e){
 }
 function pressEnd(e){
  if(e){e.preventDefault()}
- if(contest)return;
+ if(war||contest)return;
  if(chal){chal.press=false;return}
  if(!hold)return;
  var c=hold;hold=null;if(anim){cancelAnimationFrame(anim);anim=null}
@@ -675,9 +677,16 @@ function shopUI(){
   var d0=document.createElement("div");d0.className="item";d0.innerHTML="<div><small>Challenges use your selected exercise ("+exs.name+") and weight ("+ws.name+"). Hold PUMP to lift, let go to lower. Stamina drains while you hold. Records are kept per exercise and weight.</small></div>";s.appendChild(d0);
   CHAL.forEach(function(c){var rec=(S.rec||{})[recKey(c.id)]||0;
    row(c.name,c.desc+" Record "+rec.toFixed(1)+"s.",chal?"Running":"Start",!chal,function(){startChal(c.id)})});
+  /* ORANGE PHONE EDIT */
+  sec("Thumb War");
+  var tw=document.createElement("div");tw.className="item";tw.innerHTML="<div>One, two, three, four<small>First to two pins. Drag on the drawing to steer your thumb. Tap, or hit the big button, to slam. Get out of the red circle before they land, then slam them while they glow blue. Mash to hold a pin or wriggle out of one. Thumb strength decides how much each mash counts.</small></div>";s.appendChild(tw);
+  if(war)row("Raise the white thumb","Quit the match against "+war.r.name+".","Forfeit",true,function(){$("menu").style.display="none";endWar(true)});
+  TWR.forEach(function(r,i){var B=twS().beat,open=i===0||B[TWR[i-1].id];
+   row(r.name+(B[r.id]?" (beaten)":""),open?r.note+" Habit: "+r.tell:"Beat "+TWR[i-1].name+" first.",open?"Wrestle":"Locked",!!open&&!chal&&!contest&&!war,function(){startWar(r.id)})});
+  sec("Pointing");
   var hp=document.createElement("div");hp.className="item";hp.innerHTML="<div>Pointing Contests vs NPCs<small>Best of three rounds. Before each round you and the NPC both throw a pose, rock paper scissors style. Then tap PUMP as fast as you can. Every NPC has its own strength, speed, stamina and a habit for picking poses. Read the habit and counter it.</small></div>";s.appendChild(hp);
   RIVALS.forEach(function(r,i){var beat=(S.beat||{})[r.id],open=i===0||(S.beat||{})[RIVALS[i-1].id];
-   row(r.name+(beat?" (beaten)":""),open?r.note+" Habit: "+r.tell:"Beat "+RIVALS[i-1].name+" first.",open?"Point":"Locked",open&&!chal&&!contest,function(){startContest(r.id)})});
+   row(r.name+(beat?" (beaten)":""),open?r.note+" Habit: "+r.tell:"Beat "+RIVALS[i-1].name+" first.",open?"Point":"Locked",open&&!chal&&!contest&&!war,function(){startContest(r.id)})});
  }
  if(S.tab==="boost"){
   var lc=lvlCost(),L=S.lvl||1;
@@ -784,7 +793,7 @@ function hud(){var live=performance.now()-lastGood<=1500;if(!live&&streak){strea
  $("stk").textContent=streak;$("mult").textContent="x"+multNow().toFixed(1);$("bstk").textContent=S.best.streak;
  var sb=$("sprint");if(sprint){var left=Math.max(0,(sprint.end-performance.now())/1000);sb.textContent=left.toFixed(1)+"s, "+sprint.count;sb.className="go"}
  else{sb.textContent="Sprint 15s, best "+S.best.sprint;sb.className=""}}
-$("sprint").addEventListener("click",function(){if(sprint)return;$("menu").style.display="none";sprint={end:performance.now()+15000,count:0};say("Sprint! Pump as fast as you can.");hud()});
+$("sprint").addEventListener("click",function(){if(sprint||war)return;$("menu").style.display="none";sprint={end:performance.now()+15000,count:0};say("Sprint! Pump as fast as you can.");hud()});
 setInterval(function(){
  var dt=0.25,boost=(1+0.5*(S.up.regen||0))*(1+0.15*mus("ed"));
  FORDER.forEach(function(k){var F=S.fingers[k];if(F.splint)return;if(hold&&hold.ex.f.indexOf(k)>=0&&hold.depth>0.2)return;var m=fingerMax(k);if(F.stam<m)F.stam=Math.min(m,F.stam+1.5*boost*dt)});
@@ -793,7 +802,7 @@ setInterval(function(){
   if(n>S.best.sprint){var pay=n*(3+2*(S.up.sprint||0));S.tokens+=pay;S.best.sprint=n;say("New sprint record! "+n+" pumps. +"+pay+" tokens.")}
   else say("Sprint done: "+n+" pumps. Record is "+S.best.sprint+".");save()}
  bars();
- if(ly("heat")&&!anim&&!hold&&!chal&&(++heatTick%4===0))render(true);
+ if(ly("heat")&&!anim&&!hold&&!chal&&!war&&(++heatTick%4===0))render(true);
 },250);
 var heatTick=0;
 
@@ -805,7 +814,7 @@ var CHAL=[
 var chal=null;
 function recKey(id){return id+":"+S.sel.ex+":"+S.sel.w}
 function startChal(id){$("menu").style.display="none";
- if(chal)return;
+ if(chal||war)return;
  var ex=exById(S.sel.ex),w=wById(S.sel.w);
  if(w.lb>cap()){say("The "+curString().name+" would snap. Upgrade your string.",1);return}
  if(ex.f.length>1&&balance(ex)<balNeed(ex)){say(balMsg(ex),1);return}
@@ -1017,7 +1026,7 @@ function burnText(){var A=anatF(),L=[["Flexor Digitorum Profundus",A.fdp],["Flex
 var HIT={};
 function svgPt(e){var sv=$("stage"),pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(sv.getScreenCTM().inverse())}
 function distSeg(p,a,b){var dx=b.x-a.x,dy=b.y-a.y,t=((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy);t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)}
-$("stage").addEventListener("click",function(e){if(hold||chal||contest)return;var p=svgPt(e);
+$("stage").addEventListener("click",function(e){if(hold||chal||contest||war)return;var p=svgPt(e);
  var W=HIT.weight;if(W&&p.x>=W.x-10&&p.x<=W.x+W.w+10&&p.y>=W.y-6&&p.y<=W.y+W.h+6)return weightSheet();
  if(HIT.str&&Math.abs(p.x-HIT.str.x)<10&&p.y>HIT.str.y0&&p.y<HIT.str.y1)return stringSheet();
  var best=null,bd=1e9;FORDER.forEach(function(k){var D=FINGERS[k],a={x:D.x,y:D.y||118},t=tipOf(k,flex[k]);var d=distSeg(p,a,t);if(d<D.w*0.6&&d<bd){bd=d;best=k}});
@@ -1237,6 +1246,142 @@ function endContest(){var c=contest;contest=null;closeSheet();FORDER.forEach(fun
  else toast("Out-pointed by "+c.r.name,"Match lost "+c.wins[0]+" rounds to "+c.wins[1]+". Recommend further index development.");
  refresh()}
 
+/* ---------- thumb war ---------- ORANGE PHONE EDIT start */
+var TWR=[
+ {id:"w1",name:"Grandpa Lyle, 81",note:"Case 31. Taught everyone in the family. Lets nobody win, including the four year old.",tell:"slow and obvious, but the grip is all farm.",str:4,spd:120,wind:0.75,gap:2.1,stuck:1.05,dodge:0.15,feint:0,punish:0.35,wrig:0.3,reward:50},
+ {id:"w2",name:"Trent from Payroll, 34",note:"Case 34. Has a warm up routine. Has a playlist for the warm up routine.",tell:"swings constantly and leaves himself flat.",str:8,spd:165,wind:0.6,gap:1.2,stuck:0.9,dodge:0.28,feint:0.08,punish:0.5,wrig:0.38,reward:110},
+ {id:"w3",name:"Marcy the Notary, 52",note:"Case 38. Forty stamps an hour for twenty years. That thumb is a hydraulic press.",tell:"waits for you to miss, then stamps you.",str:13,spd:190,wind:0.5,gap:1.9,stuck:0.75,dodge:0.42,feint:0.12,punish:0.9,wrig:0.45,reward:240},
+ {id:"w4",name:"Kyle, Ranked Texter, 19",note:"Case 40. Has not looked up since middle school. Thumb moves before the thought does.",tell:"fakes a slam to make you flinch.",str:18,spd:260,wind:0.42,gap:1.1,stuck:0.65,dodge:0.52,feint:0.38,punish:0.7,wrig:0.5,reward:420},
+ {id:"w5",name:"Big Opposable",note:"Case 44. Age unknown. Undefeated in three counties and one hospital waiting room.",tell:"does everything, and does it fast.",str:25,spd:290,wind:0.35,gap:1,stuck:0.55,dodge:0.6,feint:0.25,punish:0.9,wrig:0.56,reward:800}
+];
+var war=null,WC={x:180,y:150,r:62},TWB={x:112,y:228};
+function twS(){if(!S.tw)S.tw={beat:{},pins:0,sweep:0};return S.tw}
+function twPow(){return Math.max(0.65,Math.min(1.7,Math.sqrt(strength("thumb")/war.r.str)))*(S.fingers.thumb.stam<=0?0.6:1)}
+function startWar(id){var r=TWR.filter(function(x){return x.id===id})[0];
+ if(war||contest||chal||hold||sprint){say("Finish what you started first.",1);return}
+ if(S.fingers.thumb.splint){say("Thumb is in a splint. The war can wait.",1);return}
+ $("menu").style.display="none";
+ war={r:r,round:1,wins:[0,0],last:performance.now(),clock:0};$("stage").style.touchAction="none";$("msg").style.right="112px";
+ warRound();$("pump").scrollIntoView({block:"end",behavior:"smooth"});requestAnimationFrame(warStep)}
+function warRound(){var w=war;w.phase="count";w.pt=0;w.said=-1;w.drag=null;w.tip="";w.esc=0;
+ w.me={x:158,y:182,tx:158,ty:182,st:"free",t:0,h:1};w.th={x:202,y:118,tx:202,ty:118,st:"free",t:0,h:1,next:w.r.gap+0.6,wander:0,dash:0}}
+function clampA(p){var dx=p.x-WC.x,dy=p.y-WC.y,d=Math.hypot(dx,dy);return d<=WC.r?{x:p.x,y:p.y}:{x:WC.x+dx/d*WC.r,y:WC.y+dy/d*WC.r}}
+function moveT(o,sp,dt){var dx=o.tx-o.x,dy=o.ty-o.y,d=Math.hypot(dx,dy),m=Math.min(d,sp*dt);if(d>0.01){o.x+=dx/d*m;o.y+=dy/d*m}}
+function gapT(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function awayFrom(p,q,dist){var a=Math.atan2(q.y-p.y,q.x-p.x),best=null,bd=-1;for(var i=0;i<9;i++){var b=a+(i-4)*0.6,c=clampA({x:q.x+Math.cos(b)*dist,y:q.y+Math.sin(b)*dist}),d=gapT(c,p)+Math.random()*8;if(d>bd){bd=d;best=c}}return best}
+function warPress(){var w=war;if(!w||warPaused())return;
+ if(w.phase==="pin"){var F=S.fingers.thumb;F.stam=Math.max(0,F.stam-0.3);var p=twPow();
+  if(w.pinner==="me")w.grip=Math.min(1,w.grip+0.07*p);else w.grip-=0.085*p;
+  w.kick=1;blip(w.pinner==="me"?340:230,0);return}
+ if(w.phase!=="fight"||w.me.st!=="free")return;
+ S.fingers.thumb.stam=Math.max(0,S.fingers.thumb.stam-2);
+ var m=w.me,t=w.th,d=gapT(m,t),pull=Math.min(24,d);
+ m.st="wind";m.t=0.11;m.aim={x:m.x+(d?(t.x-m.x)/d*pull:0),y:m.y+(d?(t.y-m.y)/d*pull:0)};
+ if(t.st==="free"&&d<80&&Math.random()<w.r.dodge){var q=awayFrom(m.aim,t,85);t.tx=q.x;t.ty=q.y;t.dash=0.26}}
+function warHit(a,b){return gapT(a.aim,b)<=(b.st==="stuck"?50:33)}
+function warLand(who){var w=war,a=who==="me"?w.me:w.th,b=who==="me"?w.th:w.me;a.x=a.aim.x;a.y=a.aim.y;
+ if(warHit(a,b)){w.phase="pin";w.pinner=who;w.pt=0;w.grip=0.6;w.n=0;a.x=b.x;a.y=b.y;w.cnt=Math.max(0.4,0.9-0.1*w.esc);a.st="on";b.st="under";w.tip="";blip(who==="me"?500:140,who!=="me");
+  if(navigator.vibrate)try{navigator.vibrate(40)}catch(x){}
+  say(who==="me"?"Got them. Mash to hold the pin.":"You are pinned. Mash to wriggle out.",who!=="me")}
+ else{a.st="stuck";a.t=who==="me"?0.5:w.r.stuck;blip(180,1);w.tip=who==="me"?"Whiff. You are flat.":"They whiffed. SLAM now.";
+  if(who==="me"&&w.th.st==="free"&&Math.random()<w.r.punish)w.th.next=0.12}}
+function warFree(){var w=war,q=clampA(awayFrom(w.th,w.me,60));w.phase="fight";w.esc++;w.me.st="free";w.th.st="free";
+ if(w.pinner==="me"){q=clampA(awayFrom(w.me,w.th,70));w.th.tx=q.x;w.th.ty=q.y;w.th.dash=0.35}else{w.me.tx=q.x;w.me.ty=q.y;w.me.x+=(q.x-w.me.x)*0.6;w.me.y+=(q.y-w.me.y)*0.6}
+ w.th.next=Math.max(0.9,w.r.gap*0.8);say(w.pinner==="me"?"They wriggled out.":"You wriggled out.",w.pinner==="me")}
+function warPaused(){return $("menu").style.display==="block"||$("celeb").style.display==="flex"||$("sheet").style.display==="block"}
+function warAI(dt){var w=war,t=w.th,m=w.me,r=w.r;
+ if(t.st==="free"){t.dash=Math.max(0,t.dash-dt);t.next-=dt;t.wander-=dt;
+  if(t.wander<=0&&!t.dash){t.wander=0.45+Math.random()*0.5;var a=Math.random()*6.283,q=clampA({x:m.x+Math.cos(a)*58,y:m.y+Math.sin(a)*58});t.tx=q.x;t.ty=q.y}
+  moveT(t,t.dash?430:r.spd,dt);
+  if(t.next<=0&&!t.dash){if(gapT(t,m)<105){t.st="wind";t.fake=m.st!=="stuck"&&Math.random()<r.feint;t.t0=t.t=r.wind*(m.st==="stuck"?0.6:1);t.aim=clampA({x:m.x,y:m.y});t.from={x:t.x,y:t.y}}else{t.wander=9;t.tx=m.x;t.ty=m.y}}}
+ else if(t.st==="wind"){t.t-=dt;var k=1-Math.max(0,t.t)/t.t0;
+  if(t.fake&&k>0.65){t.st="free";t.next=0.35+Math.random()*0.5;w.tip="Fake out.";return}
+  var e=k<0.7?0:(k-0.7)/0.3;t.x=t.from.x+(t.aim.x-t.from.x)*e;t.y=t.from.y+(t.aim.y-t.from.y)*e;
+  if(t.t<=0){t.next=r.gap*(0.7+Math.random()*0.7);warLand("th")}}
+ else if(t.st==="stuck"){t.t-=dt;if(t.t<=0){t.st="free";t.wander=0;w.tip=""}}}
+function warStep(now){if(!war)return;var w=war,dt=Math.min(0.05,Math.max(0,(now-w.last)/1000));w.last=now;
+ if(warPaused()){requestAnimationFrame(warStep);return}
+ w.clock+=dt;w.pt+=dt;w.kick=Math.max(0,(w.kick||0)-dt*8);var pb=$("pump"),m=w.me,t=w.th;
+ if(w.phase==="count"){var i=Math.min(4,Math.floor(w.pt/0.5));if(i!==w.said){w.said=i;blip(i<4?330:560,0)}
+  pb.textContent=i<4?["ONE","TWO","THREE","FOUR"][i]:"THUMB WAR";if(w.pt>=2.7){w.phase="fight";w.pt=0}}
+ else if(w.phase==="fight"){
+  if(m.st==="free")moveT(m,S.fingers.thumb.stam<=0?240:430,dt);
+  else if(m.st==="wind"){m.t-=dt;if(m.t<=0)warLand("me")}
+  else if(m.st==="stuck"){m.t-=dt;if(m.t<=0){m.st="free";m.tx=m.x;m.ty=m.y;w.tip=""}}
+  if(w.phase==="fight")warAI(dt);pb.textContent=m.st==="stuck"?"FLAT":"SLAM"}
+ else if(w.phase==="pin"){var mine=w.pinner==="me";
+  if(mine)w.grip-=w.r.wrig*dt;else w.grip=Math.min(1,w.grip+0.12*dt);
+  var n=Math.min(3,Math.floor(w.pt/w.cnt));if(n>w.n){w.n=n;blip(300+n*120,!mine)}
+  pb.textContent=(mine?"HOLD ":"ESCAPE ")+(n||"");
+  if(w.grip<=0)warFree();
+  else if(w.pt>=w.cnt*3.1){var x=mine?0:1;w.wins[x]++;w.phase="rest";w.pt=0;w.lastWin=x;if(mine)twS().pins++;
+   var F=S.fingers.thumb;F.stam=Math.min(fingerMax("thumb"),F.stam+fingerMax("thumb")*0.35);
+   say(mine?"Three count. Round "+w.round+" to you.":"Three count. Round "+w.round+" to "+w.r.name+".",!mine)}}
+ else if(w.phase==="rest"){pb.textContent=w.lastWin===0?"ROUND WON":"ROUND LOST";
+  if(w.pt>=2){if(w.wins[0]>=2||w.wins[1]>=2)return endWar();w.round++;warRound()}}
+ [m,t].forEach(function(o){var g=o.st==="stuck"||o.st==="under"?0:o.st==="on"?0.25:o.st==="wind"?1.5:1;o.h+=(g-o.h)*Math.min(1,dt*18)});
+ render();requestAnimationFrame(warStep)}
+function endWar(quit){var w=war;war=null;$("stage").style.touchAction="";$("msg").style.right="";$("pump").textContent="PUMP";
+ if(quit){say("White thumb raised. Match forfeited.",1);refresh();return}
+ var T=twS();
+ if(w.wins[0]>w.wins[1]){var first=!T.beat[w.r.id];T.beat[w.r.id]=(T.beat[w.r.id]||0)+1;if(!w.wins[1])T.sweep++;var pay=first?w.r.reward:Math.round(w.r.reward*0.25);S.tokens+=pay;
+  if(unlockedFinger("thumb")){var F=S.fingers.thumb;F.mp=Math.max(F.mp,Math.min(mpCap(),F.mp+4+w.r.str*0.5))}
+  toast("Thumb war won against "+w.r.name,w.wins[0]+" pins to "+w.wins[1]+". +"+pay+" tokens.")}
+ else toast("Pinned by "+w.r.name,w.wins[1]+" pins to "+w.wins[0]+". Train the Thumb and the Thenar Group, then demand a rematch.");
+ refresh()}
+/* drag anywhere on the drawing to steer, quick tap to slam */
+(function(){var sv=$("stage");
+ sv.addEventListener("pointerdown",function(e){if(!war)return;e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(x){}
+  if(war.phase==="pin"){warPress();return}
+  var p=svgPt(e);war.drag={id:e.pointerId,x:p.x,y:p.y,ox:war.me.x,oy:war.me.y,t:performance.now(),far:0}});
+ sv.addEventListener("pointermove",function(e){if(!war||!war.drag||war.drag.id!==e.pointerId)return;var p=svgPt(e),d=war.drag,m=war.me;
+  d.far=Math.max(d.far,Math.hypot(p.x-d.x,p.y-d.y));if(m.st!=="free"||war.phase==="pin"){d.x=p.x;d.y=p.y;d.ox=m.x;d.oy=m.y;return}
+  var q=clampA({x:d.ox+(p.x-d.x)*1.25,y:d.oy+(p.y-d.y)*1.25});m.tx=q.x;m.ty=q.y});
+ function up(e){if(!war||!war.drag||war.drag.id!==e.pointerId)return;var d=war.drag;war.drag=null;if(e.type==="pointerup"&&d.far<7&&performance.now()-d.t<260)warPress()}
+ sv.addEventListener("pointerup",up);sv.addEventListener("pointercancel",up)})();
+function warThumb(g,o,base,fill,pol){
+ var lift=o.h*7,tx=o.x,ty=o.y,dx=tx-base.x,dy=ty-base.y,L=Math.hypot(dx,dy)||1,s=base.x<180?-1:1,bow=Math.max(0,118-L)*0.2+7;
+ var cx=(base.x+tx)/2+dy/L*bow*-s*-1,cy=(base.y+ty)/2-dx/L*bow*-s*-1;
+ function shape(oy,k){var A=[],B=[],i,n=16;for(i=0;i<=n;i++){var u=i/n,v=1-u,x=v*v*base.x+2*v*u*cx+u*u*tx,y=v*v*base.y+2*v*u*cy+u*u*ty-oy*u,ex=2*v*(cx-base.x)+2*u*(tx-cx),ey=2*v*(cy-base.y)+2*u*(ty-cy),l=Math.hypot(ex,ey)||1;
+   var wd=(u<0.5?21-6*Math.sin(u*Math.PI):15+3*Math.sin((u-0.5)*2*Math.PI))*(1+k*0.12*u);A.push([x-ey/l*wd,y+ex/l*wd]);B.push([x+ey/l*wd,y-ex/l*wd]);if(i===n){shape.a=Math.atan2(ey,ex)*180/Math.PI;shape.w=wd;shape.y=y}}
+  var d="M"+A.map(function(p){return p[0].toFixed(1)+" "+p[1].toFixed(1)}).join(" L"),e=B[n];d+=" A"+shape.w.toFixed(1)+" "+shape.w.toFixed(1)+" 0 0 0 "+e[0].toFixed(1)+" "+e[1].toFixed(1);
+  return d+" L"+B.reverse().map(function(p){return p[0].toFixed(1)+" "+p[1].toFixed(1)}).join(" L")}
+ el("path",{d:shape(0,0),fill:"#1d1a16",opacity:0.16,transform:"translate("+lift*0.9+","+(3+lift)+")"},g);
+ el("path",{d:shape(lift,o.h),fill:fill,stroke:"#1d1a16","stroke-width":1.9,"stroke-linejoin":"round"},g);
+ el("circle",{cx:base.x-dx/L*3,cy:base.y-dy/L*3,r:22,fill:fill},g);
+ var n=el("g",{transform:"translate("+tx+","+shape.y+") rotate("+(shape.a+90)+") scale("+(1+o.h*0.1)+")"},g);
+ el("path",{d:"M-9 6 Q-10 -9 0 -11 Q10 -9 9 6 Q0 11 -9 6z",fill:pol||"#fbf7ec",stroke:"#1d1a16","stroke-width":1.1},n);
+ el("path",{d:"M-12 34 q12 -6 24 0 M-11 39 q11 -5 22 0",fill:"none",stroke:"#1d1a16","stroke-width":0.9},n)}
+function warFist(g,fill,rot){var h=el("g",{transform:rot?"rotate(180 180 150)":""},g),P=function(d,f,w,o){el("path",{d:d,fill:f,stroke:w?"#1d1a16":"none","stroke-width":w||0,opacity:o||1},h)};
+ P("M84 302 Q60 258 82 212 Q98 178 142 168 L240 164 Q270 176 268 214 Q266 262 240 302z",fill,1.8);
+ P("M268 206 Q268 262 240 302 L214 302 Q246 250 250 176z","url(#hatch)",0,0.45);
+ P("M176 150 Q176 128 198 128 L248 128 Q272 132 272 156 Q270 182 246 182 L198 180 Q176 176 176 150z",fill,1.7);
+ P("M228 130 q8 24 0 50 M234 132 q7 22 0 47","none",0.9);
+ P("M140 226 Q172 212 196 226 M150 246 Q176 236 206 244","none",0.9)}
+function drawWar(){var w=war,g=el("g",{},scene),r=w.r,m=w.me,t=w.th,SK="#f3dcc6";
+ var T=function(x,y,s,a,txt,col,wt){el("text",{x:x,y:y,"font-size":s,"font-style":"italic","font-family":"Georgia","text-anchor":a,"font-weight":wt||"normal",fill:col||"#1d1a16"},g).textContent=txt};
+ el("rect",{x:0,y:-92,width:360,height:392,fill:"#fbf7ec"},g);
+ warFist(g,SK,true);warFist(g,"#fff",false);
+ if(w.phase==="fight"&&t.st==="wind"){var k=1-Math.max(0,t.t)/t.t0;el("circle",{cx:t.aim.x,cy:t.aim.y,r:33,fill:"#a3271c",opacity:0.12+0.2*k},g);el("circle",{cx:t.aim.x,cy:t.aim.y,r:33+26*(1-k),fill:"none",stroke:"#a3271c","stroke-width":2.2},g)}
+ if(w.phase==="fight"&&t.st==="stuck")el("circle",{cx:t.x,cy:t.y,r:40,fill:"#2e6fb7",opacity:0.18,stroke:"#2e6fb7","stroke-width":2},g);
+ var pol=S.fingers.thumb.deco.polish,pc=pol&&pol!==1?colById(pol.c).hex:pol?"#c0392b":null,shake=w.phase==="pin"?Math.sin(w.clock*50)*(0.8+w.kick*2):0;
+ var mo={x:m.x+shake,y:m.y,h:m.h},to={x:t.x-shake,y:t.y,h:t.h},rb={x:248,y:72};
+ var mineTop=w.phase==="pin"||w.phase==="rest"?w.pinner==="me":t.st==="stuck"||(m.st!=="stuck"&&t.st!=="wind");
+ if(mineTop){warThumb(g,to,rb,SK,"#efe6d6");warThumb(g,mo,TWB,"#fff",pc)}else{warThumb(g,mo,TWB,"#fff",pc);warThumb(g,to,rb,SK,"#efe6d6")}
+ el("rect",{x:0,y:-92,width:360,height:78,fill:"#fbf7ec"},g);el("line",{x1:0,y1:-14,x2:360,y2:-14,stroke:"#1d1a16","stroke-width":1},g);
+ T(178,-74,13,"middle","Thumb War, Round "+w.round);T(178,-60,9.5,"middle","Pins "+w.wins[0]+" to "+w.wins[1]+", first to two","#6b6355");
+ T(10,2,11,"start",r.name.split(",")[0],"#7d2a1c");T(10,266,11,"start","You");
+ var F=S.fingers.thumb;el("rect",{x:10,y:288,width:90,height:6,fill:"#fff",stroke:"#1d1a16","stroke-width":0.8},g);el("rect",{x:10,y:288,width:Math.max(0,90*Math.min(1,F.stam/fingerMax("thumb"))),height:6,fill:"#2e6fb7"},g);
+ T(10,283,9,"start","Thumb stamina","#6b6355");
+ if(w.phase==="count"){var i=Math.min(4,Math.floor(w.pt/0.5));T(180,i<4?168:160,i<4?64:25,"middle",i<4?String(i+1):"I declare a thumb war","#a3271c","bold");}
+ if(w.phase==="count"&&w.round===1){el("rect",{x:112,y:262,width:242,height:34,fill:"#fffaf0",stroke:"#1d1a16","stroke-width":1},g);T(233,276,10,"middle","Drag to steer. Tap or hit the button to slam.");T(233,290,10,"middle","Leave the red circle. Slam them when they glow blue.")}
+ if(w.phase==="fight"&&w.tip)T(233,292,13,"middle",w.tip,t.st==="stuck"?"#2e6fb7":"#a3271c","bold");
+ if(w.phase==="pin"){var mine=w.pinner==="me",n=Math.floor(w.pt/w.cnt);if(n)T(mine?66:294,mine?150:172,60,"middle",String(Math.min(3,n)),mine?"#3f6b2a":"#a3271c","bold");
+  el("rect",{x:112,y:276,width:242,height:16,fill:"#fff",stroke:"#1d1a16","stroke-width":1.2},g);el("rect",{x:112,y:276,width:242*Math.max(0,w.grip),height:16,fill:mine?"#6aa84f":"#c0392b"},g);
+  T(233,271,11,"middle",mine?"Your grip. Mash to keep it.":"Their grip. Mash to break it.",mine?"#3f6b2a":"#a3271c","bold")}
+ if(w.phase==="rest"){el("rect",{x:80,y:112,width:200,height:70,fill:"#fffaf0",stroke:"#1d1a16","stroke-width":2},g);T(180,142,22,"middle",w.lastWin===0?"Pinned them":"You got pinned",w.lastWin===0?"#3f6b2a":"#a3271c","bold");T(180,166,11,"middle",w.wins[0]>1||w.wins[1]>1?"That is the match.":"Thumb rest. Stamina coming back.","#6b6355")}}
+/* ORANGE PHONE EDIT end */
+
 /* ---------- nails, trophies, unlocks ---------- */
 var COLORS=[
  {id:"cherry",name:"Cherry",hex:"#c0392b",dark:1},{id:"bubblegum",name:"Bubblegum",hex:"#f28cb1"},
@@ -1291,6 +1436,10 @@ var ACH=[
  {id:"g6",name:"Ironclad Grip",desc:"Unlock the Spring Gripper.",r:300,t:function(){return has("grip")}},
  {id:"pc1",name:"Out-Pointed a Crossing Guard",desc:"Win your first pointing contest.",r:30,t:function(){return S.beat&&S.beat.r1}},
  {id:"pc2",name:"Point Supremacy",desc:"Out-point every rival, including The Accuser.",r:1000,t:function(){return S.beat&&S.beat.r5}},
+ {id:"tw1",name:"Respect Your Elders",desc:"Win your first thumb war.",r:40,t:function(){return S.tw&&S.tw.beat.w1}},
+ {id:"tw2",name:"Clean Sweep",desc:"Win a thumb war without being pinned once.",r:60,t:function(){return S.tw&&S.tw.sweep>0}},
+ {id:"tw3",name:"Fifty Pins",desc:"Pin 50 thumbs.",r:200,t:function(){return S.tw&&S.tw.pins>=50}},
+ {id:"tw4",name:"Opposable Supremacy",desc:"Beat Big Opposable in a thumb war.",r:1200,t:function(){return S.tw&&S.tw.beat.w5}},
  {id:"g7",name:"Fingertip Legend",desc:"Unlock Fingertip Push-ups.",r:800,t:function(){return has("push")}}
 ];
 var toastQ=[],toastOn=false;

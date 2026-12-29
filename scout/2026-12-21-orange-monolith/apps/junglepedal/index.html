@@ -80,6 +80,23 @@ input[type=text]:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px
 .pill.on{background:#16c44e;color:#fff;box-shadow:0 0 8px var(--glow)}.pill.bad{background:#d0493b;color:#fff}
 .rig{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px;margin-top:6px}
 .rig button{padding:6px 10px;font-size:12px}
+/* ORANGE PHONE EDIT: jungle animals */
+#zoo{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+.critter{position:absolute;left:0;top:0;will-change:transform}
+.critter svg,.resident svg{display:block;width:100%;overflow:visible}
+.flap{transform-box:fill-box;transform-origin:70% 100%;animation:flap .26s ease-in-out infinite alternate}
+.flap.far{animation-delay:-.05s}
+@keyframes flap{to{transform:scaleY(-.75)}}
+#perch{position:absolute;top:-14px;left:0;right:0;height:0;pointer-events:none;z-index:0}
+.resident{position:absolute}
+.resident.hang{right:34px;top:-133px;width:62px;transform-origin:50% 0;animation:sway 3.4s ease-in-out infinite alternate}
+.resident.sit{left:16px;top:-34px;width:50px;transform-origin:50% 100%;animation:bob 2.2s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+@keyframes bob{from{transform:rotate(-5deg)}to{transform:rotate(6deg)}}
+.pad.ani .jaw{transform-box:fill-box;transform-origin:50% 0;transition:transform .08s}
+.pad.ani.hit .jaw,.pad.ani:active .jaw{transform:scaleY(1.7)}
+.pad.ani svg{filter:drop-shadow(0 0 7px var(--bug))}
+@media (prefers-reduced-motion:reduce){.resident,.flap{animation:none}}
 </style>
 <script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
@@ -113,9 +130,11 @@ input[type=text]:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px
   </g>
 </svg>
 <div id="flash"></div>
+<div id="zoo"></div>
 <div class="wrap">
+<div id="perch"></div>
 <h1>JUNGLE PEDAL</h1>
-<div class="sub">Breaks, congas, bongos, djembes, subs, and rave beeps. All synthesized.</div>
+<div class="sub">Breaks, congas, bongos, djembes, subs, rave beeps, monkeys and birds. All synthesized.</div>
 <div class="band"></div>
 
 <div class="panel">
@@ -129,6 +148,7 @@ input[type=text]:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px
     <button id="snap" class="tog on">SNAP</button>
     <button id="vary" class="tog">VARY</button>
     <button id="circle" class="tog">CIRCLE</button>
+    <button id="wild" class="tog">WILD</button>
   </div>
 </div>
 
@@ -165,6 +185,11 @@ input[type=text]:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px
 </div>
 
 <div class="panel">
+  <div class="label">Jungle animals</div>
+  <div class="pads" id="animals"></div>
+</div>
+
+<div class="panel">
   <div class="label">Beeps and boops</div>
   <div class="pads" id="pads"></div>
 </div>
@@ -182,6 +207,7 @@ input[type=text]:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px
     <label class="knob">Congas and bongos<input id="vPerc" type="range" min="0" max="100" value="75"></label>
     <label class="knob">Bass<input id="vBass" type="range" min="0" max="100" value="80"></label>
     <label class="knob">Beeps<input id="vFx" type="range" min="0" max="100" value="70"></label>
+    <label class="knob">Animals<input id="vAni" type="range" min="0" max="100" value="75"></label>
     <label class="knob">Filter<input id="cut" type="range" min="0" max="100" value="100"></label>
     <label class="knob">Echo<input id="echo" type="range" min="0" max="100" value="15"></label>
     <label class="knob">Crunch<input id="crunch" type="range" min="0" max="100" value="10"></label>
@@ -297,9 +323,9 @@ const APP = "jungle-pedal", SCHEMA = 2;
 function sget(k,d){ try{ const v=localStorage.getItem(APP+"-"+k); return v?JSON.parse(v):d; }catch(e){ return d; } }
 function sset(k,v){ try{ localStorage.setItem(APP+"-"+k,JSON.stringify(v)); }catch(e){} }
 
-let st = Object.assign({brk:0,bass:0,bpm:170,key:5,chop:false,reese:false,snap:true,vary:true,circle:false,room:""}, sget("cfg",{}));
+let st = Object.assign({brk:0,bass:0,bpm:170,key:5,chop:false,reese:false,snap:true,vary:true,circle:false,wild:true,room:""}, sget("cfg",{}));
 st.rolling = false;
-function saveCfg(){ sset("cfg",{brk:st.brk,bass:st.bass,bpm:st.bpm,key:st.key,chop:st.chop,reese:st.reese,snap:st.snap,vary:st.vary,circle:st.circle,room:st.room}); }
+function saveCfg(){ sset("cfg",{brk:st.brk,bass:st.bass,bpm:st.bpm,key:st.key,chop:st.chop,reese:st.reese,snap:st.snap,vary:st.vary,circle:st.circle,wild:st.wild,room:st.room}); }
 
 let ctx, master, drumBus, percBus, bassBus, fxBus, filt, dly, dlyGain, shaper, noiseBuf;
 let sliceMap = [0,1,2,3,4,5,6,7];
@@ -336,14 +362,15 @@ function initAudio(){
   const fb = ctx.createGain(); fb.gain.value = 0.35;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value=-12; comp.ratio.value=4;
   drumBus = ctx.createGain(); percBus = ctx.createGain(); bassBus = ctx.createGain(); fxBus = ctx.createGain();
-  [drumBus,percBus,bassBus,fxBus].forEach(b=>b.connect(shaper));
+  aniBus = ctx.createGain();
+  [drumBus,percBus,bassBus,fxBus,aniBus].forEach(b=>b.connect(shaper));
   shaper.connect(filt); filt.connect(comp);
   filt.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(dlyGain); dlyGain.connect(comp);
   comp.connect(master); master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate*2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
   setVols();
-  renderSamples();
+  renderSamples().then(renderAnimals);
 }
 function wake(){ initAudio(); if(ctx.state!=="running") ctx.resume(); }
 
@@ -353,6 +380,7 @@ function setVols(){
   percBus.gain.value = val('vPerc')/100;
   bassBus.gain.value = val('vBass')/100;
   fxBus.gain.value = val('vFx')/100;
+  aniBus.gain.value = val('vAni')/100;
 }
 function setCut(){ if(filt){ const v=val('cut')/100; filt.frequency.setTargetAtTime(200*Math.pow(100,v),ctx.currentTime,0.02); } }
 function setEcho(){ if(dly){ const sx=60/st.bpm; dly.delayTime.value = Math.min(0.99,sx*0.75); dlyGain.gain.value = val('echo')/100*0.6; } }
@@ -563,10 +591,12 @@ function scheduler(){
       const s=half*16+k;
       if(s===0 && st.chop) reslice();
       if(s===0 && st.vary) revary(Math.floor(b/2));
+      if(s===0 && st.wild) rewild();
       let at=toAudio(t + (k%2 ? step*swingAmt : 0));
       const late = at < ctx.currentTime-0.03;
       if(at<ctx.currentTime) at=ctx.currentTime;
       playRigStep('me', myRig(), s, at, 1, true, late);
+      if(st.wild && !late) wildStep(s, at);
       Object.keys(ROOM.rigs).forEach(id=>{
         const r=ROOM.rigs[id];
         if(ROOM.mutes[id]||!r||!r.on) return;
@@ -757,6 +787,164 @@ const FX = {
 };
 const PADNAMES = ['HOOVER','STAB','ORCH HIT','AIR HORN','SIREN','BOOM','LASER','REWIND','DJEMBE','TALK','LOG','AGOGO','SHAKE','THUNDER'];
 
+/* ---------- ORANGE PHONE EDIT: jungle animals, synthesized calls ---------- */
+const ANIMALS = ['MONKEY','HOWLER','GIBBON','MACAW','TOUCAN','SONGBIRD','TREE FROG','TIGER'];
+const ANICOL = {'MONKEY':'#b9793f','HOWLER':'#c4552b','GIBBON':'#6b6f7a','MACAW':'#ff3b3b','TOUCAN':'#ff9d1f','SONGBIRD':'#22c3ee','TREE FROG':'#4fdc3a','TIGER':'#ff8a1f'};
+/* one throat: oscillator with a pitch path, pushed through mouth shaped filters */
+function throat(c,out,t,o){
+  const g=c.createGain(), osc=c.createOscillator(), end=t+o.dur;
+  osc.type=o.type||'sawtooth';
+  osc.frequency.setValueAtTime(o.path[0],t);
+  for(let i=1;i<o.path.length;i++) osc.frequency.exponentialRampToValueAtTime(o.path[i],t+o.dur*i/(o.path.length-1));
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(o.gain,t+(o.att||0.015));
+  g.gain.setValueAtTime(o.gain,t+Math.max(o.att||0.015,o.dur*0.6));
+  g.gain.exponentialRampToValueAtTime(0.0008,end);
+  if(o.rough){
+    const m=c.createOscillator(), mg=c.createGain(); m.type='sawtooth'; m.frequency.value=o.rough; mg.gain.value=o.depth;
+    m.connect(mg); mg.connect(osc.frequency); m.start(t); m.stop(end+0.02);
+  }
+  if(o.mouth) o.mouth.forEach(f=>{ const b=c.createBiquadFilter(); b.type='bandpass'; b.frequency.setValueAtTime(f[0],t); if(f[1]) b.frequency.exponentialRampToValueAtTime(f[1],end); b.Q.value=f[2]||4; osc.connect(b); b.connect(g); });
+  else osc.connect(g);
+  g.connect(out); osc.start(t); osc.stop(end+0.02);
+}
+function breath(c,out,nb,t,dur,freq,q,gain,att){
+  const s=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); s.buffer=nb; s.loop=true;
+  f.type='bandpass'; f.frequency.value=freq; f.Q.value=q;
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(gain,t+(att||0.02)); g.gain.exponentialRampToValueAtTime(0.0008,t+dur);
+  s.connect(f); f.connect(g); g.connect(out); s.start(t,Math.random()*0.5); s.stop(t+dur+0.02);
+}
+const CALLS = {
+  'MONKEY'(c,o,nb,t){
+    [0,0.14,0.28].forEach((d,i)=>throat(c,o,t+d,{dur:0.11,path:[330+i*30,470+i*40,360+i*30],gain:0.9,mouth:[[480,0,5],[900,0,6]]}));
+    [0.46,0.6,0.72,0.84].forEach((d,i)=>{ throat(c,o,t+d,{dur:0.1,path:[720+i*50,1150+i*60,800],gain:0.75,rough:60,depth:70,mouth:[[1100,1500,3],[2600,0,5]]}); breath(c,o,nb,t+d,0.09,2400,2,0.16); });
+  },
+  'HOWLER'(c,o,nb,t){
+    throat(c,o,t,{dur:1.35,path:[85,150,170,150,95],gain:1.3,att:0.25,rough:31,depth:28,mouth:[[380,620,3],[850,1100,4]]});
+    throat(c,o,t,{dur:1.35,path:[128,226,254,224,142],gain:0.6,att:0.3,rough:23,depth:35,mouth:[[600,900,3]]});
+    breath(c,o,nb,t,1.3,620,1.5,0.7,0.3);
+  },
+  'GIBBON'(c,o,nb,t){
+    [0,0.3,0.54,0.72,0.87,1.0].forEach((d,i)=>throat(c,o,t+d,{type:'triangle',dur:[0.27,0.22,0.17,0.14,0.12,0.3][i],path:i===5?[1250,1500,600]:[520+i*70,950+i*110],gain:0.42,att:0.03}));
+  },
+  'MACAW'(c,o,nb,t){
+    [[0,0.24],[0.3,0.16],[0.5,0.36]].forEach(a=>{ throat(c,o,t+a[0],{dur:a[1],path:[950,1350,1150,760],gain:0.7,rough:88,depth:260,mouth:[[1900,2500,2.5],[3600,0,4]]}); breath(c,o,nb,t+a[0],a[1],3000,1.5,0.22); });
+  },
+  'TOUCAN'(c,o,nb,t){
+    for(let i=0;i<6;i++) throat(c,o,t+i*0.135,{type:'square',dur:0.085,path:[430,610,500],gain:0.55,rough:45,depth:40,mouth:[[1000,1350,3],[2100,0,5]]});
+  },
+  'SONGBIRD'(c,o,nb,t){
+    const n=[[2400,3600],[3900,2800],[3000,4300]];
+    n.forEach((p,i)=>throat(c,o,t+i*0.13,{type:'sine',dur:0.1,path:p,gain:0.26,att:0.01}));
+    for(let i=0;i<9;i++) throat(c,o,t+0.42+i*0.05,{type:'sine',dur:0.042,path:[4200-i*90,3200-i*70],gain:0.24,att:0.006});
+    throat(c,o,t+0.9,{type:'sine',dur:0.24,path:[2500,3700,2300],gain:0.24,att:0.02});
+  },
+  'TREE FROG'(c,o,nb,t){
+    [0,0.3,0.48].forEach((d,k)=>{ for(let i=0;i<(k?5:8);i++) throat(c,o,t+d+i*0.026,{dur:0.024,path:[260+i*14,330+i*14],gain:0.95,att:0.004,mouth:[[750+i*40,0,4],[1700,0,6]]}); });
+  },
+  'TIGER'(c,o,nb,t){
+    throat(c,o,t,{dur:1.25,path:[72,118,105,58],gain:1.5,att:0.12,rough:24,depth:30,mouth:[[260,480,2],[700,900,3],[1500,900,4]]});
+    breath(c,o,nb,t,1.15,480,1,0.9,0.12); breath(c,o,nb,t,0.8,1500,1.2,0.25,0.1);
+  }
+};
+let aniBus=null;
+const ANISMP={};
+async function renderAnimals(){
+  const sr=ctx.sampleRate, live=ctx;
+  for(const k of ANIMALS){
+    let buf; try{
+      const off=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(sr*1.6),sr);
+      const nb=off.createBuffer(1,noiseBuf.length,sr); nb.getChannelData(0).set(noiseBuf.getChannelData(0));
+      CALLS[k](off,off.destination,nb,0); buf=await off.startRendering();
+    }catch(e){ return; }
+    /* level every animal to the same loudness so none of them eats the others */
+    const d=buf.getChannelData(0); let pk=0,sum=0,cnt=0; for(let i=0;i<d.length;i++){ const x=Math.abs(d[i]); pk=Math.max(pk,x); if(x>0.01){ sum+=x*x; cnt++; } }
+    const out=live.createBuffer(1,d.length,sr), od=out.getChannelData(0), m=cnt?Math.min(0.17/Math.sqrt(sum/cnt),0.9/pk):1; for(let i=0;i<d.length;i++) od[i]=d[i]*m;
+    ANISMP[k]=out;
+  }
+}
+function animalCall(name,t,v){
+  const g=ctx.createGain(); g.gain.value=v; g.connect(aniBus);
+  if(ANISMP[name]){
+    const s=ctx.createBufferSource(); s.buffer=ANISMP[name]; s.playbackRate.value=0.93+Math.random()*0.14;
+    s.connect(g); s.onended=()=>g.disconnect(); s.start(Math.max(t,ctx.currentTime));
+  } else CALLS[name](ctx,g,noiseBuf,Math.max(t,ctx.currentTime));
+  setTimeout(()=>showAnimal(name),Math.max(0,(t-ctx.currentTime)*1000));
+}
+ANIMALS.forEach(k=>{ FX[k]=t=>animalCall(k,t,1); PADNAMES.push(k); });
+
+/* WILD: the animals call along with the loop, a new set every two bars */
+let WILDPLAN={};
+function rewild(){
+  WILDPLAN={};
+  const pool=ANIMALS.concat(['MONKEY','SONGBIRD','MACAW','GIBBON']), slots=[2,6,11,14,18,22,27];
+  for(let n=2+(Math.random()<0.4?1:0);n>0;n--){
+    const s=slots.splice(Math.floor(Math.random()*slots.length),1)[0], a=pool[Math.floor(Math.random()*pool.length)];
+    if(!Object.values(WILDPLAN).includes(a)) WILDPLAN[s]=a;
+  }
+}
+function wildStep(s,at){
+  const a=WILDPLAN[s]; if(!a) return;
+  animalCall(a,at,0.6); flashPad(PADNAMES.indexOf(a),now()+Math.max(0,(at-ctx.currentTime)*1000));
+}
+
+/* ---------- animal drawings ---------- */
+const INK='#123a1f';
+function eyes(x1,x2,y,r){ return [x1,x2].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#fff" stroke="'+INK+'" stroke-width="1.5"/><circle cx="'+x+'" cy="'+(y+0.5)+'" r="'+r*0.55+'" fill="'+INK+'"/>').join(''); }
+const FACE={
+  'MONKEY':c=>'<g stroke="'+INK+'" stroke-width="3"><circle cx="17" cy="48" r="13" fill="'+c+'"/><circle cx="83" cy="48" r="13" fill="'+c+'"/><circle cx="50" cy="48" r="34" fill="'+c+'"/></g><circle cx="17" cy="48" r="7" fill="#ffd9ae"/><circle cx="83" cy="48" r="7" fill="#ffd9ae"/><path d="M42 15 Q46 4 52 13 Q58 3 60 16" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><circle cx="39" cy="43" r="14" fill="#ffd9ae"/><circle cx="61" cy="43" r="14" fill="#ffd9ae"/><ellipse cx="50" cy="63" rx="24" ry="16" fill="#ffd9ae"/>'+eyes(40,60,43,6)+'<circle cx="46" cy="55" r="2" fill="'+INK+'"/><circle cx="54" cy="55" r="2" fill="'+INK+'"/><ellipse class="jaw" cx="50" cy="67" rx="11" ry="5" fill="#a5283c" stroke="'+INK+'" stroke-width="2"/>',
+  'HOWLER':c=>'<path d="M50 10 C82 10 90 38 84 62 C80 84 66 96 50 96 C34 96 20 84 16 62 C10 38 18 10 50 10Z" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><path d="M50 24 C70 24 74 40 70 54 C68 66 60 74 50 74 C40 74 32 66 30 54 C26 40 30 24 50 24Z" fill="#5b3a2a"/>'+eyes(41,59,40,5)+'<path d="M45 50 Q50 54 55 50" stroke="#f3c9a0" stroke-width="2.5" fill="none"/><ellipse class="jaw" cx="50" cy="64" rx="9" ry="9" fill="#ff7a8a" stroke="'+INK+'" stroke-width="2.5"/>',
+  'GIBBON':c=>'<circle cx="50" cy="50" r="38" fill="#fff" stroke="'+INK+'" stroke-width="3"/><path d="M12 48 A38 38 0 0 1 88 48 Q70 30 50 34 Q30 30 12 48Z" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><path d="M50 38 C68 34 74 46 70 58 C67 72 60 78 50 78 C40 78 33 72 30 58 C26 46 32 34 50 38Z" fill="#3a3d46"/>'+eyes(41,59,50,5.5)+'<circle cx="47" cy="60" r="1.6" fill="#fff"/><circle cx="53" cy="60" r="1.6" fill="#fff"/><circle class="jaw" cx="50" cy="69" r="5" fill="#ff7a8a"/>',
+  'MACAW':c=>'<path d="M22 96 C14 60 18 14 54 12 C80 12 86 34 80 50 L70 96Z" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><path d="M22 96 C18 78 20 66 26 58 C36 66 40 82 38 96Z" fill="#2a6bff"/><path d="M38 96 C42 82 38 68 30 60 C42 64 50 80 50 96Z" fill="#ffd23d"/><path d="M52 24 C68 20 76 32 72 46 C66 56 52 54 48 42 C47 34 48 28 52 24Z" fill="#fff"/><circle cx="58" cy="35" r="6" fill="#ffe45c" stroke="'+INK+'" stroke-width="2"/><circle cx="58" cy="35" r="2.8" fill="'+INK+'"/><path d="M74 28 C96 30 98 52 88 64 C86 54 80 48 72 46Z" fill="#fff3d6" stroke="'+INK+'" stroke-width="3"/><path class="jaw" d="M71 47 C80 50 82 58 78 64 C72 62 69 55 71 47Z" fill="'+INK+'"/>',
+  'TOUCAN':c=>'<path d="M8 96 C4 56 10 18 38 16 C58 16 60 36 56 54 L56 96Z" fill="#20242c" stroke="'+INK+'" stroke-width="3"/><path d="M34 40 C54 36 58 54 54 70 C46 80 32 74 28 60 C27 50 28 44 34 40Z" fill="#fff3a8"/><circle cx="40" cy="34" r="9" fill="#39c6ff"/><circle cx="40" cy="34" r="4" fill="'+INK+'"/><circle cx="41.500" cy="32.500" r="1.4" fill="#fff"/><path d="M50 26 C76 14 98 28 97 52 C88 44 72 44 54 46Z" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><path d="M84 26 C95 32 98 42 97 52 C93 47 88 45 83 45 C87 38 87 32 84 26Z" fill="'+INK+'"/><path class="jaw" d="M54 47 C70 45 82 46 90 50 C78 58 64 58 54 54Z" fill="#ffd23d" stroke="'+INK+'" stroke-width="2.5"/>',
+  'SONGBIRD':c=>'<path d="M20 70 L2 86 L10 62Z" fill="#0f86b0" stroke="'+INK+'" stroke-width="3"/><path d="M14 64 C14 30 40 16 60 18 C84 20 88 48 78 68 C66 90 24 92 14 64Z" fill="'+c+'" stroke="'+INK+'" stroke-width="3"/><path d="M80 50 C82 72 58 88 40 82 C52 74 60 56 80 50Z" fill="#ffe9b8"/><path d="M20 58 C32 48 48 54 50 68 C40 76 26 74 20 58Z" fill="#0f86b0" stroke="'+INK+'" stroke-width="2.5"/><path d="M50 20 Q48 6 60 4 Q56 12 62 19Z" fill="'+c+'" stroke="'+INK+'" stroke-width="2.5"/>'+eyes(63,63,36,6)+'<path d="M82 34 L98 38 L83 43Z" fill="#ffb21f" stroke="'+INK+'" stroke-width="2"/><path class="jaw" d="M83 43 L94 45 L82 50Z" fill="#ff8a1f" stroke="'+INK+'" stroke-width="2"/>',
+  'TREE FROG':c=>'<g stroke="'+INK+'" stroke-width="3"><circle cx="24" cy="32" r="16" fill="'+c+'"/><circle cx="76" cy="32" r="16" fill="'+c+'"/><ellipse cx="50" cy="58" rx="42" ry="32" fill="'+c+'"/></g><circle cx="24" cy="31" r="10" fill="#ff3b3b"/><circle cx="76" cy="31" r="10" fill="#ff3b3b"/><ellipse cx="24" cy="31" rx="2.6" ry="8" fill="'+INK+'"/><ellipse cx="76" cy="31" rx="2.600" ry="8" fill="'+INK+'"/><circle cx="45" cy="50" r="1.8" fill="'+INK+'"/><circle cx="55" cy="50" r="1.8" fill="'+INK+'"/><path d="M18 62 Q50 82 82 62" stroke="'+INK+'" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse class="jaw" cx="50" cy="80" rx="18" ry="9" fill="#f4ffd0" stroke="'+INK+'" stroke-width="2.5"/>',
+  'TIGER':c=>'<g stroke="'+INK+'" stroke-width="3"><circle cx="22" cy="24" r="13" fill="'+c+'"/><circle cx="78" cy="24" r="13" fill="'+c+'"/><path d="M50 12 C80 12 92 36 88 58 C84 82 66 92 50 92 C34 92 16 82 12 58 C8 36 20 12 50 12Z" fill="'+c+'"/></g><circle cx="22" cy="24" r="6" fill="#ffe1c2"/><circle cx="78" cy="24" r="6" fill="#ffe1c2"/><path d="M46 13 L50 32 L54 13Z M32 17 L39 31 L41 15Z M68 17 L61 31 L59 15Z M11 48 L27 52 L12 57Z M89 48 L73 52 L88 57Z M15 66 L29 65 L19 74Z M85 66 L71 65 L81 74Z" fill="'+INK+'"/><ellipse cx="41" cy="67" rx="12" ry="10" fill="#fff"/><ellipse cx="59" cy="67" rx="12" ry="10" fill="#fff"/>'+eyes(36,64,46,6.5)+'<path d="M43 56 L57 56 L50 64Z" fill="#ff7a8a" stroke="'+INK+'" stroke-width="2"/><path class="jaw" d="M39 75 Q50 72 61 75 Q58 88 50 88 Q42 88 39 75Z" fill="#a5283c" stroke="'+INK+'" stroke-width="2"/><path d="M43 75 L45.500 80 L48 75Z M52 75 L54.500 80 L57 75Z" fill="#fff"/>'
+};
+function animalSvg(name){ return '<svg viewBox="0 0 100 100">'+FACE[name](ANICOL[name])+'</svg>'; }
+function birdSvg(name){
+  const c=name==='TOUCAN'?'#20242c':ANICOL[name], w={MACAW:'#2a6bff',TOUCAN:'#39424f',SONGBIRD:'#0f86b0'}[name], tip={MACAW:'#ffd23d',TOUCAN:'#fff3a8',SONGBIRD:'#ffe9b8'}[name];
+  const beak=name==='TOUCAN'?'<path d="M92 36 C112 26 126 36 126 48 C116 44 104 46 92 46Z" fill="#ff9d1f" stroke="'+INK+'" stroke-width="2.5"/>':name==='MACAW'?'<path d="M94 34 C106 34 110 44 104 52 C102 46 98 45 93 45Z" fill="#fff3d6" stroke="'+INK+'" stroke-width="2.5"/>':'<path d="M94 37 L108 41 L94 46Z" fill="#ffb21f" stroke="'+INK+'" stroke-width="2"/>';
+  return '<svg viewBox="0 0 130 90"><path class="flap far" d="M58 44 C50 18 34 8 24 6 C28 24 36 40 48 48Z" fill="'+w+'" stroke="'+INK+'" stroke-width="2.5"/><path d="M34 48 L2 44 L10 54 L4 62 L36 58Z" fill="'+w+'" stroke="'+INK+'" stroke-width="2.5"/><path d="M28 52 C42 36 66 40 76 32 C88 24 100 34 96 46 C90 64 50 72 28 52Z" fill="'+c+'" stroke="'+INK+'" stroke-width="2.5"/><path d="M52 60 C68 62 82 58 90 50 C84 64 66 68 52 60Z" fill="'+tip+'"/>'+beak+'<circle cx="86" cy="38" r="4" fill="#fff"/><circle cx="87" cy="38" r="2" fill="'+INK+'"/><path class="flap" d="M70 46 C64 16 50 4 38 2 C40 20 46 42 56 52Z" fill="'+w+'" stroke="'+INK+'" stroke-width="2.5"/></svg>';
+}
+/* a whole monkey holding a vine, vine is 150 tall above the hand */
+function vineMonkeySvg(name){
+  const c=ANICOL[name], s='stroke="'+INK+'" stroke-width="3" stroke-linecap="round"', limb=(d)=>'<path d="'+d+'" stroke="'+INK+'" stroke-width="13" fill="none" stroke-linecap="round"/><path d="'+d+'" stroke="'+c+'" stroke-width="8" fill="none" stroke-linecap="round"/>';
+  return '<svg viewBox="0 0 120 300"><path d="M60 0 Q66 80 60 176" stroke="#1b7a3b" stroke-width="5" fill="none"/><path d="M62 60 q16 -8 20 4 q-12 8 -20 -4Z M61 110 q-18 -8 -21 5 q12 8 21 -5Z" fill="#2bd667"/>'
+   +limb('M46 254 C10 262 6 226 24 220')+limb('M60 158 C70 180 72 200 66 226')+limb('M52 226 C34 226 26 214 30 200')+limb('M52 262 C44 278 38 284 28 284')+limb('M64 262 C74 276 80 280 92 278')
+   +'<ellipse cx="58" cy="244" rx="19" ry="25" fill="'+c+'" '+s+'/><ellipse cx="59" cy="248" rx="11" ry="16" fill="#ffd9ae"/><g transform="translate(24 168) scale(.6)">'+FACE[name](c)+'</g><circle cx="60" cy="158" r="7" fill="#ffd9ae" '+s+'/></svg>';
+}
+
+/* ---------- animals on screen ---------- */
+const CALM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function showAnimal(name){
+  const z=document.getElementById('zoo');
+  if(document.hidden||CALM||!z||!z.animate||z.childElementCount>=5) return;
+  const W=innerWidth, H=innerHeight, d=el('div','critter'), flip=Math.random()<0.5; let frames, ms, ease='linear';
+  if(name==='MACAW'||name==='TOUCAN'||name==='SONGBIRD'){
+    const w=name==='SONGBIRD'?58:92, y=H*(0.06+Math.random()*0.5), dir=flip?-1:1, a=flip?W+20:-w-20, b=flip?-w-20:W+20;
+    d.innerHTML=birdSvg(name); d.style.width=w+'px'; ms=name==='SONGBIRD'?2300:3000;
+    frames=[0,.25,.5,.75,1].map((p,i)=>({transform:'translate('+(a+(b-a)*p)+'px,'+(y+[0,-26,6,-30,-60][i])+'px) scaleX('+dir+')'}));
+  } else if(name==='TREE FROG'){
+    d.innerHTML=animalSvg(name); d.style.width='58px'; ms=2100; const n=4, a=flip?W+10:-68, b=flip?-68:W+10; frames=[];
+    for(let i=0;i<=n*2;i++) frames.push({transform:'translate('+(a+(b-a)*i/(n*2))+'px,'+(H-62-(i%2?80:0))+'px)',easing:i%2?'ease-in':'ease-out'});
+  } else if(name==='TIGER'){
+    d.innerHTML=animalSvg(name); d.style.width='130px'; ms=1900; ease='ease-out'; const x=W*(0.1+Math.random()*0.5);
+    frames=[{transform:'translate('+x+'px,'+(H+10)+'px)'},{transform:'translate('+x+'px,'+(H-104)+'px)',offset:.2},{transform:'translate('+(x+5)+'px,'+(H-108)+'px) rotate(3deg)',offset:.5},{transform:'translate('+x+'px,'+(H-104)+'px)',offset:.8},{transform:'translate('+x+'px,'+(H+10)+'px)'}];
+  } else {
+    d.innerHTML=vineMonkeySvg(name); d.style.width='116px'; d.style.transformOrigin='50% 0'; ms=2600; ease='ease-in-out';
+    const x=W*(0.1+Math.random()*0.5), r=flip?-1:1, f=(y,a)=>({transform:'translate('+x+'px,'+y+'px) rotate('+a*r+'deg)'});
+    frames=[f(-310,34),f(-30,28),f(-14,-26),f(-20,24),f(-310,-20)];
+  }
+  z.appendChild(d);
+  d.animate(frames,{duration:ms,easing:ease,fill:'both'}).onfinish=()=>d.remove();
+}
+function residents(){
+  const m=el('div','resident hang'); m.innerHTML=vineMonkeySvg('MONKEY');
+  document.getElementById('perch').appendChild(m);
+  const b=el('div','resident sit'); b.innerHTML=animalSvg('MACAW'); document.getElementById('perch').appendChild(b);
+}
+
 const DRUMCOL = ['#c98a3c','#2bff6a','#ff4fa3','#ffd23d','#00e5b0','#ff8a1f'];
 function drumSvg(c,i){
   let lace='', tri='';
@@ -834,6 +1022,7 @@ function vis(kind,t,v){
 
 function el(tag,cls,txt){ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; }
 
+const PADEL=[];
 function hitPad(i){
   wake();
   let t=now()+20;
@@ -843,7 +1032,7 @@ function hitPad(i){
   if(roomLive()){ sendMsg("beat",{}); sendMsg("change",{path:"hit",value:{pad:i,at:t,id:ROOM.short}}); }
 }
 function flashPad(i,t){
-  const p=document.querySelectorAll('.pad')[i]; if(!p) return;
+  const p=PADEL[i]; if(!p) return;
   setTimeout(()=>{ p.classList.add('hit'); setTimeout(()=>p.classList.remove('hit'),140); }, Math.max(0,t-now()));
 }
 
@@ -856,10 +1045,11 @@ function buildUI(){
   const dw=document.getElementById('drums');
   PADNAMES.forEach((n,i)=>{
     let p;
-    if(i<8){ p=el('button','pad'); p.style.setProperty('--bug',BUGCOL[i]); p.innerHTML=bugSvg(BUGCOL[i],i)+'<span>'+n+'</span>'; }
+    if(ANIMALS.includes(n)){ p=el('button','pad ani'); p.style.setProperty('--bug',ANICOL[n]); p.innerHTML=animalSvg(n)+'<span>'+n+'</span>'; }
+    else if(i<8){ p=el('button','pad'); p.style.setProperty('--bug',BUGCOL[i]); p.innerHTML=bugSvg(BUGCOL[i],i)+'<span>'+n+'</span>'; }
     else { p=el('button','pad drum'); const c=DRUMCOL[(i-8)%DRUMCOL.length]; p.style.setProperty('--bug',c); p.innerHTML=drumSvg(c,i)+'<span>'+n+'</span>'; }
     p.addEventListener('pointerdown',e=>{ e.preventDefault(); hitPad(i); });
-    (i<8?pw:dw).appendChild(p); });
+    PADEL[i]=p; (ANIMALS.includes(n)?document.getElementById('animals'):i<8?pw:dw).appendChild(p); });
   drawGrid();
 }
 function sel(q,i){ document.querySelectorAll(q).forEach((b,j)=>b.classList.toggle('sel',i===j)); }
@@ -910,6 +1100,8 @@ chopB.classList.toggle('on',st.chop); reeseB.classList.toggle('on',st.reese); sn
 const varyB=document.getElementById('vary'), circleB=document.getElementById('circle');
 varyB.classList.toggle('on',st.vary); circleB.classList.toggle('on',st.circle);
 varyB.onclick=()=>{ st.vary=!st.vary; varyB.classList.toggle('on',st.vary); saveCfg(); };
+const wildB=document.getElementById('wild'); wildB.classList.toggle('on',st.wild);
+wildB.onclick=()=>{ st.wild=!st.wild; if(!st.wild) WILDPLAN={}; wildB.classList.toggle('on',st.wild); saveCfg(); };
 circleB.onclick=()=>{ st.circle=!st.circle; circleB.classList.toggle('on',st.circle); publishRig(); };
 chopB.onclick=()=>{ st.chop=!st.chop; chopB.classList.toggle('on',st.chop); if(!st.chop) sliceMap=[0,1,2,3,4,5,6,7]; saveCfg(); };
 reeseB.onclick=()=>{ st.reese=!st.reese; reeseB.classList.toggle('on',st.reese); publishRig(); };
@@ -917,7 +1109,7 @@ snapB.onclick=()=>{ st.snap=!st.snap; snapB.classList.toggle('on',st.snap); save
 const roll=document.getElementById('roll');
 roll.addEventListener('pointerdown',e=>{ e.preventDefault(); st.rolling=true; });
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>roll.addEventListener(ev,()=>st.rolling=false));
-['vDrums','vPerc','vBass','vFx'].forEach(id=>document.getElementById(id).oninput=setVols);
+['vDrums','vPerc','vBass','vFx','vAni'].forEach(id=>document.getElementById(id).oninput=setVols);
 document.getElementById('cut').oninput=setCut;
 document.getElementById('echo').oninput=setEcho;
 document.getElementById('crunch').oninput=setCrunch;
@@ -930,7 +1122,7 @@ document.getElementById('bJoin').onclick=()=>{
 document.getElementById('bLeave').onclick=leave;
 setInterval(renderRoom,2000);
 
-rainInit(); buildUI(); showBpm(); setKey(st.key); renderRoom();
+rainInit(); buildUI(); residents(); showBpm(); setKey(st.key); renderRoom();
 if(st.room) connect();
 requestAnimationFrame(tick);
 </script>

@@ -257,6 +257,18 @@ function mouth(n){
 }
 const TT={"1":[697,1209],"2":[697,1336],"3":[697,1477],"4":[770,1209],"5":[770,1336],"6":[770,1477],"7":[852,1209],"8":[852,1336],"9":[852,1477],"*":[941,1209],"0":[941,1336],"#":[941,1477]};
 A.TT=TT;
+/* a tone that climbs for ever and never gets any higher */
+A.endless=function(t){
+  if(!bufs.endless)bufs.endless=make(3.6,(d,sr)=>{const ph=new Float64Array(8);for(let i=0;i<d.length;i++){const u=i/d.length;let v=0;for(let k=0;k<8;k++){const o=(k+u*2)%8,fr=55*Math.pow(2,o);ph[k]+=2*Math.PI*fr/sr;v+=Math.sin(ph[k])*Math.exp(-Math.pow((o-3.4)/1.5,2))}d[i]=v*.24*Math.min(1,u*12,(1-u)*4)}});
+  samp(N.sfx,t,bufs.endless,.5);
+};
+/* mumbling for phones that have no voice installed */
+A.mumble=function(t,words,pitch){
+  for(let i=0;i<words;i++){const o=ctx.createOscillator(),n=ctx.createGain(),a=f("bandpass",350+Math.random()*500,5),b=f("bandpass",1100+Math.random()*1300,7),at=t+i*.17,fr=95+pitch*85;o.type="sawtooth";o.frequency.setValueAtTime(fr*(.9+Math.random()*.3),at);o.frequency.linearRampToValueAtTime(fr*(.85+Math.random()*.3),at+.14);
+    n.gain.setValueAtTime(0,at);n.gain.linearRampToValueAtTime(.5,at+.03);n.gain.linearRampToValueAtTime(0,at+.15);o.connect(a);o.connect(b);a.connect(n);b.connect(n);n.connect(N.sfx);o.start(at);o.stop(at+.16)}
+  return words*.17;
+};
+A.duck=on=>{if(ctx)set(N.mix.gain,on?.3:1,on?.08:.25)};
 function board(n){
   const r=rng(n*577+3),pick=a=>a[Math.floor(r()*a.length)],fam=Math.floor(n/11),ev=blank(),dig=String(n*7919+1234567).split("");
   const names=["Touch tones","Dial tone chop","Busy signal","Bell ringer","Modem scream","Coin slot","Rotary clicks","Off the hook","Bad number","Night operator"];

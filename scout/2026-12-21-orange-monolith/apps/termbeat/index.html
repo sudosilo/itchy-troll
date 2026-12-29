@@ -479,7 +479,7 @@
       <p>TERMBEAT started as one idea: what if the terminal itself became an instrument. Scale that up and it gets big fast, a room built like a film set, walls of screens, a projector throwing code across smoke, a rack of phones each running a different theme side by side. Somewhere in the middle of it, someone is playing music instead of a keyboard. Every command that types itself, every block that drops, every line that pings back, all of it driven by a snare hit or a bassline instead of a person pressing enter. The performer is not a programmer. They are a conductor, and the orchestra is a wall of terminals losing its mind in time with the track.</p>
 
       <h2>How it works</h2>
-      <p>The app listens to the audio itself rather than counting on its own clock. A Web Audio analyser splits the signal into two bands, low frequencies for kicks and high frequencies for hi-hats, each tracking its own rolling average. When either band spikes far enough above its recent average, that counts as a beat. Every beat triggers something, a burst of characters typed into a fake command line, a block dropping in the Visualizer, another line of a build project appearing. Quiet stretches get their own behavior too, a slow one character at a time trickle, like someone thinking between phrases instead of a hard stop. A sensitivity slider in the topbar tunes how far above its own rolling average a band has to spike before it counts as a beat, lower for a track that hits constantly, higher for one that only pops on the big moments.</p>
+      <p>The app listens to the audio itself rather than counting on its own clock. A Web Audio analyser splits the signal into two bands, low frequencies for kicks and high frequencies for hi-hats, each tracking its own rolling average. When either band spikes far enough above its recent average, that counts as a beat. Every beat triggers something, a burst of characters typed into a fake command line, a block dropping in the Visualizer, another line of a build project appearing. Quiet stretches get their own behavior too, a slow one character at a time trickle, like someone thinking between phrases instead of a hard stop. A sensitivity slider in the topbar tunes how far above its own rolling average a band has to spike before it counts as a beat, lower for a track that hits constantly, higher for one that only pops on the big moments. The Deck button sends every beat over USB to a wall of little screens, each typing in its own skin.</p>
 
       <h2>The visualizer</h2>
       <p>Seven self playing modes live behind the Visualizer tab, and none of them take input. Bars is a straightforward ASCII equalizer reading the live frequency spectrum off the same analyser the beat detection uses. Waterfall takes that same spectrum and scrolls it downward frame by frame instead of redrawing in place, so the last several seconds of the track's shape stack up on screen like a rolling printout. Matrix drops columns of code rain at their own independent speeds, each one surging faster for a moment on a beat. Snow drifts flakes slowly downward with a gentle sideways sway, gusting sideways on a beat instead of speeding up. Tetris drops a real piece every beat, locks it when it lands, clears full rows, and wipes the board clean if it ever fills up, unattended, forever. Snake path finds toward food on its own logic every beat and resets itself the moment it traps itself. Pong is a ball bouncing around the grid with no paddles, picking up speed on strong hits. None of them are games to play. They are games watching the music instead.</p>
@@ -502,6 +502,7 @@
       <button class="btn" id="loadFileBtn">Load audio file</button>
       <input type="file" id="fileInput" accept="audio/*">
       <button class="btn" id="micBtn">Use microphone</button>
+      <!-- ORANGE PHONE EDIT --><button class="btn" id="deckBtn" title="Send the beat to little screens over USB">Deck</button>
       <button class="btn" id="playBtn" disabled>Play</button>
       <button class="btn" id="buildBtn" title="Queue a random build sequence next">Build</button>
       <button class="btn" id="infoBtn" title="About TERMBEAT">Info</button>
@@ -1682,6 +1683,7 @@
       var chars = Math.max(2, Math.min(14, Math.round(ratio * 5)));
 
       typeChars(chars);
+      deckBeat(chars - 3);
       pulsePrompt();
       beatPip.classList.add("hit");
       setTimeout(function () { beatPip.classList.remove("hit"); }, 90);
@@ -1806,6 +1808,74 @@
       quietSince = 0;
       stateVal.textContent = "paused";
     }
+  });
+
+  /* ============ ORANGE PHONE EDIT: little screens over USB, one of them on the cable tells the rest ============ */
+
+  var deckBtn = document.getElementById("deckBtn");
+  var deckPort = null, deckWriter = null, deckReader = null, deckBusy = false, deckHeard = 0;
+
+  function deckSay(text, cls) { appendLine(escapeHtml(text), cls || "out-dim"); }
+
+  function deckBeat(power) {
+    if (!deckWriter) return;
+    var p = Math.max(0, Math.min(9, power));
+    deckWriter.write(new TextEncoder().encode("TB1 B " + p + "\n")).catch(function () { deckClose("deck unplugged"); });
+  }
+
+  async function deckClose(why) {
+    if (!deckPort) return;
+    var port = deckPort, w = deckWriter, r = deckReader;
+    deckPort = deckWriter = deckReader = null;
+    deckBtn.classList.remove("active");
+    deckSay(why);
+    try { if (r) await r.cancel(); } catch (e) {}
+    try { if (r) r.releaseLock(); } catch (e) {}
+    try { if (w) w.releaseLock(); } catch (e) {}
+    try { await port.close(); } catch (e) {}
+  }
+
+  async function deckListen(reader) {
+    var text = "", dec = new TextDecoder();
+    try {
+      for (;;) {
+        var got = await reader.read();
+        if (got.done) break;
+        text = (text + dec.decode(got.value)).slice(-64);
+        if (text.indexOf("TB1 HI") >= 0) {
+          if (!deckHeard) deckSay("deck connected, every screen follows this song");
+          deckHeard = Date.now();
+          text = "";
+        }
+      }
+    } catch (e) {}
+    if (deckReader === reader) deckClose("deck unplugged");
+  }
+
+  deckBtn.addEventListener("click", async function () {
+    if (deckBusy) return;
+    deckBusy = true;
+    try {
+      if (deckPort) { await deckClose("deck disconnected"); return; }
+      // Chrome on Android only lists Bluetooth serial ports, so USB goes through WebUSB there
+      if ("usb" in navigator && (/Android/i.test(navigator.userAgent) || !("serial" in navigator)) && !window.deckSerial) {
+        window.deckSerial = (await import("https://cdn.jsdelivr.net/npm/web-serial-polyfill@1.0.15/dist/serial.js")).serial;
+      }
+      var serial = window.deckSerial || navigator.serial;
+      if (!serial) { deckSay("this browser cannot reach USB, open this page in Chrome", "out-err"); return; }
+      var port;
+      try { port = await serial.requestPort(); } catch (e) { deckSay("no deck picked"); return; }
+      await port.open({ baudRate: 115200 });
+      deckPort = port;
+      deckWriter = port.writable.getWriter();
+      deckReader = port.readable.getReader();
+      deckHeard = 0;
+      deckBtn.classList.add("active");
+      deckListen(deckReader);
+      setTimeout(function () { if (deckPort === port && !deckHeard) deckSay("the deck is quiet, open Termbeat on it", "out-err"); }, 4000);
+    } catch (e) {
+      deckSay("deck did not connect: " + (e && e.message ? e.message : e), "out-err");
+    } finally { deckBusy = false; }
   });
 
   micBtn.addEventListener("click", function () {

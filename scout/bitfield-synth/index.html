@@ -104,6 +104,11 @@
   .pane .ctl{flex:1 1 100%; margin-top:4px;}
   input[type=range]{height:34px;}
   .pane .hint{line-height:1.5;}
+  /* BLUE PHONE EDIT: screens tab */
+  .grid{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+  .grid button{padding:8px 2px; font-size:12px; min-width:0;}
+  .grid.three{grid-template-columns:repeat(3,1fr);}
+  .lbl.gap{margin-top:12px;}
 </style>
 <script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
@@ -133,6 +138,41 @@
     <span class="chip" data-e="Math.sin(x/8+t/30)+Math.sin(y/8)+Math.sin((x+y)/16+t/40)+vol*4">plasma</span>
     <span class="chip" data-e="(x|y^t/20)*(1+(a[(x+y)&31]||0)*5)">spectrum bloom</span>
   </div>
+      </div>
+      <!-- BLUE PHONE EDIT: screens tab -->
+      <div class="pane" data-p="screens">
+  <label class="lbl">Picture</label>
+  <div class="grid" id="pics">
+    <button data-pic="field" class="on">Bitfield</button>
+    <button data-pic="scope">Scope</button>
+    <button data-pic="xy">XY scope</button>
+    <button data-pic="fall">Waterfall</button>
+    <button data-pic="bars">Color bars</button>
+    <button data-pic="snow">Dead air</button>
+    <button data-pic="dump">Core dump</button>
+    <button data-pic="pulse">Monitor</button>
+  </div>
+  <label class="lbl gap">Damage, stack them up</label>
+  <div class="grid" id="dmgs">
+    <button data-dmg="crack">Cracked</button>
+    <button data-dmg="roll">Bad hold</button>
+    <button data-dmg="vhs">Chewed tape</button>
+    <button data-dmg="cable">Bad cable</button>
+    <button data-dmg="mosh">Datamosh</button>
+    <button data-dmg="melt">Melt</button>
+    <button data-dmg="wall">TV wall</button>
+    <button data-dmg="crt">Old tube</button>
+  </div>
+  <div class="row">
+    <div class="ctl"><label class="lbl">Damage <span class="val" id="dmV">0.60</span></label>
+      <input type="range" id="dm" min="0" max="100" value="60"></div>
+  </div>
+  <div class="grid three" style="margin-top:8px">
+    <button id="surf">Channel surf</button>
+    <button id="shuf">Shuffle</button>
+    <button id="fixit">Fix the TV</button>
+  </div>
+  <div class="hint">Tap the picture while Cracked is on to smash it there. With no sound playing, the screens run on their own idle pulse.</div>
       </div>
       <div class="pane" data-p="image">
   <label class="lbl">Image layer</label>
@@ -211,6 +251,7 @@
     </div>
     <nav class="tabs">
       <button class="tab on" data-t="formula"><i>&fnof;</i>Formula</button>
+      <button class="tab" data-t="screens"><i>&#9640;</i>Screens</button>
       <button class="tab" data-t="image"><i>&#9635;</i>Image</button>
       <button class="tab" data-t="play"><i>&#9654;</i>Play</button>
       <button class="tab" data-t="fx"><i>&#10022;</i>FX</button>
@@ -392,19 +433,30 @@ function frame(){
       SPe = SPEED*(1 + sVol*1.3*REACT);                                  // energy speeds time
     }
 
-    renderField();
+    // BLUE PHONE EDIT: screens pick the picture, bitfield stays the default
+    const now=performance.now(), screenOn=PIC!=='field', damaged=hurt();
+    if(screenOn||damaged||burst||SURF){ fitWork(); readSignal(now); }
+    if(SURF && (now-surfAt>9000 || (now-surfAt>2500 && S.beat>0.6))){ surfAt=now; shuffle(); }
+    let shown=fbA;
+    if(screenOn && PICS[PIC]){
+      buildPalette(1);
+      wasFresh=wasReset;
+      if(wasReset){ wasReset=false; pulseX=0; pc.globalCompositeOperation='source-over'; pc.fillStyle='#000'; pc.fillRect(0,0,pic.width,pic.height); }
+      PICS[PIC](now); shown=pic;
+    } else renderField();
     // ---- base layer: image (crushed) with field blended over, else field alone ----
     aCtx.globalCompositeOperation='copy';
     aCtx.globalAlpha=1;
     if(img){
+      shown=fbA;
       buildImageLayer();
       aCtx.imageSmoothingEnabled=false;                  // hard retro pixels
       aCtx.drawImage(imgLow,0,0,cv.width,cv.height);
       aCtx.globalCompositeOperation=BLEND;               // field drives the image
       aCtx.globalAlpha=Math.min(1, MIX*(1+beatEnv*0.6*REACT));  // beat kicks the mix
-      aCtx.drawImage(field,0,0,cv.width,cv.height);
+      aCtx.drawImage(screenOn?pic:field,0,0,cv.width,cv.height);
       aCtx.globalAlpha=1;
-    } else {
+    } else if(!screenOn){
       aCtx.imageSmoothingEnabled=false;
       aCtx.drawImage(field,0,0,cv.width,cv.height);      // upscaled field
     }
@@ -412,7 +464,7 @@ function frame(){
     // new = | base  -  prev*FBe |   (Hydra diff + scale feedback)
     aCtx.globalCompositeOperation='difference';
     const w=cv.width,h=cv.height, sw=w*FBe, sh=h*FBe;
-    aCtx.drawImage(fbB,(w-sw)/2,(h-sh)/2,sw,sh);           // prev, scaled & centered
+    if(!screenOn) aCtx.drawImage(fbB,(w-sw)/2,(h-sh)/2,sw,sh);   // prev, scaled & centered
 
     // ---- display draw with sound-driven FX ----
     let filt='';
@@ -421,13 +473,13 @@ function frame(){
     if(FX.invert && beatEnv>0.08) filt+='invert('+((beatEnv*100)|0)+'%) '; // negative on the kick
     dctx.filter=filt||'none';
     if(FX.glitch && beatEnv>0.06){          // horizontal slice tear on the beat
-      const bands=10, bh=cv.height/bands, amp=cv.width*0.12*beatEnv*REACT;
+      const bands=10, bh=cv.height/bands, amp=cv.width*0.12*beatEnv*REACT, sb=shown.height/bands;
       for(let i=0;i<bands;i++){
         const off=(Math.random()-0.5)*amp;
-        dctx.drawImage(fbA, 0,i*bh,cv.width,bh, off,i*bh,cv.width,bh);
+        dctx.drawImage(shown, 0,i*sb,shown.width,sb, off,i*bh,cv.width,bh);
       }
     } else {
-      dctx.drawImage(fbA,0,0);
+      dctx.drawImage(shown,0,0,cv.width,cv.height);
     }
     dctx.filter='none';
     if(FX.scan){                             // CRT scanlines, energy sets depth
@@ -444,6 +496,9 @@ function frame(){
       if(sBass>0.1 && (strobePhase|0)%2===0){
         dctx.fillStyle='rgba(0,0,0,'+(Math.min(0.9,sBass*REACT)).toFixed(3)+')';
         dctx.fillRect(0,0,cv.width,cv.height); } }
+
+    if(burst>0){ burst--; drawSnow(0.9,now); dctx.drawImage(snow,0,0,cv.width,cv.height); }  // BLUE PHONE EDIT: channel change
+    if(damaged) applyDamage(now);
 
     [fbA,fbB]=[fbB,fbA]; [aCtx,bCtx]=[bCtx,aCtx];          // ping-pong
     t += SPe;
@@ -474,9 +529,9 @@ async function toggleMic(btn){
   try{
     if(trackEl && !trackEl.paused) pauseTrack();   // one source at a time
     const an=ensureAnalyser();
-    micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); // BLUE PHONE EDIT: raw mic
     micSrc=actx.createMediaStreamSource(micStream);
-    micSrc.connect(an);                            // analyser only, no speaker echo
+    tapScope(micSrc); micSrc.connect(an);                            // analyser only, no speaker echo
     btn.textContent='Mic on'; btn.classList.add('on');
   }catch(e){ setErr('mic blocked: '+e.message); }
 }
@@ -497,13 +552,368 @@ function loadTrack(file){
   }
   trackEl.src=URL.createObjectURL(file);
   if(!trackSrc){ trackSrc=actx.createMediaElementSource(trackEl);
-    trackSrc.connect(an); an.connect(actx.destination); }  // hear it + analyze it
+    trackSrc.connect(an); tapScope(trackSrc); trackSrc.connect(actx.destination); }  // hear it + analyze it
   const tb=document.getElementById('trackBtn');
   tb.style.display=''; tb.classList.add('on');
   document.getElementById('loadBtn').textContent=
     (file.name.length>18? file.name.slice(0,16)+'\u2026' : file.name);
   trackEl.play().catch(e=>setErr('play: '+e.message));
 }
+
+// ==== BLUE PHONE EDIT: screens engine, pictures plus stackable damage ====
+let wasFresh=true, PIC='field', DMG=0.6, SURF=false, surfAt=0, burst=0;
+const DM={crack:0,roll:0,vhs:0,cable:0,mosh:0,melt:0,wall:0,crt:0};
+const pic=document.createElement('canvas'), pc=pic.getContext('2d',{alpha:false});
+const work=document.createElement('canvas'), wc=work.getContext('2d',{alpha:false});
+const snow=document.createElement('canvas'), sc=snow.getContext('2d',{alpha:false});
+const SN=1024;
+let anL=null, anR=null, split=null, wasReset=true;
+const wL=new Float32Array(SN), wR=new Float32Array(SN), spec=new Uint8Array(SN/2);
+const S={bass:0,mid:0,treb:0,vol:0,beat:0,mono:true};
+let hits=[[0.62,0.6,1]];
+let loAvg=0, kick=0, kickAt=0, bassAvg=0, trebAvg=0;
+const fallC=document.createElement('canvas'), fx2=fallC.getContext('2d',{alpha:false}); fallC.width=96; fallC.height=240;
+
+function tapScope(src){                       // stereo taps for the scopes, never heard
+  if(!split){
+    split=actx.createChannelSplitter(2);
+    anL=actx.createAnalyser(); anR=actx.createAnalyser();
+    for(const a of [anL,anR]){ a.fftSize=SN; a.smoothingTimeConstant=0.6; }
+    split.connect(anL,0); split.connect(anR,1);
+  }
+  src.connect(split);
+}
+const isLive=()=>!!(anL && (micStream || (trackEl && !trackEl.paused)));
+function readSignal(now){
+  if(isLive()){
+    anL.getFloatTimeDomainData(wL); anR.getFloatTimeDomainData(wR); anL.getByteFrequencyData(spec);
+    let pk=0; for(let i=0;i<SN;i+=4) pk=Math.max(pk,Math.abs(wR[i]));
+    S.mono=pk<0.002; if(S.mono) wR.set(wL);
+    let lo=0; for(let i=1;i<7;i++) lo+=spec[i]/1530;          // kick = low end jumping above its recent level
+    if(lo-loAvg>0.06 && now-kickAt>180){ kickAt=now; kick=1; } else kick*=0.86;
+    loAvg+=(lo-loAvg)*0.25;
+    S.bass=sBass; S.mid=sMid; S.treb=sTreb; S.vol=sVol; S.beat=Math.max(beatEnv,kick);
+  } else {                                    // idle pulse
+    const s=now/1000, ph=(s*1.6)%1, k=Math.exp(-ph*6), w=0.5+0.5*Math.sin(s*0.7);
+    for(let i=0;i<SN;i++){
+      const u=i/SN;
+      wL[i]=0.42*k*Math.sin(u*25+s*3)+0.2*Math.sin(u*(38+20*w)+s*2)+0.05*Math.sin(u*310+s*9)*w;
+      wR[i]=0.42*k*Math.cos(u*25+s*3)+0.2*Math.cos(u*(57-15*w)-s)+0.05*Math.cos(u*270-s*7)*w;
+    }
+    for(let i=0;i<spec.length;i++){
+      const n=i/spec.length;
+      spec[i]=Math.max(0,Math.min(255, 230*k*Math.exp(-n*26)+150*Math.exp(-Math.pow((n-0.1-0.12*w)*22,2))
+        +70*Math.exp(-Math.pow((n-0.4+0.1*w)*12,2))*(0.6+0.4*Math.sin(s*5))+Math.random()*18));
+    }
+    S.mono=false; S.bass=0.5*k; S.mid=0.22+0.12*w; S.treb=0.15+0.1*w; S.vol=0.2+0.25*k; S.beat=k>0.35?k:0;
+  }
+}
+// trace color follows the theme; mono is a green phosphor tube
+function ink(a,now){
+  const c=COLOR==='mono'?[90,255,140]:COLOR==='blue'?[90,165,255]:COLOR==='fire'?[255,140,50]
+    :COLOR==='ice'?[170,240,255]:COLOR==='neon'?[255,70,230]:hue2rgb(now/25);
+  return 'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+}
+function fitWork(){
+  const k=Math.min(1,960/Math.max(cv.width,cv.height));
+  const w=Math.max(2,Math.round(cv.width*k)), hh=Math.max(2,Math.round(cv.height*k));
+  if(pic.width!==w||pic.height!==hh){ pic.width=work.width=w; pic.height=work.height=hh; wasReset=true; }
+}
+function grid(now){
+  const W=pic.width,H=pic.height,g=W/10;
+  pc.strokeStyle=ink(0.07,now); pc.lineWidth=1; pc.beginPath();
+  for(let x=g;x<W-1;x+=g){ pc.moveTo(x,0); pc.lineTo(x,H); }
+  for(let y=(H/2)%g;y<H;y+=g){ pc.moveTo(0,y); pc.lineTo(W,y); }
+  pc.stroke();
+}
+function beam(path,now,wide){                 // soft halo, then the hot core
+  pc.globalCompositeOperation='lighter'; pc.lineJoin='round';
+  for(const [w,a] of [[wide*5,0.10],[wide*2.4,0.25],[wide,0.95]]){
+    pc.lineWidth=w; pc.strokeStyle=ink(a,now); pc.beginPath(); path(); pc.stroke(); }
+  pc.globalCompositeOperation='source-over';
+}
+function fade(a){ pc.fillStyle='rgba(0,0,0,'+a+')'; pc.fillRect(0,0,pic.width,pic.height); }
+let dumpAcc=0, fallAcc=0, pulseX=0, pulseY=0;
+const HEX='0123456789ABCDEF', JUNK='#$%&@?!/\\|<>[]{}=+*';
+const PICS={
+  scope(now){
+    const W=pic.width,H=pic.height; fade(0.3); grid(now);
+    let z=0; for(let i=1;i<SN/2;i++) if(wL[i-1]<0&&wL[i]>=0){ z=i; break; }   // trigger lock
+    const amp=H*0.2*(1+S.vol*REACT), n=SN/2, lw=Math.max(1.6,W/260);
+    let lp=0;
+    beam(()=>{ for(let i=0;i<n;i++){ const x=i/(n-1)*W, y=H*0.33-wL[z+i]*amp;
+      i?pc.lineTo(x,y):pc.moveTo(x,y); } },now,lw);
+    beam(()=>{ lp=0; for(let i=0;i<n;i++){ lp+=(wR[z+i]-lp)*(S.mono?0.08:1);   // mono sound: lower trace is the low end
+      const x=i/(n-1)*W, y=H*0.68-lp*amp; i?pc.lineTo(x,y):pc.moveTo(x,y); } },now+3000,lw*0.8);
+    if(S.beat>0.5){ const y=Math.random()*H; fade(0.05); pc.fillStyle=ink(0.18,now); pc.fillRect(0,y,W,H*0.02); }
+  },
+  xy(now){
+    const W=pic.width,H=pic.height,r=Math.min(W,H)*0.62*(1+S.beat*0.35*REACT),a=now/5000; fade(0.16); grid(now);
+    const ca=Math.cos(a),sa=Math.sin(a);
+    beam(()=>{ for(let i=0;i<SN-40;i++){ const p=wL[i],q=wR[i+40];
+      const x=W/2+(p*ca-q*sa)*r, y=H/2-(p*sa+q*ca)*r*1.25; i?pc.lineTo(x,y):pc.moveTo(x,y); } },now,Math.max(1.3,W/330));
+  },
+  fall(now){
+    const N=96, id=fx2.createImageData(N,1), d=id.data; buildPalette(1);
+    if(wasFresh){ fx2.fillStyle='#000'; fx2.fillRect(0,0,N,240); }
+    fx2.globalCompositeOperation='copy'; fx2.drawImage(fallC,0,1); fx2.globalCompositeOperation='source-over';
+    for(let i=0;i<N;i++){
+      const f=1.5*Math.pow(200,i/(N-1)), k=f|0, e=(spec[k]+(spec[k+1]-spec[k])*(f-k))/255;
+      const v=Math.min(255,255*Math.pow(e,2.2)*(1+S.beat*0.5))|0, q=i*4;
+      if(COLOR==='mono'){ d[q]=v*v/420; d[q+1]=v; d[q+2]=v*0.55; }
+      else { d[q]=palR[v]*Math.min(1,v/90); d[q+1]=palG[v]*Math.min(1,v/90); d[q+2]=palB[v]*Math.min(1,v/90); }
+      d[q+3]=255;
+    }
+    fx2.putImageData(id,0,0);
+    pc.drawImage(fallC,0,0,pic.width,pic.height);
+  },
+  bars(now){
+    const W=pic.width,H=pic.height,C=[[192,192,192],[192,192,0],[0,192,192],[0,192,0],[192,0,192],[192,0,0],[0,0,192]];
+    const swap=S.beat>0.55?(now/90|0):0; let x=0; const ws=[]; let sum=0;
+    for(let i=0;i<7;i++){ const e=spec[2+i*i*4]/255; ws.push(1+e*1.6*REACT); sum+=ws[i]; }
+    for(let i=0;i<7;i++){
+      const e=spec[2+i*i*4]/255,k=0.65+e*0.7,c=C[(i+swap)%7],w=ws[i]/sum*W;
+      pc.fillStyle='rgb('+(c[0]*k|0)+','+(c[1]*k|0)+','+(c[2]*k|0)+')'; pc.fillRect(Math.floor(x),0,Math.ceil(w)+1,H*0.7);
+      const d=C[6-(i+swap)%7]; pc.fillStyle=i%2?'#101010':'rgb('+d+')'; pc.fillRect(Math.floor(x),H*0.7,Math.ceil(w)+1,H*0.08);
+      x+=w;
+    }
+    for(let i=0;i<24;i++){ const v=Math.max(0,Math.min(255,i/23*255+wL[i*40]*200*REACT))|0;
+      pc.fillStyle='rgb('+v+','+v+','+v+')'; pc.fillRect(Math.floor(i*W/24),H*0.78,Math.ceil(W/24)+1,H*0.22); }
+    const fs=Math.round(W*0.085),tw=fs*6.2,bx=(W-tw)*(0.5+0.5*Math.sin(now/2300)),by=H*0.6*(0.5+0.5*Math.sin(now/1700));
+    pc.fillStyle='#000'; pc.fillRect(bx,by,tw,fs*1.7); pc.fillStyle=(now/500|0)%2?'#fff':'#8fb6ff';
+    pc.font='bold '+fs+'px monospace'; pc.textAlign='center'; pc.textBaseline='middle'; pc.fillText('NO SIGNAL',bx+tw/2,by+fs*0.9);
+  },
+  snow(now){
+    const W=pic.width,H=pic.height; drawSnow(0.55+S.vol*REACT,now);
+    pc.imageSmoothingEnabled=false; pc.drawImage(snow,0,0,W,H); pc.imageSmoothingEnabled=true;
+    // a ghost station trying to come through, shaped by the sound
+    pc.globalCompositeOperation='overlay';
+    for(let i=0;i<14;i++){ const e=Math.abs(wL[i*70]); pc.fillStyle='rgba(255,255,255,'+Math.min(0.8,e*1.8).toFixed(3)+')';
+      const bh=H/14; pc.fillRect(0,i*bh,W,bh*(0.3+e)); }
+    pc.globalCompositeOperation='screen';
+    pc.fillStyle=ink(Math.min(0.75,0.12+S.bass*REACT),now); pc.beginPath();
+    const R=Math.min(W,H)*(0.2+S.bass*0.22*REACT); for(let i=0;i<=60;i++){ const a=i/60*6.2832,q=R*(1+wL[(i%60)*16]*0.9);
+      pc.lineTo(W/2+Math.cos(a)*q,H/2+Math.sin(a)*q*1.2); } pc.fill();
+    pc.globalCompositeOperation='source-over';
+  },
+  dump(now){
+    const W=pic.width,H=pic.height,lh=Math.max(11,Math.round(W/30)),cw=lh*0.56; dumpAcc+=0.25+S.vol*2.2*REACT;
+    pc.font=Math.round(lh*0.9)+'px monospace'; pc.textAlign='left'; pc.textBaseline='top';
+    while(dumpAcc>=1){ dumpAcc--;
+      pc.drawImage(pic,0,-lh); pc.fillStyle='#000'; pc.fillRect(0,H-lh,W,lh);
+      const cols=Math.floor(W/cw); let s='0x'; const bad=S.treb*REACT;
+      while(s.length<cols){ const w=spec[(s.length*7)%200]; s+=Math.random()<0.06+bad*0.5?JUNK[Math.random()*JUNK.length|0]:(s.length%5===1?' ':HEX[(w+(Math.random()*16|0))&15]); }
+      pc.fillStyle=ink((0.35+Math.random()*0.65).toFixed(2),now); pc.fillText(s,2,H-lh);
+    }
+    const n=S.beat>0.4?5:(Math.random()<0.1?1:0);
+    for(let i=0;i<n;i++){ const bw=cw*(2+Math.random()*14|0),bh=lh*(1+Math.random()*3|0),x=cw*(Math.random()*W/cw|0),y=lh*(Math.random()*H/lh|0);
+      if(Math.random()<0.5){ pc.fillStyle=ink(0.8,now); pc.fillRect(x,y,bw,bh); }
+      else pc.drawImage(pic,Math.random()*(W-bw),Math.random()*(H-bh),bw,bh,x,y,bw,bh); }
+  },
+  pulse(now){                                 // bedside sweep: sound writes the line, a gap wipes ahead
+    const W=pic.width,H=pic.height,st=Math.max(2,W/170),rows=3,rh=H/rows,lw=Math.max(1.6,W/260);
+    if(pulseX===0) pulseY=[0.5,0.5,0.5];
+    bassAvg+=(S.bass-bassAvg)*0.05; trebAvg+=(S.treb-trebAvg)*0.05;
+    const nx=pulseX+st, v=[wL[SN>>1]*0.9+S.beat*0.5*Math.sin(now/22),(S.bass-bassAvg)*2.6+S.beat*0.22,(S.treb-trebAvg)*4+wR[99]*0.35];
+    pc.fillStyle='#000'; pc.fillRect(nx,0,W*0.09,H); if(nx+W*0.09>W) pc.fillRect(0,0,nx+W*0.09-W,H);
+    for(let r=0;r<rows;r++){
+      const y=0.5-Math.max(-0.45,Math.min(0.45,v[r]*(0.5+REACT))), p=pulseY[r]; pulseY[r]=y;
+      beam(()=>{ pc.moveTo(pulseX,rh*(r+p)); pc.lineTo(nx,rh*(r+y)); },now+r*3000,lw*(r?0.8:1));
+      pc.fillStyle=ink(0.25,now); pc.fillRect(pulseX,Math.round(rh*(r+1))-1,st,1);
+    }
+    pulseX=nx>=W?0:nx;
+  }
+};
+function drawSnow(level,now){
+  const w=150,hh=Math.max(40,Math.min(400,Math.round(w*pic.height/pic.width)));
+  if(snow.width!==w||snow.height!==hh){ snow.width=w; snow.height=hh; }
+  const id=sc.createImageData(w,hh),d=new Uint32Array(id.data.buffer); let r=(now*7919|0)||1;
+  for(let i=0;i<d.length;i++){ r^=r<<13; r^=r>>>17; r^=r<<5; const v=Math.min(255,(r&255)*level)|0; d[i]=0xff000000|v<<16|v<<8|v; }
+  sc.putImageData(id,0,0);
+}
+
+// ---- damage: two shader passes, smear first, then the broken glass ----
+const glc=document.createElement('canvas'); let G=null, glDead=false;
+const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const HD=`precision highp float;varying vec2 v;uniform sampler2D tex,prev;uniform vec2 res;
+uniform float T,bass,treb,beat,amt;uniform float crack,roll,vhs,cable,mosh,melt,wall,crt;
+float h1(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}
+`;
+const FS1=HD+`void main(){
+  vec3 c=texture2D(tex,v).rgb;float asp=res.y/res.x;
+  if(mosh>.5){
+    vec2 g=vec2(18.,floor(18.*asp));vec2 b=floor(v*g);float k=floor(T*2.5);
+    float stuck=step(h2(b+k*7.),(.25+.65*amt)*(1.-beat*.7));
+    vec2 mv=(vec2(h2(b+11.+k),h2(b+37.+k))-.5)*.035*(.4+amt+bass*2.);
+    c=mix(c,texture2D(prev,v+mv).rgb,stuck*.965);
+  }
+  if(melt>.5){
+    float col=floor(v.x*70.);float sp=h1(col+3.);
+    float on=step(1.-(.35+.6*amt),n1(col*.17+floor(T*.7)*5.));
+    vec3 d=texture2D(prev,vec2(v.x,min(1.,v.y+(.003+.012*sp)*(.5+amt+bass*2.)))).rgb;
+    c=mix(c,max(c*.55,d*.99),on*(1.-beat*.35));
+  }
+  gl_FragColor=vec4(c,1.);}`;
+const FS2=HD+`uniform vec3 hit[4];
+void main(){
+  vec2 u=v;float edge=0.,ink=0.,shade=1.,asp=res.y/res.x;
+  float inside=1.;
+  if(crt>.5){ vec2 q=u*2.-1.;q*=1.+dot(q.yx*q.yx,vec2(.05,.035))*(.5+amt);u=q*.5+.5;
+    inside=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
+  if(crack>.5){
+    for(int i=0;i<4;i++){ if(hit[i].z<.5)continue;
+      vec2 d=(u-hit[i].xy)*vec2(1.,asp);float r=length(d)+1e-4,sd=float(i)*17.+hit[i].x*91.;
+      float ang=(atan(d.y,d.x)/6.28318+.5)*13.;
+      ang+=(n1(r*9.+sd)-.5)*.9;
+      float si=mod(floor(ang),13.),sf=fract(ang);
+      float ring=log(r*14.+1.)*2.1+(h1(si+sd)-.5)*1.1;
+      float ri=floor(ring),rf=fract(ring);
+      float reach=smoothstep(.75+amt*.9,.0,r);
+      float lw=(.0016+.0016*amt)/r;
+      float e1=smoothstep(lw*2.2,0.,min(sf,1.-sf)*.48);
+      float has=step(.42,h2(vec2(si,ri)+sd));
+      float e2=has*smoothstep(.05,0.,min(rf,1.-rf));
+      edge=max(edge,max(e1,e2*.8)*reach);
+      vec2 off=vec2(h2(vec2(si,ri)+sd+1.),h2(vec2(si,ri)+sd+2.))-.5;
+      u+=off*.13*amt*reach*(1.+beat*1.6);
+      shade*=1.+(h2(vec2(si,ri)+sd+5.)-.5)*.5*reach;
+      ink=max(ink,smoothstep(.03+.09*amt,.0,r+(n1(ang*2.+sd)-.5)*.07));
+    } }
+  vec2 tile=vec2(0.);vec2 tu=u;float gap=1.;
+  if(wall>.5){ float n=amt>.66?4.:amt>.25?3.:2.;vec2 g=vec2(n,max(2.,floor(n*asp*.8+.5)));
+    vec2 q=u*g;tile=floor(q);tu=fract(q);
+    vec2 m=smoothstep(vec2(0.),vec2(.03),tu)*smoothstep(vec2(0.),vec2(.03),1.-tu);gap=m.x*m.y;
+    float o=h2(tile+floor(T*.6+h2(tile)*9.));
+    u=o<.35?tu:(o<.8?(tile+tu)/g:tu*.4+.3*vec2(h2(tile+4.),h2(tile+8.))); }
+  float ts=h2(tile+3.)*20.*wall;
+  float bar=0.;
+  if(roll>.5){ float sp=.12+.5*amt+bass*1.6;float y=u.y+T*sp*.6+ts;
+    float slip=step(.6,n1(T*1.3+ts));y=mix(u.y+sin(T*3.)*.01*amt,y,max(slip,step(.5,amt)));
+    float yy=fract(y);bar=smoothstep(.07,.05,yy);
+    u=vec2(u.x+(n1(yy*5.+T*4.)-.5)*.16*amt+pow(1.-yy,10.)*.25*amt*sin(T*2.+ts),yy); }
+  float nl=0.;
+  if(vhs>.5){ float ln=floor(u.y*res.y/3.);float band=fract(T*.11+ts)*1.3-.15;
+    float tr=smoothstep(.09,0.,abs(u.y-band))+smoothstep(.075,.0,u.y);
+    u.x+=(h1(ln+floor(T*24.)*3.)-.5)*(.007*amt+.16*amt*tr+beat*.02);
+    u.x+=(n1(u.y*24.+T*6.)-.5)*.02*amt;
+    nl=tr*step(.55,h2(vec2(floor(u.x*42.),ln)+floor(T*30.))); }
+  float sh=0.;
+  if(cable>.5){ float k=floor(T*9.);float l=floor(u.y*(6.+h1(k)*22.));
+    float go=step(1.-(.12+.4*amt+beat*.4),h2(vec2(l,k)));
+    u.x+=go*(h2(vec2(l,k+9.))-.5)*(.5*amt+beat*.2);sh=.006+.02*amt+beat*.03; }
+  if(vhs>.5)sh+=.005+.006*amt;
+  u=fract(u);
+  vec3 c=vec3(texture2D(tex,fract(u+vec2(sh,0.))).r,texture2D(tex,u).g,texture2D(tex,fract(u-vec2(sh,0.))).b);
+  if(cable>.5){ float k=floor(T*7.);float w=step(.93-.1*amt,h2(vec2(floor(v.x*9.),floor(v.y*14.))+k));
+    c=mix(c,c.brg*1.4,w);c*=.86+.14*step(.08*amt,h1(floor(T*20.))); }
+  if(vhs>.5){ float y=dot(c,vec3(.3,.59,.11));c=mix(c,vec3(y)*vec3(1.05,1.,.95),.3);c+=.07;
+    c=mix(c,vec3(.92),clamp(nl,0.,1.)*.85);c+=(h2(v*res+T*60.)-.5)*.16*amt; }
+  if(roll>.5)c*=1.-bar*.95;
+  if(wall>.5){ float o=h2(tile+floor(T*.6+h2(tile)*9.)+20.);
+    if(o>.86)c=vec3(h2(floor(tu*vec2(90.,70.))+floor(T*30.)));
+    else if(o>.78)c=vec3(.05,.12,.75)*(.8+.2*beat);
+    else if(o>.68)c=1.-c;
+    c*=mix(vec3(1.),vec3(.75)+.5*vec3(h2(tile+1.),h2(tile+2.),h2(tile+6.)),.7);c*=gap; }
+  if(crt>.5){ float s=.5+.5*sin(v.y*res.y*2.0944);c*=1.-.38*s;
+    float m=mod(floor(v.x*res.x),3.);c*=vec3(m<.5?1.25:.8,abs(m-1.)<.5?1.25:.8,m>1.5?1.25:.8)*1.18;
+    vec2 q=v-.5;c*=1.-dot(q,q)*1.1;c+=.05*smoothstep(.06,0.,abs(fract(v.y+T*.22)-.5));c*=inside; }
+  if(crack>.5){
+    c*=shade;
+    float cl=floor(v.x*res.x/2.);float dead=step(.992-.03*amt,h1(cl+3.));float hot=h1(cl+8.);
+    vec3 lc=hot<.3?vec3(.1,1.,.3):hot<.55?vec3(1.,.1,.8):hot<.75?vec3(.2,.5,1.):vec3(0.);
+    c=mix(c,lc,dead*(.75+.25*step(.2,h1(cl+floor(T*12.)))));
+    c=mix(c,vec3(.01,.0,.03),ink);
+    c=mix(c,vec3(.93,.97,1.),edge*.8);
+  }
+  gl_FragColor=vec4(c,1.);}`;
+const UN=['tex','prev','res','T','bass','treb','beat','amt','crack','roll','vhs','cable','mosh','melt','wall','crt','hit[0]'];
+function initGL(){
+  const gl=glc.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});
+  if(!gl){ glDead=true; setErr('this browser has no WebGL, damage is off'); return; }
+  const mk=(t,s)=>{ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost()) throw Error(gl.getShaderInfoLog(o)); return o; };
+  const prog=f=>{ const p=gl.createProgram(); gl.attachShader(p,mk(gl.VERTEX_SHADER,VS)); gl.attachShader(p,mk(gl.FRAGMENT_SHADER,f));
+    gl.bindAttribLocation(p,0,'p'); gl.linkProgram(p); const u={}; UN.forEach(n=>u[n]=gl.getUniformLocation(p,n)); return {p,u}; };
+  try{
+    G={gl,a:prog(FS1),b:prog(FS2),w:0,h:0,fb:[],cur:null};
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  }catch(e){ G=null; glDead=true; setErr('damage shader: '+e.message); }
+}
+glc.addEventListener('webglcontextlost',e=>{ e.preventDefault(); G=null; glDead=true; });
+glc.addEventListener('webglcontextrestored',()=>{ glDead=false; });
+function newTex(gl,w,hh){
+  const x=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,x);
+  for(const [k,val] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D,k,val);
+  if(w) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,hh,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  return x;
+}
+function applyDamage(now){
+  if(glDead) return; if(!G) initGL(); if(!G) return;
+  const gl=G.gl,w=work.width,hh=work.height;
+  if(G.w!==w||G.h!==hh){
+    glc.width=w; glc.height=hh; G.w=w; G.h=hh;
+    G.fb.forEach(o=>{ gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); });
+    G.fb=[0,1].map(()=>{ const x=newTex(gl,w,hh),f=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0); return {t:x,f}; });
+    if(!G.cur) G.cur=newTex(gl);
+  }
+  wc.drawImage(cv,0,0,w,hh);
+  gl.viewport(0,0,w,hh);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,G.cur);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,work);
+  const pass=(P,src,prev,dst)=>{
+    gl.useProgram(P.p); const u=P.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,dst);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,prev);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,src);
+    gl.uniform1i(u.tex,0); gl.uniform1i(u.prev,1); gl.uniform2f(u.res,w,hh);
+    gl.uniform1f(u.T,(now/1000)%600); gl.uniform1f(u.bass,S.bass*REACT); gl.uniform1f(u.treb,S.treb*REACT);
+    gl.uniform1f(u.beat,Math.min(1,S.beat*REACT)); gl.uniform1f(u.amt,DMG);
+    for(const k in DM) gl.uniform1f(u[k],DM[k]);
+    const hv=new Float32Array(12); hits.forEach((q,i)=>hv.set(q,i*3)); gl.uniform3fv(u['hit[0]'],hv);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  };
+  let src=G.cur;
+  if(DM.mosh||DM.melt){ pass(G.a,G.cur,G.fb[0].t,G.fb[1].f); G.fb.reverse(); src=G.fb[0].t; }
+  pass(G.b,src,G.cur,null);
+  if(gl.isContextLost()) return;
+  dctx.imageSmoothingEnabled=true; dctx.drawImage(glc,0,0,cv.width,cv.height); dctx.imageSmoothingEnabled=false;
+}
+const hurt=()=>Object.values(DM).some(Boolean);
+
+// ---- screens wiring ----
+const picBtns=[...document.querySelectorAll('[data-pic]')], dmgBtns=[...document.querySelectorAll('[data-dmg]')];
+function paintScreens(){
+  picBtns.forEach(b=>b.classList.toggle('on',b.dataset.pic===PIC));
+  dmgBtns.forEach(b=>b.classList.toggle('on',!!DM[b.dataset.dmg]));
+  document.getElementById('surf').classList.toggle('on',SURF);
+}
+function setPic(k){ if(k!==PIC){ PIC=k; wasReset=true; burst=8; } paintScreens(); }
+function setDmg(k,on){ DM[k]=on?1:0; if(k==='crack'&&!on) hits=[[0.62,0.6,1]]; paintScreens(); }
+function shuffle(){
+  const ks=Object.keys(PICS).concat('field').filter(k=>k!==PIC), ds=Object.keys(DM);
+  ds.forEach(k=>DM[k]=0);
+  for(let i=1+(Math.random()*2|0);i>0;i--) DM[ds[Math.random()*ds.length|0]]=1;
+  hits=[[0.2+Math.random()*0.6,0.2+Math.random()*0.6,1]];
+  setPic(ks[Math.random()*ks.length|0]);
+}
+picBtns.forEach(b=>b.onclick=()=>setPic(b.dataset.pic));
+dmgBtns.forEach(b=>b.onclick=()=>setDmg(b.dataset.dmg,!DM[b.dataset.dmg]));
+document.getElementById('shuf').onclick=shuffle;
+document.getElementById('surf').onclick=()=>{ SURF=!SURF; surfAt=performance.now(); paintScreens(); };
+document.getElementById('fixit').onclick=()=>{ SURF=false; for(const k in DM) DM[k]=0; hits=[[0.62,0.6,1]]; setPic('field'); };
+document.getElementById('dm').oninput=function(){ DMG=this.value/100; document.getElementById('dmV').textContent=DMG.toFixed(2); };
+cv.addEventListener('pointerdown',e=>{
+  if(!DM.crack) return; const r=cv.getBoundingClientRect();
+  hits.push([(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height,1]); if(hits.length>4) hits.shift();
+});
+// ==== end BLUE PHONE EDIT ====
 
 // ---- wiring --------------------------------------------------------------
 const ex=document.getElementById('expr');

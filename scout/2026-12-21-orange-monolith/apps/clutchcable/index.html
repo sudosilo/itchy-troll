@@ -65,6 +65,11 @@ select,input{font:inherit;border:1px solid #d6c9b3;background:#fff;border-radius
 #toast.on{opacity:.92}
 .big{font-size:17px}
 .sub{color:#7a6d5b;font-size:12px}
+.frow{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #eee4d3}
+.frow:last-child{border-bottom:0}
+.frow .i{flex:1;min-width:0}
+.ok{color:#1f7a3a}.bad,.slot .me.bad{color:#c0392b}
+.let{padding:7px 0;border-bottom:1px solid #eee4d3;font-size:13px}
 </style>
 <script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
 </head>
@@ -152,6 +157,13 @@ select,input{font:inherit;border:1px solid #d6c9b3;background:#fff;border-radius
     <div class="card" style="padding:0 6px" id="chList"></div>
   </section>
 
+  <section id="v-fcc">
+    <div class="card"><div class="big">FCC Office</div><div class="sub" id="fWeek"></div></div>
+    <div class="card" id="fRules"></div>
+    <div class="row"><button id="fPull">Pull every illegal show</button></div>
+    <div class="card"><div class="big">Letters</div><div id="fLog"></div></div>
+  </section>
+
   <section id="v-studio">
     <div id="studioLocked" class="card"></div>
     <div id="studioOpen" style="display:none">
@@ -173,6 +185,7 @@ select,input{font:inherit;border:1px solid #d6c9b3;background:#fff;border-radius
   <button data-v="market">Market</button>
   <button data-v="chan">Channels</button>
   <button data-v="studio">Studio</button>
+  <button data-v="fcc">FCC</button>
 </nav>
 <div id="toast"></div>
 
@@ -253,7 +266,7 @@ function newGame(){
      lifetime:0,freeRefresh:true,tvCh:0,schedCh:0,chPage:0,wallPage:0,nid:1};
   S.channels.push(makeChannel());
   for(var i=0;i<3;i++){var sh=makeShow("C","stream");sh.cost=0;S.lib[sh.id]=sh}
-  refreshMarket();
+  refreshMarket();initFcc();
 }
 function save(){
   S.nid=nextId;
@@ -262,7 +275,7 @@ function save(){
 function load(){
   try{
     var raw=localStorage.getItem("clutchcable1");
-    if(raw){S=JSON.parse(raw);nextId=S.nid||1000;return true}
+    if(raw){S=JSON.parse(raw);nextId=S.nid||1000;initFcc();return true}
   }catch(e){}
   return false;
 }
@@ -316,7 +329,7 @@ function autopilot(ch,rotate){
     var free=0;while(i+free<48&&!ch.slots[i+free])free++;
     var dp=Math.floor(i/12),best=null,bs=-1;
     for(var j=0;j<lib.length;j++){
-      var sh=lib[j];if(sh.len>free)continue;
+      var sh=lib[j];if(sh.len>free||illegal(sh,i))continue;
       var sc=sh.q*sh.fresh*GENRES[sh.genre].d[dp]*(ch.theme===sh.genre?1.35:1);
       if(ch.theme!=="mixed"&&ch.theme!==sh.genre)sc*=0.6;
       sc/=(1+(used[sh.id]||0)*0.7);
@@ -326,6 +339,59 @@ function autopilot(ch,rotate){
     if(!best)continue;
     place(ch,best,i);used[best.id]=(used[best.id]||0)+1;i+=best.len-1;
   }
+}
+
+/* ---------- PURPLE EDIT: FCC regulations ---------- */
+var CC_COST=2000,EAS_COST=5000,KIDS=6,DAY0=12,DAY1=44;
+var testUntil=0;
+var GRIPES=["A viewer named Gladys saw it. Gladys has your address.","Forty complaints. All from the same man.","A child asked a question at dinner.","The Commissioner watched it twice to be sure.","Somebody's grandmother dropped a casserole."];
+function initFcc(){if(!S.fcc)S.fcc={from:S.day,kids:0,ks:-1,cc:false,eas:false,auto:false,bad:0,paid:0,log:[]}}
+function illegal(sh,start){return !!sh&&sh.genre==="alien"&&start<DAY1&&start+sh.len>DAY0}
+function letter(m){var f=S.fcc;f.log.unshift({d:S.day,m:m});f.log=f.log.slice(0,12);dirty.fcc=true}
+function nowMin(){return S.day*1440+S.minute}
+function isDark(ch){return !!ch.dark&&nowMin()<ch.dark}
+function grace(){return S.day<=S.fcc.from}
+function fccWatch(slot){
+  var f=S.fcc,total=0,n=0,off=0,kid=false,day=slot>=DAY0&&slot<DAY1,g=grace();
+  if(!day)return;
+  for(var i=0;i<S.channels.length;i++){
+    var ch=S.channels[i];if(isDark(ch))continue;
+    var sl=ch.slots[slot],sh=sl?S.lib[sl.s]:null;if(!sh)continue;
+    if(sh.genre==="cartoon")kid=true;
+    if(sh.genre!=="alien")continue;
+    var key=S.day*48+slot-sl.p;if(ch.fk===key)continue;ch.fk=key;
+    n++;f.bad++;if(g)continue;
+    ch.sk=(ch.sk||0)+1;ch.hit=true;
+    total+=Math.round(Math.max(250,ch.v*AD*3)*(1+0.5*(ch.sk-1))/10)*10;
+    if(ch.sk>=3){ch.sk=0;ch.dark=nowMin()+1440;off++}
+  }
+  if(kid&&f.ks!==S.day*48+slot){f.ks=S.day*48+slot;f.kids++;dirty.fcc=true}
+  if(!n)return;
+  if(g){if(!f.warned){f.warned=true;letter("Warning. Unspeakable aired in the daytime. Fines start tomorrow.");toast("FCC warning: no Unspeakable from 06:00 to 22:00")}return}
+  S.money-=total;f.paid+=total;
+  letter("Fined "+fmt(total)+" for "+n+" daytime Unspeakable airing"+(n>1?"s":"")+". "+pick(GRIPES)+(off?" "+off+" channel"+(off>1?"s":"")+" off the air for a day.":""));
+  toast(off?"FCC pulled "+off+" channel"+(off>1?"s":"")+" off the air. Fine "+fmt(total):"FCC fine "+fmt(total));
+}
+function fccWeek(){
+  var f=S.fcc,age=S.day-f.from;if(age<=0||age%7)return;
+  var miss=[],rev=0;S.channels.forEach(function(c){rev+=c.yrev;if(!c.hit)c.sk=0;c.hit=false});
+  if(f.kids<KIDS)miss.push("not enough cartoons");
+  if(!f.cc)miss.push("no captions");
+  if(!f.eas&&!f.auto)miss.push("no alert test");
+  if(!miss.length){letter("Inspection passed. The inspector seemed disappointed.");toast("FCC inspection passed")}
+  else if(age===7){letter("First inspection: "+miss.join(", ")+". Warning only. Next week it costs money.");toast("FCC inspection failed. Warning only")}
+  else{var c=Math.round(Math.max(300,rev*0.1)/10)*10*miss.length;S.money-=c;f.paid+=c;letter("Inspection failed: "+miss.join(", ")+". Fined "+fmt(c)+".");toast("FCC inspection failed. Fine "+fmt(c))}
+  f.kids=0;f.eas=false;f.bad=0;
+}
+function pullIllegal(){
+  var n=0;S.channels.forEach(function(ch){for(var i=0;i<48;i++){var sl=ch.slots[i];if(sl&&sl.p===0&&illegal(S.lib[sl.s],i)){clearAt(ch,i);n++}}});
+  return n;
+}
+function drawTest(x,w,h){
+  var c=["#d9d9d9","#d8d13a","#3fc4c4","#3fbf4d","#c24fc0","#cc4038","#3b53c4"];
+  c.forEach(function(k,i){x.fillStyle=k;x.fillRect(Math.floor(i*w/7),0,Math.ceil(w/7),h)});
+  x.fillStyle="#fff";x.fillRect(0,h*.36,w,h*.28);x.fillStyle="#2b2620";x.textAlign="center";x.font=(w/20)+"px sans-serif";
+  x.fillText("ALERT SYSTEM TEST",w/2,h*.48);x.font=(w/32)+"px sans-serif";x.fillText("This is only a test. Go back to your snacks.",w/2,h*.58);x.textAlign="left";
 }
 
 /* ---------- simulation ---------- */
@@ -346,7 +412,7 @@ function newDay(){
     else if(ch.auto==="rotate")autopilot(ch,true);
   });
   S.freeRefresh=true;refreshMarket();
-  toast("Day "+S.day+" begins. Upkeep "+fmt(up));
+  toast("Day "+S.day+" begins. Upkeep "+fmt(up));fccWeek();
   dirty.all=true;save();
 }
 var totalV=0;
@@ -355,9 +421,10 @@ function advance(st){
   for(var i=0;i<S.channels.length;i++){
     var ch=S.channels[i];
     if(ch.lastSlot!==slot){onSlotChange(ch,ch.lastSlot);ch.lastSlot=slot;dirty.sched=true}
-    var v=viewersFor(ch,slot,S.minute);ch.v=v;tv+=v;
+    var v=isDark(ch)?0:viewersFor(ch,slot,S.minute);ch.v=v;tv+=v;
     var r=ch.slots[slot]?v*AD/30*st:0;ch.rev+=r;inc+=r;
   }
+  fccWatch(slot);
   totalV=tv;S.money+=inc;S.lifetime+=inc;S.minute+=st;
 }
 function tick(dtMin){
@@ -504,12 +571,13 @@ $("toSched").onclick=function(){S.schedCh=S.tvCh;setView("sched")};
   c.addEventListener("touchend",function(e){if(y0===null)return;var dy=e.changedTouches[0].clientY-y0;if(Math.abs(dy)>30)flip(dy<0?1:-1);y0=null});
 })();
 function renderTV(){
-  var ch=S.channels[S.tvCh],i=curSlot(),sh=slotShow(ch,i);
+  var ch=S.channels[S.tvCh],i=curSlot(),dark=isDark(ch),sh=dark?null:slotShow(ch,i);
   $("osdNum").textContent="CH "+pad3(ch.num);
-  $("osdTitle").textContent=sh?showTitle(sh):"dead air";
+  $("osdTitle").textContent=sh?showTitle(sh):dark?"off the air by order of the FCC":"dead air";
   var nx=null;for(var k=i+1;k<48;k++){var s2=slotShow(ch,k);if(s2&&s2!==sh){nx=s2;break}}
   var html='<div class="big">'+esc(ch.name)+'</div><div class="sub">Theme: '+(ch.theme==="mixed"?"Mixed":GENRES[ch.theme].n)+'</div>';
   if(sh)html+='<div style="margin-top:6px"><span class="tag" style="background:'+GENRES[sh.genre].c+'">'+GENRES[sh.genre].n+'</span>'+esc(showTitle(sh))+'</div>';
+  else if(dark)html+='<div style="margin-top:6px" class="bad">The FCC pulled the plug. Back on in '+Math.ceil((ch.dark-nowMin())/60)+' hours.</div>';
   else html+='<div style="margin-top:6px" class="sub">Nothing scheduled. Static earns nothing.</div>';
   html+='<div class="sub" style="margin-top:6px">'+fmtV(ch.v)+' viewers now, earned '+fmt(ch.rev)+' today, '+fmt(ch.yrev)+' yesterday</div>';
   html+='<div class="sub">Up next: '+(nx?esc(showTitle(nx)):"nothing")+'</div>';
@@ -570,14 +638,15 @@ function renderSlots(){
     if(!sh)cls+=" dead";else if(sl.p>0)cls+=" cont";
     var t=sh?(sl.p>0?"continues":esc(showTitle(sh))):"dead air";
     var me=sh&&sl.p===0?lenTxt(sh.len)+", "+Math.round(sh.fresh*100)+"%":"";
-    h+='<div class="'+cls+'" data-i="'+i+'"><span class="t">'+hhmm(i*30)+'</span><span class="bar" style="'+(sh?"background:"+GENRES[sh.genre].c:"")+'"></span><span class="ti">'+t+'</span><span class="me">'+me+'</span></div>';
+    var no=sh&&sl.p===0&&illegal(sh,i);if(no)me="FCC fine";
+    h+='<div class="'+cls+'" data-i="'+i+'"><span class="t">'+hhmm(i*30)+'</span><span class="bar" style="'+(sh?"background:"+GENRES[sh.genre].c:"")+'"></span><span class="ti">'+t+'</span><span class="me'+(no?" bad":"")+'">'+me+'</span></div>';
   }
   $("slots").innerHTML=h;
 }
 $("slots").onclick=function(e){
   var r=e.target.closest(".slot");if(!r)return;
   var ch=schedChannel(),i=+r.dataset.i;
-  if(selShow&&S.lib[selShow])place(ch,S.lib[selShow],i);else clearAt(ch,i);
+  if(selShow&&S.lib[selShow]){var sw=S.lib[selShow];place(ch,sw,i);if(illegal(sw,Math.min(i,48-sw.len)))toast("The FCC will fine this. Unspeakable is legal 22:00 to 06:00")}else clearAt(ch,i);
   renderSlots();renderSchedHeader();save();
 };
 
@@ -639,7 +708,7 @@ function renderChannels(){
   var h="",slot=curSlot();
   for(var i=S.chPage*PAGE;i<Math.min(n,(S.chPage+1)*PAGE);i++){
     var ch=S.channels[i],sh=slotShow(ch,slot);
-    h+='<div class="chrow" data-i="'+i+'"><span class="n">'+pad3(ch.num)+'</span><span class="nm">'+esc(ch.name)+'<br><span class="sub">'+(sh?esc(showTitle(sh)):"dead air")+(ch.auto!=="off"?", autopilot "+ch.auto:"")+'</span></span><span class="vw">'+fmtV(ch.v)+'</span></div>';
+    h+='<div class="chrow" data-i="'+i+'"><span class="n">'+pad3(ch.num)+'</span><span class="nm">'+esc(ch.name)+'<br><span class="sub">'+(isDark(ch)?"off the air, FCC":sh?esc(showTitle(sh)):"dead air")+(ch.auto!=="off"?", autopilot "+ch.auto:"")+'</span></span><span class="vw">'+fmtV(ch.v)+'</span></div>';
   }
   $("chList").innerHTML=h;
 }
@@ -676,11 +745,34 @@ function drawWall(t){
   var slot=curSlot();
   wallCanvases.forEach(function(m){
     var ch=S.channels[+m.dataset.i];if(!ch)return;
-    var c=m.firstChild,x=c.getContext("2d"),sh=slotShow(ch,slot);
+    var c=m.firstChild,x=c.getContext("2d"),sh=isDark(ch)?null:slotShow(ch,slot);
     drawScreen(x,c.width,c.height,sh,t,ch);
     m.lastChild.textContent=pad3(ch.num)+" "+(sh?showTitle(sh):"dead air")+", "+fmtV(ch.v);
   });
 }
+
+/* FCC */
+function renderFcc(){
+  var f=S.fcc,left=7-((S.day-f.from)%7),now=0;S.channels.forEach(function(ch){for(var i=0;i<48;i++){var sl=ch.slots[i];if(sl&&sl.p===0&&illegal(S.lib[sl.s],i))now++}});
+  $("fWeek").textContent="Next inspection in "+left+" day"+(left>1?"s":"")+". Fines paid so far "+fmt(f.paid)+".";
+  function row(t,d,ok,st,btn){return '<div class="frow"><div class="i"><div>'+t+'</div><div class="sub">'+d+'</div><div class="'+(ok?"ok":"bad")+'">'+st+'</div></div>'+(btn||"")+'</div>'}
+  function b(id,t,dis){return '<button class="go" id="'+id+'"'+(dis?" disabled":"")+'>'+t+'</button>'}
+  $("fRules").innerHTML=
+    row("Unspeakable hours","Legal from 22:00 to 06:00 only. Three strikes takes a channel off the air for a day.",!now,now?now+" illegal on the schedule":"Schedule is clean")+
+    row("Cartoons for the kids","Air 3 hours a week between 06:00 and 22:00, on any channel.",f.kids>=KIDS,Math.min(f.kids,KIDS)/2+" of 3 hours")+
+    row("Captions","One caption machine covers every channel.",f.cc,f.cc?"Installed":"Missing",f.cc?"":b("fCc","Buy "+fmt(CC_COST),S.money<CC_COST))+
+    row("Alert test","Run one test every week. The auto tester does it for you.",f.eas||f.auto,f.auto?"Automatic":f.eas?"Done this week":"Not done",f.auto?"":'<div style="display:grid;gap:6px">'+(f.eas?"":b("fEas","Run test"))+'<button id="fAuto"'+(S.money<EAS_COST?" disabled":"")+'>Auto '+fmt(EAS_COST)+'</button></div>');
+  $("fPull").disabled=!now;
+  $("fLog").innerHTML=f.log.length?f.log.map(function(l){return '<div class="let"><span class="sub">Day '+l.d+'</span> '+esc(l.m)+'</div>'}).join(""):'<div class="hint">No letters yet. Enjoy it.</div>';
+}
+$("fRules").onclick=function(e){
+  var f=S.fcc,id=(e.target.closest("button")||{}).id;if(!id)return;
+  if(id==="fCc"&&!f.cc&&S.money>=CC_COST){S.money-=CC_COST;f.cc=true;toast("Captions on every channel")}
+  else if(id==="fAuto"&&!f.auto&&S.money>=EAS_COST){S.money-=EAS_COST;f.auto=true;toast("Alert tests run themselves now")}
+  else if(id==="fEas"&&!f.eas){f.eas=true;testUntil=performance.now()+5000;toast("Alert test sent to every channel");save();setView("tv");return}
+  render();renderFcc();save();
+};
+$("fPull").onclick=function(){var n=pullIllegal();toast("Pulled "+n+" illegal show"+(n===1?"":"s"));dirty.all=true;render();save()};
 
 function render(){
   renderTop();
@@ -689,6 +781,7 @@ function render(){
   if(view==="market"&&dirty.all)renderMarket();
   if(view==="chan")renderChannels();
   if(view==="studio"&&dirty.all)renderStudio();
+  if(view==="fcc"&&dirty.all)renderFcc();
   dirty.all=false;dirty.sched=false;
 }
 
@@ -698,13 +791,14 @@ function loop(now){
   var dt=Math.min(0.25,(now-last)/1000);last=now;frame++;
   if(S.speed>0)tick(dt*S.speed*5);
   var t=now/1000;
-  if(view==="tv"){var ch=S.channels[S.tvCh];drawScreen(tvX,640,360,slotShow(ch,curSlot()),t,ch)}
+  if(view==="tv"){var ch=S.channels[S.tvCh];if(now<testUntil)drawTest(tvX,640,360);else drawScreen(tvX,640,360,isDark(ch)?null:slotShow(ch,curSlot()),t,ch)}
   if(view==="studio"&&S.studio&&frame%2===0)drawWall(t);
   uiAcc+=dt;saveAcc+=dt;
   if(uiAcc>0.5){uiAcc=0;
     renderTop();
     if(view==="tv")renderTV();
     if(view==="chan")renderChannels();
+    if(view==="fcc"&&(S.speed||dirty.fcc)){renderFcc();dirty.fcc=false}
     if(view==="market")$("offers").querySelectorAll("button").forEach(function(b){var sh=S.market[+b.dataset.i];if(sh)b.disabled=S.money<sh.cost});
     if(view==="studio"&&!S.studio&&$("buyStudio"))$("buyStudio").disabled=S.money<STUDIO_COST;
     if(view==="sched"&&dirty.sched){renderSlots();renderLib();dirty.sched=false}

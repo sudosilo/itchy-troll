@@ -70,7 +70,7 @@ h3{margin:4px 0;font-size:15px}
 <div id="scrim"></div>
 <div id="drawer">
   <div class="dhead"><h3>Muster setup</h3><button id="closeBtn">Close</button></div>
-  <div class="muted">Bronze Age, open frontier. Red marches from the left edge and must get 35% of its army off the right edge. Blue must stop it. Three mountain passes and a river with one bridge and two fords.</div>
+  <div class="muted">Bronze Age into black powder, open frontier. Red marches from the left edge and must get 35% of its army off the right edge. Blue must stop it. Three mountain passes and a river with one bridge and two fords.</div>
   <div class="panel">
     <h3>Battle</h3>
     <div class="row">
@@ -120,7 +120,9 @@ var UNITS = {
   spear:   { n: "Spearmen",    cost: 2, speed: 1, melee: 3, armor: 3, range: 0, fire: 0,    stealth: 0,  morale: 70, charge: 2 },
   archer:  { n: "Archers",     cost: 3, speed: 1, melee: 1, armor: 1, range: 6, fire: 0.15, stealth: 2,  morale: 55, charge: 0 },
   skirm:   { n: "Skirmishers", cost: 2, speed: 2, melee: 2, armor: 1, range: 3, fire: 0.25, stealth: 4,  morale: 50, charge: 1 },
-  chariot: { n: "Chariots",    cost: 8, speed: 3, melee: 5, armor: 2, range: 0, fire: 0,    stealth: -4, morale: 65, charge: 6 }
+  chariot: { n: "Chariots",    cost: 8, speed: 3, melee: 5, armor: 2, range: 0, fire: 0,    stealth: -4, morale: 65, charge: 6 },
+  // GREEN PHONE EDIT: muskets fire every other turn, ignore half of armor, and shake morale
+  musket:  { n: "Musketeers",  cost: 4, speed: 1, melee: 2, armor: 1, range: 4, fire: 0.45, stealth: 0,  morale: 60, charge: 1, reload: 2, pierce: true, acc: -1 }
 };
 var SKILLS = {
   levy:    { n: "Levy",    mod: -2, morale: -15, mult: 0.7 },
@@ -129,7 +131,7 @@ var SKILLS = {
 };
 var STANCES = ["hold", "hide", "advance", "move", "attack"];
 var CONDS = ["enemyWithin", "strengthBelow", "signal", "turn", "friendState", "spotted"];
-var ACTIONS = ["attack", "charge", "hold", "advance", "move", "fallback", "hide", "signal"];
+var ACTIONS = ["attack", "charge", "hold", "advance", "move", "fallback", "hide", "signal", "divide"];
 var FSTATES = ["engaged", "fallingback", "routed", "dead"];
 var SIGNALS = ["A", "B", "C", "D"];
 
@@ -218,6 +220,7 @@ function cleanRule(r, names) {
     out.if.state = FSTATES.indexOf(c.state) >= 0 ? c.state : "fallingback";
   }
   if (a.type === "signal") out.then.s = SIGNALS.indexOf(a.s) >= 0 ? a.s : "A";
+  if (a.type === "divide") out.then.n = clampInt(a.n, 2, 4, 2);
   return out;
 }
 function clampInt(v, lo, hi, d) { v = Math.round(Number(v)); if (!isFinite(v)) v = d; return Math.max(lo, Math.min(hi, v)); }
@@ -265,7 +268,8 @@ var BUILTIN = {
     { name: "Vanguard", type: "spear", skill: "trained", count: 200, x: 7, y: 23, stance: "advance", fallback: [3, 23], rules: [
       { if: { type: "strengthBelow", n: 35 }, then: { type: "signal", s: "A" } },
       { if: { type: "strengthBelow", n: 35 }, then: { type: "fallback" } } ] },
-    { name: "Bowmen", type: "archer", skill: "trained", count: 100, x: 4, y: 24, stance: "advance", fallback: [1, 24], rules: [
+    { name: "Musket Line", type: "musket", skill: "trained", count: 30, x: 6, y: 25, stance: "advance", rules: [] },
+    { name: "Bowmen", type: "archer", skill: "trained", count: 60, x: 4, y: 24, stance: "advance", fallback: [1, 24], rules: [
       { if: { type: "signal", s: "A" }, then: { type: "fallback" } } ] },
     { name: "Runners", type: "skirm", skill: "trained", count: 80, x: 8, y: 21, stance: "advance", rules: [
       { if: { type: "enemyWithin", n: 3 }, then: { type: "attack" } } ] },
@@ -280,7 +284,8 @@ var BUILTIN = {
     { name: "Shield Wall", type: "spear", skill: "trained", count: 200, x: 66, y: 23, stance: "hold", fallback: [72, 23], rules: [
       { if: { type: "strengthBelow", n: 85 }, then: { type: "signal", s: "A" } },
       { if: { type: "strengthBelow", n: 65 }, then: { type: "fallback" } } ] },
-    { name: "Ridge Bows", type: "archer", skill: "trained", count: 80, x: 42, y: 20, stance: "hold", rules: [] },
+    { name: "Ridge Bows", type: "archer", skill: "trained", count: 50, x: 42, y: 20, stance: "hold", rules: [] },
+    { name: "Bridge Muskets", type: "musket", skill: "trained", count: 25, x: 67, y: 22, stance: "hold", rules: [] },
     { name: "Pass Lurkers", type: "skirm", skill: "trained", count: 70, x: 38, y: 22, stance: "hide", rules: [
       { if: { type: "enemyWithin", n: 2 }, then: { type: "attack" } } ] },
     { name: "Hidden Chariots", type: "chariot", skill: "trained", count: 25, x: 68, y: 30, stance: "hide", rules: [
@@ -328,7 +333,7 @@ function makeSim(planA, planB, opts) {
       sim.groups.push({ id: id++, side: pr[0], name: g.name, type: g.type, skill: g.skill, count: g.count, start: g.count,
         x: g.x, y: g.y, mode: g.stance, hidden: g.stance === "hide", waypoint: g.waypoint, fallback: g.fallback,
         rules: g.rules.map(function (r) { return { if: r.if, then: r.then, fired: false }; }),
-        morale: u.morale + s.morale, maxMorale: u.morale + s.morale, state: "ok", moved: false, chargeReady: true, loss: 0, shock: 0, cost: groupCost(g) });
+        morale: u.morale + s.morale, maxMorale: u.morale + s.morale, state: "ok", moved: false, chargeReady: true, loss: 0, shock: 0, reload: 0, cost: groupCost(g) });
     });
   });
   sim.startA = sum(sim.groups, "A"); sim.startB = sum(sim.groups, "B");
@@ -371,11 +376,35 @@ function condTrue(sim, g, c) {
   }
   return false;
 }
+// GREEN PHONE EDIT: a group breaks into divisions mid-battle; the extra divisions swing wide to flank
+function divideGroup(sim, g, n) {
+  if (g.count < n * 10) return;
+  var each = Math.floor(g.count / n), taken = {};
+  sim.groups.forEach(function (o) { if (active(o)) taken[o.x + "," + o.y] = 1; });
+  var made = [];
+  for (var k = 1; k < n; k++) {
+    var dir = k % 2 ? -1 : 1, spot = null;
+    for (var rad = 1; rad <= 4 && !spot; rad++) {
+      var cand = [[g.x, g.y + dir * rad], [g.x - 1, g.y + dir * rad], [g.x + 1, g.y + dir * rad]];
+      for (var c = 0; c < cand.length; c++) { var p = cand[c]; if (inb(p[0], p[1]) && costFor(cls(g), p[0], p[1]) < Infinity && !taken[p[0] + "," + p[1]]) { spot = p; break; } }
+    }
+    if (!spot) spot = [g.x, g.y];
+    taken[spot[0] + "," + spot[1]] = 1;
+    var d = {}; for (var key in g) d[key] = g[key];
+    d.id = sim.groups.length; d.name = (g.name.slice(0, 18) + " div " + (k + 1)); d.count = each; d.start = each; d.x = spot[0]; d.y = spot[1]; d.px = spot[0]; d.py = spot[1];
+    d.rules = g.rules.map(function (r) { return { if: r.if, then: r.then, fired: r.fired || r.then.type === "divide" }; });
+    d.mode = g.mode === "hold" || g.mode === "hide" ? g.mode : "flank"; d.flankDir = dir; d.cost = 0;
+    sim.groups.push(d); made.push(d);
+  }
+  g.count -= each * (n - 1); g.start = Math.max(g.count, Math.round(g.start - each * (n - 1)));
+  log(sim, side(g) + g.name + " breaks into " + n + " divisions" + (made.length && made[0].mode === "flank" ? ", flankers swing wide" : ""));
+}
 function doAction(sim, g, a) {
   var tag = (g.side === "A" ? "Red " : "Blue ") + g.name;
   if (a.type === "signal") { if (!sim.signals[g.side][a.s]) { sim.signals[g.side][a.s] = true; log(sim, tag + " sends signal " + a.s); } return; }
   if (a.type === "fallback") { g.mode = "fallback"; g.state = "fallingback"; g.hidden = false; log(sim, tag + " falls back"); return; }
   if (a.type === "hide") { g.mode = "hide"; log(sim, tag + " goes to ground"); return; }
+  if (a.type === "divide") { divideGroup(sim, g, a.n || 2); return; }
   if (a.type === "charge") g.chargeReady = true;
   g.mode = a.type;
   if (g.state === "fallingback") g.state = "ok";
@@ -421,6 +450,15 @@ function tick(sim) {
         target = [[e.x, e.y]]; key = "e" + e.id + "@" + e.x + "," + e.y;
       } else if (g.side === "A") { target = exitTiles(); key = "exit"; }
       else return;
+    }
+    else if (mode === "flank") {
+      var fe = nearest(g, vis);
+      if (!fe) { if (g.side === "A") { target = exitTiles(); key = "exit"; } else return; }
+      else {
+        var ty = Math.max(0, Math.min(H - 1, fe.y + (g.flankDir || 1) * 5)), tx = fe.x;
+        if (cheb(g, fe) <= 3 || (Math.abs(g.x - tx) <= 1 && Math.abs(g.y - ty) <= 1) || costFor(cls(g), tx, ty) === Infinity) { g.mode = "attack"; target = [[fe.x, fe.y]]; key = "e" + fe.id + "@" + fe.x + "," + fe.y; stopAt = u.range > 0 ? u.range : 1; if (cheb(g, fe) <= stopAt) return; }
+        else { target = [[tx, ty]]; key = "eF" + tx + "," + ty; }
+      }
     }
     else if (mode === "advance") {
       var ne = nearest(g, vis);
@@ -476,13 +514,15 @@ function tick(sim) {
     var tgts = visibleEnemies(sim, g).filter(function (e) { var d = cheb(g, e); return d > 1 && d <= u.range; });
     var t = nearest(g, tgts);
     if (!t) return;
+    if (u.reload) { if (g.reload > 0) { g.reload--; return; } g.reload = u.reload - 1; }
     var r = d20(sim), d = cheb(g, t), hi = ter(g.x, g.y).high && !ter(t.x, t.y).high ? 2 : 0;
-    var p = (r + skillMod(sim, g) + hi + 6 - UNITS[t.type].armor * 2 - Math.max(0, ter(t.x, t.y).cover) / 2) / 20;
+    var p = (r + skillMod(sim, g) + (u.acc || 0) + hi + 6 - UNITS[t.type].armor * (u.pierce ? 1 : 2) - Math.max(0, ter(t.x, t.y).cover) / 2) / 20;
     p = Math.max(0.05, Math.min(0.95, p));
     var cas = Math.round(g.count * u.fire * p * (d > u.range / 2 ? 0.6 : 1));
     t.loss += cas;
+    if (u.pierce) t.shock += 3;
     if (g.hidden) { reveal(sim, g, "ambush volley"); t.shock += 15; }
-    sim.fx.push({ k: "shot", x1: g.x, y1: g.y, x2: t.x, y2: t.y, side: g.side, n: cas });
+    sim.fx.push({ k: "shot", x1: g.x, y1: g.y, x2: t.x, y2: t.y, side: g.side, n: cas, gun: !!u.pierce });
     log(sim, side(g) + g.name + " volley at " + t.name + " d20=" + r + (hi ? " +high ground" : "") + ": " + cas + " down");
   });
 
@@ -574,12 +614,13 @@ function buildPrompt(s, h, guidance) {
     "UNITS (cost per soldier):\n" + units,
     "SKILL tiers: levy (rolls -2, morale -15, cost x0.7), trained (normal), veteran (rolls +2, morale +15, cost x1.5).",
     "",
+    "Musketeers fire every other turn, count only half of target armor, and shake morale with each volley.",
     "MECHANICS: each turn runs orders, movement, spotting, ranged fire, melee, morale. Ranged units fire at the nearest visible enemy 2..range tiles away. Hidden groups stay invisible until spotted: each enemy within 8 tiles rolls d20 + skill - distance/2 against 10 + stealth + terrain cover + skill (-4 if the hidden group moved). A hidden group that attacks gets +4 and shocks the target's morale. Melee happens between adjacent groups. Losses drain morale; at morale 25 a group routs and flees to its own edge, taking double losses. Charge mode adds the charge bonus on first contact. Being attacked by two groups at once hurts morale. Total score: winning with fewer points is better.",
     "",
     "ORDERS: each group has a starting stance and up to 4 rules. Every turn, each unfired rule whose condition is true fires once, in order.",
     "Stances: hold, hide, advance (Red: march for x=79, fight what blocks; Blue: close on nearest enemy), move (go to waypoint), attack (close on nearest visible enemy).",
     "Conditions: {\"type\":\"enemyWithin\",\"n\":tiles}, {\"type\":\"strengthBelow\",\"n\":percent}, {\"type\":\"signal\",\"s\":\"A\"|\"B\"|\"C\"|\"D\"}, {\"type\":\"turn\",\"n\":turn}, {\"type\":\"friendState\",\"group\":\"exact friendly group name\",\"state\":\"engaged\"|\"fallingback\"|\"routed\"|\"dead\"}, {\"type\":\"spotted\"}.",
-    "Actions: {\"type\":\"attack\"}, {\"type\":\"charge\"}, {\"type\":\"hold\"}, {\"type\":\"advance\"}, {\"type\":\"move\"} (to waypoint), {\"type\":\"fallback\"} (to fallback point), {\"type\":\"hide\"}, {\"type\":\"signal\",\"s\":\"A\"} (signals are shared by your whole side).",
+    "Actions: {\"type\":\"attack\"}, {\"type\":\"charge\"}, {\"type\":\"hold\"}, {\"type\":\"advance\"}, {\"type\":\"move\"} (to waypoint), {\"type\":\"fallback\"} (to fallback point), {\"type\":\"hide\"}, {\"type\":\"signal\",\"s\":\"A\"} (signals are shared by your whole side), {\"type\":\"divide\",\"n\":2..4} (the group breaks into n divisions mid-battle and the extra divisions swing wide to flank).",
     "",
     "COMMANDER'S GUIDANCE FROM YOUR HUMAN: " + (guidance && guidance.trim() ? guidance.trim() : "(none, use your own judgment)"),
     "",
@@ -696,6 +737,12 @@ if (typeof document !== "undefined") (function () {
     });
     if (S.sim && S.sim.fx) S.sim.fx.forEach(function (f) {
       var a = Math.max(0, 1 - t);
+      if (f.k === "shot" && f.gun) {
+        var smx = sx(f.x1) + z / 2, smy = sy(f.y1) + z / 2;
+        cx.globalAlpha = 0.55 * a; cx.fillStyle = "#bdbab2";
+        for (var pf = 0; pf < 4; pf++) { cx.beginPath(); cx.arc(smx + Math.cos(pf * 1.7) * z * 0.35 * (0.6 + t), smy - z * 0.25 * t + Math.sin(pf * 1.7) * z * 0.25, z * (0.3 + 0.25 * t), 0, 7); cx.fill(); }
+        cx.globalAlpha = 1;
+      }
       if (f.k === "shot") {
         var x1 = sx(f.x1) + z / 2, y1 = sy(f.y1) + z / 2, x2 = sx(f.x2) + z / 2, y2 = sy(f.y2) + z / 2;
         var p = Math.min(1, t * 1.6), hx = x1 + (x2 - x1) * p, hy = y1 + (y2 - y1) * p, ang = Math.atan2(y2 - y1, x2 - x1), L = Math.max(6, z * 0.6);
@@ -757,6 +804,10 @@ if (typeof document !== "undefined") (function () {
       cx.moveTo(x - 0.45 * s + Math.cos(-1.05) * 0.9 * s, y + Math.sin(-1.05) * 0.9 * s); cx.lineTo(x - 0.45 * s + Math.cos(1.05) * 0.9 * s, y + Math.sin(1.05) * 0.9 * s);
       cx.moveTo(x - 0.1 * s, y); cx.lineTo(x + 0.85 * s, y); cx.stroke();
       cx.beginPath(); cx.moveTo(x + 0.95 * s, y); cx.lineTo(x + 0.6 * s, y - 0.25 * s); cx.lineTo(x + 0.6 * s, y + 0.25 * s); cx.closePath(); cx.fill();
+    } else if (type === "musket") {
+      cx.moveTo(x - 0.95 * s, y + 0.55 * s); cx.lineTo(x + 0.95 * s, y - 0.55 * s); cx.stroke();
+      cx.beginPath(); cx.moveTo(x - 0.95 * s, y + 0.55 * s); cx.lineTo(x - 0.55 * s, y + 0.75 * s); cx.lineTo(x - 0.35 * s, y + 0.2 * s); cx.closePath(); cx.fill();
+      cx.beginPath(); cx.arc(x + 0.15 * s, y + 0.1 * s, 0.14 * s, 0, 7); cx.fill();
     } else if (type === "skirm") {
       cx.moveTo(x - 0.75 * s, y + 0.75 * s); cx.lineTo(x + 0.7 * s, y - 0.7 * s); cx.moveTo(x + 0.75 * s, y + 0.75 * s); cx.lineTo(x - 0.7 * s, y - 0.7 * s); cx.stroke();
       [[1, -1], [-1, -1]].forEach(function (d) { cx.beginPath(); cx.moveTo(x + d[0] * 0.95 * s, y + d[1] * 0.95 * s); cx.lineTo(x + d[0] * 0.55 * s, y + d[1] * 0.8 * s); cx.lineTo(x + d[0] * 0.8 * s, y + d[1] * 0.55 * s); cx.closePath(); cx.fill(); });
@@ -920,8 +971,9 @@ if (typeof document !== "undefined") (function () {
         if (c.type === "enemyWithin" || c.type === "strengthBelow" || c.type === "turn") html += '<input type="number" data-c="n" value="' + (c.n == null ? 3 : c.n) + '">';
         if (c.type === "signal") html += '<select data-c="s">' + opt(SIGNALS, c.s) + "</select>";
         if (c.type === "friendState") html += '<select data-c="group">' + opt(names, c.group) + '</select><select data-c="state">' + opt(FSTATES, c.state, ["engaged", "falling back", "routed", "destroyed"]) + "</select>";
-        html += ' then <select data-t="type">' + opt(ACTIONS, a.type, ["attack", "charge", "hold", "advance", "move to waypoint", "fall back", "hide", "send signal"]) + "</select>";
+        html += ' then <select data-t="type">' + opt(ACTIONS, a.type, ["attack", "charge", "hold", "advance", "move to waypoint", "fall back", "hide", "send signal", "break into divisions"]) + "</select>";
         if (a.type === "signal") html += '<select data-t="s">' + opt(SIGNALS, a.s) + "</select>";
+        if (a.type === "divide") html += '<select data-t="n">' + opt([2, 3, 4], a.n || 2) + "</select>";
         html += '<button class="small" data-a="delrule">x</button></div>';
       });
       if ((g.rules || []).length < 4) html += '<button class="small" data-a="addrule">Add rule</button>';
@@ -958,7 +1010,7 @@ if (typeof document !== "undefined") (function () {
         r.if[el.dataset.c] = el.dataset.c === "n" ? Number(el.value) : el.value;
         if (el.dataset.c === "type") { var t = el.value; r.if = { type: t }; if (t === "enemyWithin") r.if.n = 3; if (t === "strengthBelow") r.if.n = 50; if (t === "turn") r.if.n = 10; if (t === "signal") r.if.s = "A"; if (t === "friendState") { r.if.group = plan.groups[0].name; r.if.state = "fallingback"; } }
       }
-      if (el.dataset.t) { r.then[el.dataset.t] = el.value; if (el.dataset.t === "type") r.then = el.value === "signal" ? { type: "signal", s: "A" } : { type: el.value }; }
+      if (el.dataset.t) { r.then[el.dataset.t] = el.dataset.t === "n" ? Number(el.value) : el.value; if (el.dataset.t === "type") r.then = el.value === "signal" ? { type: "signal", s: "A" } : el.value === "divide" ? { type: "divide", n: 2 } : { type: el.value }; }
     }
     save(); renderSide(); draw();
   });
@@ -1054,7 +1106,19 @@ if (typeof document !== "undefined") (function () {
   }
 
   // ----- battle -----
-  function readyPlans() { return { A: sanitizePlan(S.plans.A, "A", S.h.A), B: sanitizePlan(S.plans.B, "B", S.h.B) }; }
+  // GREEN PHONE EDIT: a built-in commander sometimes breaks its big groups into divisions, decided by the seed
+  function vary(plan, s, sd) {
+    var rng = mulberry32(sd * 7919 + (s === "A" ? 11 : 23)), out = deep(plan);
+    out.groups.forEach(function (g) {
+      var has = (g.rules || []).some(function (r) { return r.then.type === "divide"; });
+      if (g.count >= 80 && !has && (g.rules || []).length < 4 && rng() < 0.3) g.rules.unshift({ if: { type: "enemyWithin", n: 5 + Math.floor(rng() * 4) }, then: { type: "divide", n: 2 + Math.floor(rng() * 2) } });
+    });
+    return out;
+  }
+  function readyPlans(sd) {
+    sd = sd || seed();
+    return { A: sanitizePlan(S.ctrl.A === "builtin" ? vary(S.plans.A, "A", sd) : S.plans.A, "A", S.h.A), B: sanitizePlan(S.ctrl.B === "builtin" ? vary(S.plans.B, "B", sd) : S.plans.B, "B", S.h.B) };
+  }
   function seed() { return clampInt($("seed").value, 1, 999999, 1); }
   function startSim() { var p = readyPlans(); S.sim = makeSim(p.A, p.B, { seed: seed(), hA: S.h.A, hB: S.h.B }); S.sel = null; S.tapMode = null; hint(""); }
   function resetSim() { stop(); S.sim = null; status("Drag to look around, pinch to zoom. Open the menu to set up armies."); renderLog(); draw(); }
@@ -1101,7 +1165,7 @@ if (typeof document !== "undefined") (function () {
     S.batching = true;
     (function chunk() {
       var t0 = Date.now();
-      while (i < N && Date.now() - t0 < 60) { var sm = runFull(p.A, p.B, { seed: s0 + i, hA: S.h.A, hB: S.h.B }); if (sm.winner === "A") a++; ex += Math.min(1, sm.exited / sm.goal); turns += sm.turn; i++; }
+      while (i < N && Date.now() - t0 < 60) { p = readyPlans(s0 + i); var sm = runFull(p.A, p.B, { seed: s0 + i, hA: S.h.A, hB: S.h.B }); if (sm.winner === "A") a++; ex += Math.min(1, sm.exited / sm.goal); turns += sm.turn; i++; }
       if (i < N) { status("Running seeds... " + i + "/" + N); setTimeout(chunk, 0); return; }
       S.batching = false;
       status("100 seeds from " + s0 + ": <span class=redt>Red wins " + a + "%</span>, <span class=bluet>Blue wins " + (N - a) + "%</span>. Red reached " + Math.round(ex / N * 100) + "% of its goal on average over " + Math.round(turns / N) + " turns. Red " + planCost(p.A) + " pts, Blue " + planCost(p.B) + " pts.");

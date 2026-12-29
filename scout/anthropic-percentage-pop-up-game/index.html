@@ -50,6 +50,15 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
 @media (max-width:420px){.toast .v{padding:9px 11px;font-size:.8rem}.toast .t{font-size:.95rem}}
 
+/* GREEN PHONE EDIT: December and November switch, calendar tile */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.modes button{border-radius:14px;padding:9px 8px;font-size:.88rem;line-height:1.25;color:var(--muted)}
+.modes small{display:block;font-weight:400;font-size:.74rem;margin-top:2px}
+.modes button[aria-pressed=true]{border-color:var(--accent);color:var(--ink)}
+.cal{flex:none;width:46px;border-radius:9px;overflow:hidden;text-align:center;background:var(--ink);color:var(--bg);font-family:var(--mono)}
+.cal i{display:block;font-style:normal;font-size:.62rem;background:var(--accent);color:#1a1a19;font-weight:500;padding:2px 0}
+.cal b{display:block;font-size:1.05rem;font-weight:500;padding:4px 0 5px}
+
 /* GREEN PHONE EDIT: reskin the creator seal to match this site. Scoped to the
    container id so it wins over the drop-in block styles and leaves them alone. */
 #mtgSealContainer{margin-top:6px}
@@ -82,7 +91,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <body>
 <div class="wrap">
   <h1>Anthropic Percentage Pop-up Game</h1>
-  <p class="sub">60 second typing test. Type it or use voice-to-text. A usage banner lands right where you're typing, and anything you type or dictate while it's up goes nowhere. They start the second the page opens and never stop. The clock keeps running.</p>
+  <p class="sub" id="intro"></p>
+  <!-- GREEN PHONE EDIT: pick how badly you want to be interrupted -->
+  <div class="modes">
+    <button id="mDec" type="button">December 2026<small>They chilled out</small></button>
+    <button id="mNov" type="button">November 2026<small>The bad old days</small></button>
+  </div>
   <div class="stats">
     <div class="stat"><b id="wpm">0</b><span>WPM</span></div>
     <div class="stat"><b id="acc">100%</b><span>Accuracy</span></div>
@@ -99,7 +113,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <span class="sub" id="count">0 pop-ups served</span>
   </div>
   <div class="result" id="result" hidden><span id="rtext"></span></div>
-  <p class="sub fine">A fan-made protest game about pop-up messages. Not made by or affiliated with Anthropic.</p>
+  <p class="sub fine">A fan-made game about pop-up messages. It started as a protest. Things improved. Not made by or affiliated with Anthropic.</p>
   <!-- GREEN PHONE EDIT: seal lands here inside the column instead of a full width bar -->
   <div id="mtgSealContainer"></div>
 </div>
@@ -107,6 +121,14 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script>
 var TEXT="You sat down to do one thing. A banner slid up to tell you a number you did not ask for. You closed it and lost the sentence you were holding. For a neurodivergent brain every pop-up is a small act of violence against focus, and climbing back into the work takes far longer than tapping the X. Ninety percent of a good morning can vanish this way, one percentage at a time. People who would have been perfectly happy end up drained and furious at a screen they pay for. Software should wait to be asked. Put the meter in settings, give people a toggle, and let them work. ";
 TEXT=TEXT+TEXT;
+// GREEN PHONE EDIT: two modes. November is the original game, December is the calm one.
+var NOVTEXT=TEXT;
+var DECTEXT="You sat down to do one thing, and then you did it. Nobody slid up from the bottom of the screen to discuss percentages. It was a little eerie. You kept one thumb ready just in case. In November the banners came in packs, like geese. Now one wanders over, says something odd, and leaves on its own. You are not sure who taught it manners. You had a whole speech prepared about this, and now you have nowhere to put it. The speech was very good. Maybe you can use it on a printer. ";
+DECTEXT=DECTEXT+DECTEXT;
+var MODE="dec",quick=0,left=0,flashed=false,best={dec:0,nov:0};
+try{best.dec=+localStorage.getItem("ppg-best-dec")||0;best.nov=+localStorage.getItem("ppg-best-nov")||0;if(localStorage.getItem("ppg-mode")==="nov")MODE="nov"}catch(e){}
+TEXT=MODE==="nov"?NOVTEXT:DECTEXT;
+function same(a,b){return !!a&&!!b&&a.toLowerCase()===b.toLowerCase()}
 var finalTxt="",finalWpm=0,opened=Date.now(),LEN=60,started=0,ended=false,typed="",served=0,blockedAt=0,lost=0,eaten=0,timer=null,nagT=null,usage=85,battery=27;
 var $=function(id){return document.getElementById(id)};
 var inp=$("type");
@@ -389,11 +411,64 @@ var nags=[
  function(){return ["Your words per minute are "+$("wpm").textContent,"Down "+pct(rnd(5,40))+" since the last banner."]}
 ];
 
+// GREEN PHONE EDIT: the reformed banners. Third value is the button label.
+var CHILL=[
+ ["Sorry, is this a bad time?","I can come back. I will come back."],
+ ["Quick question, no rush","There is no question. I panicked.","Breathe"],
+ ["I was going to show you a pop-up","But you looked busy. Never mind.","Smooth"],
+ ["This pop-up has been to therapy","We are working on boundaries.","Proud of you"],
+ ["You've used some of your weekly limit","Let's not get hung up on numbers."],
+ ["My November self would have sent five of these","I sent one. Please notice.","Noticed"],
+ ["Nice typing","That's it. That's the whole banner.","Thanks"],
+ ["This banner is 0% urgent","It could have been an email. It could have been nothing.","Agreed"],
+ ["Do you want fewer pop-ups?","I made a pop-up to ask.","Yes"],
+ ["You have been unsubscribed","This is the first of zero messages.","Hmm"],
+ ["I used to be 90% of your problem","Now it's mostly the printer.","True"],
+ ["I'm giving you space","Technically I'm on your keyboard. Baby steps.","Shoo"],
+ ["Your meter is doing fine","It says hi. It has stopped yelling.","Hi, meter"],
+ ["I brought you a percentage","It's 40%. I don't know of what. Keep it.","Keep it"],
+ ["Please rate your interruption","Trick question. You're busy.","5 stars"],
+ ["I practiced this in the mirror","Then I forgot what it was.","Classic"]
+];
+var deck=[];
+function chillNag(){
+  if(Math.random()<.2){var f=factNag();return [f[0],"No reason. I just like that one.","Neat"]}
+  if(!deck.length)deck=CHILL.slice().sort(function(){return Math.random()-.5});
+  return deck.pop();
+}
+function calNag(){
+  var d=new Date(),dec=new Date(2026,11,1);if(d<dec)d=dec;
+  var m=d.toLocaleString("en-US",{month:"long"}),y=d.getFullYear();
+  return {0:"Hey, it's "+m+" "+y,1:"These pop-ups aren't nearly as bad as they were in November 2026.",2:"Nice",cal:[m.slice(0,3).toUpperCase(),y]};
+}
+function flashback(){
+  flashed=true;
+  nag(["You've used 91% of your weekly limit","NOVEMBER FLASHBACK","Whoa"]);
+  nag(["You've used 92% of your weekly limit","IT'S HAPPENING AGAIN","Whoa"]);
+  nag(["You've used 93% of your weekly limit","Sorry. Sorry. Old habits. One tap clears us all.","Whoa"]);
+}
+// Closing within 1.5 seconds in December hands the lost time back.
+function unblock(byHand){
+  if(blocked()||!blockedAt)return;
+  var ms=Date.now()-blockedAt;blockedAt=0;
+  if(MODE==="dec"&&!started)return;
+  if(MODE==="dec"&&!ended&&byHand&&ms<1500){started+=ms;quick++}else lost+=ms/1000;
+  tally();
+}
+function tally(){$("count").textContent=served+(served===1?" pop-up":" pop-ups")+" served"+(quick?", "+quick+" quick "+(quick===1?"close":"closes"):"")}
+function closeBox(box,byHand){
+  if(!box.parentNode)return;
+  if(MODE==="dec"){$("stack").textContent="";if(!byHand)left++}else box.remove();
+  unblock(byHand);
+  if(!ended&&byHand)inp.focus();
+}
+
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function curLost(){return lost+(blockedAt?(Date.now()-blockedAt)/1000:0)}
 function keepFocus(b){b.addEventListener("pointerdown",function(e){e.preventDefault()});b.addEventListener("mousedown",function(e){e.preventDefault()})}
 function nag(msg){
   var n=msg;
+  if(!n&&MODE==="dec")n=chillNag();
   if(!n){var q=Math.random();
     if(ended&&q<.35)n=resultNags[Math.floor(Math.random()*resultNags.length)]();
     else if(q<.6)n=factNag();
@@ -401,23 +476,30 @@ function nag(msg){
     else n=nags[Math.floor(Math.random()*nags.length)]();}
   var box=el("div","toast"),txt=el("div","txt");
   txt.appendChild(el("div","t",n[0]));txt.appendChild(el("div","s",n[1]));
-  var v=el("button","v","View usage"),x=el("button","x","×");
+  if(n.cal){var c=el("div","cal");c.appendChild(el("i","",n.cal[0]));c.appendChild(el("b","",n.cal[1]));box.appendChild(c)}
+  var v=el("button","v",MODE==="dec"?(n[2]||"It's fine"):"View usage"),x=el("button","x","×");
   x.setAttribute("aria-label","Dismiss");
   keepFocus(v);keepFocus(x);
-  v.onclick=function(){nag(usageMsg());nag()};
-  x.onclick=function(){
-    box.remove();
-    if(!blocked()&&blockedAt){lost+=(Date.now()-blockedAt)/1000;blockedAt=0}
-    if(!ended)inp.focus();
-  };
+  v.onclick=function(){if(MODE==="dec")closeBox(box,true);else{nag(usageMsg());nag()}};
+  x.onclick=function(){closeBox(box,true)};
+  if(MODE==="dec")setTimeout(function(){closeBox(box,false)},n.cal?9000:5000);
   box.appendChild(txt);box.appendChild(v);box.appendChild(x);
   var st=$("stack");st.insertBefore(box,st.firstChild);
   while(st.children.length>5)st.removeChild(st.lastChild);
   if(!blockedAt)blockedAt=Date.now();
-  served++;$("count").textContent=served+" pop-ups served";
+  served++;tally();
 }
 function scheduleNag(){
   clearTimeout(nagT);
+  // GREEN PHONE EDIT: December waits for you to start, sends one at a time, then stops.
+  if(MODE==="dec"){
+    nagT=setTimeout(function(){
+      if(ended)return;
+      if(started&&!blocked()){if(!flashed&&elapsed()>30)flashback();else nag()}
+      scheduleNag();
+    },rnd(6500,10000));
+    return;
+  }
   nagT=setTimeout(function(){
     nag();if(Math.random()<.35)nag();
     scheduleNag();
@@ -425,14 +507,14 @@ function scheduleNag(){
 }
 function bumpUsage(){
   var target=Math.min(100,85+Math.floor(typed.length/30)+Math.floor((Date.now()-opened)/8000));
-  if(target>usage){usage=target;$("usage").textContent=usage+"%";nag(usageMsg())}
+  if(target>usage){usage=target;$("usage").textContent=usage+"%";if(MODE==="nov")nag(usageMsg())}
 }
 function render(){
   var p=$("passage");p.textContent="";
   var from=Math.max(0,typed.length-140),to=Math.min(TEXT.length,typed.length+220),cur=null;
   for(var i=from;i<to;i++){
     var s=el("span");s.textContent=TEXT[i];
-    if(i<typed.length)s.className=typed[i]===TEXT[i]?"c":"w";
+    if(i<typed.length)s.className=same(typed[i],TEXT[i])?"c":"w";
     else{s.className="todo";if(i===typed.length){s.className+=" cur";cur=s}}
     p.appendChild(s);
   }
@@ -440,7 +522,7 @@ function render(){
 }
 function stats(){
   var t=elapsed(),right=0;
-  for(var i=0;i<typed.length;i++)if(typed[i]===TEXT[i])right++;
+  for(var i=0;i<typed.length;i++)if(same(typed[i],TEXT[i]))right++;
   var wpm=t>0?Math.round((right/5)/(t/60)):0;
   var acc=typed.length?Math.round(right/typed.length*100):100;
   $("wpm").textContent=wpm;$("acc").textContent=acc+"%";$("time").textContent=(LEN-t).toFixed(1);
@@ -449,27 +531,58 @@ function stats(){
 function finish(wpm,acc){
   ended=true;clearInterval(timer);finalWpm=wpm;
   var cl=curLost();
+  // GREEN PHONE EDIT: best score per mode, and December leaves the results alone.
+  var top=wpm>best[MODE]&&acc>=80;
+  if(top){best[MODE]=wpm;try{localStorage.setItem("ppg-best-"+MODE,wpm)}catch(e){}}
+  var bestTxt=top?" New personal best.":best[MODE]?" Your best is "+best[MODE]+" WPM.":"";
+  if(MODE==="dec"){
+    clearTimeout(nagT);blockedAt=0;$("stack").textContent="";inp.blur();$("result").hidden=false;
+    var rank=acc<80?"Rank: Freestyle Typist. The passage was more of a suggestion.":
+      wpm<15?"Rank: Suspiciously Relaxed.":wpm<30?"Rank: Emotionally Available.":
+      wpm<50?"Rank: Banner Whisperer.":wpm<80?"Rank: Unbothered.":"Rank: The Pop-ups Are Scared of You.";
+    $("rtext").textContent=wpm+" WPM at "+acc+"% accuracy."+bestTxt+" "+rank+" Pop-ups took "+cl.toFixed(1)+" seconds. You closed "+quick+" fast enough to get the time back, and "+(left===1?"1 left on its own, like an adult.":left+" left on their own, like adults.")+" Nothing is covering this score. Go ahead, read it twice.";
+    $("result").scrollIntoView({block:"center"});
+    return;
+  }
   var st=$("stack");st.textContent="";inp.blur();
   var r=$("result");r.hidden=false;r.appendChild(st);
-  $("rtext").textContent="Final: "+wpm+" WPM at "+acc+"% accuracy. "+cl.toFixed(1)+" of 60 seconds ("+Math.round(cl/LEN*100)+"%) went to closing "+served+" pop-ups, and "+eaten+" characters you typed or dictated went nowhere. Weekly limit used: "+usage+"%.";
+  $("rtext").textContent="Final: "+wpm+" WPM at "+acc+"% accuracy. "+cl.toFixed(1)+" of 60 seconds ("+Math.round(cl/LEN*100)+"%) went to closing "+served+" pop-ups, and "+eaten+" characters you typed or dictated went nowhere. Weekly limit used: "+usage+"%."+bestTxt;
   r.scrollIntoView({block:"center"});
   nag(["Your results are ready","Close this to see them."]);nag();
 }
 inp.addEventListener("input",function(){
   if(ended){inp.value=typed;return}
   if(blocked()){eaten+=Math.max(0,inp.value.length-typed.length);inp.value=typed;return}
-  if(!started){started=Date.now();timer=setInterval(stats,100)}
+  if(!started){started=Date.now();if(MODE==="dec")lost=0;timer=setInterval(stats,100)}
   typed=inp.value.slice(0,TEXT.length);render();stats();
 });
-$("restart").onclick=function(){
+function restart(){
   clearInterval(timer);clearTimeout(nagT);$("zone").appendChild($("stack"));
-  opened=Date.now();started=0;ended=false;typed="";served=0;blockedAt=0;lost=0;eaten=0;usage=85;
+  opened=Date.now();started=0;ended=false;typed="";served=0;blockedAt=0;lost=0;eaten=0;usage=85;quick=0;left=0;flashed=false;
   inp.value="";$("stack").textContent="";$("usage").textContent="85%";
-  $("result").hidden=true;$("count").textContent="0 pop-ups served";
-  render();stats();inp.focus();nag(usageMsg());scheduleNag();
-};
+  $("result").hidden=true;tally();
+  render();stats();inp.focus();if(MODE==="nov")nag(usageMsg());scheduleNag();
+}
+$("restart").onclick=restart;
+// GREEN PHONE EDIT: mode switch, and Enter or Escape closes the banner.
+function showMode(){
+  $("mDec").setAttribute("aria-pressed",MODE==="dec");$("mNov").setAttribute("aria-pressed",MODE==="nov");
+  $("intro").textContent=MODE==="dec"?
+    "60 second typing test. Type it or use voice-to-text. The clock starts when you do. Now and then a banner sits on your keyboard and typing stops. Close it within a second and a half and you get the time back, or ignore it and it leaves.":
+    "60 second typing test. Type it or use voice-to-text. A usage banner lands right where you're typing, and anything you type or dictate while it's up goes nowhere. They start the second the page opens and never stop. The clock keeps running.";
+}
+function setMode(m){
+  MODE=m;TEXT=m==="nov"?NOVTEXT:DECTEXT;try{localStorage.setItem("ppg-mode",m)}catch(e){}
+  showMode();restart();if(m==="dec")nag(calNag());
+}
+$("mDec").onclick=function(){setMode("dec")};
+$("mNov").onclick=function(){setMode("nov")};
+document.addEventListener("keydown",function(e){
+  if(!blocked()||(e.key!=="Escape"&&!(e.key==="Enter"&&e.target===inp)))return;
+  e.preventDefault();$("stack").firstChild.querySelector(".x").click();
+});
 setInterval(bumpUsage,250);
-render();stats();nag(usageMsg());scheduleNag();
+showMode();render();stats();nag(MODE==="dec"?calNag():usageMsg());scheduleNag();
 </script>
 <script src="https://2026-10-30-orange-scores.vercel.app/mtg-footer-v1.js" defer></script>
 </body>

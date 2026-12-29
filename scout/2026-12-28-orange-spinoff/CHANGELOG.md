@@ -1,0 +1,1 @@
+2026-12-28, v2026.12.28. Created Spinoff, a black and white tile spinning game. You tap a tile to spin it, and four spins make a new tile. The grid is even, the walls sit flush, and the field keeps growing as you play.

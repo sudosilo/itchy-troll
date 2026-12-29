@@ -8,4 +8,6 @@ Live at sudosilo.github.io/stackloom-meta.
 
 This app is checked every morning by Control Troll.
 
+Latest change. 2026-12-26, v2026.12.26.2. Got the repo ready for GitHub Pages. The game file is now index.html, and the old file address still loads the game on the current host.
+
 Full history is in CHANGELOG.md.

@@ -127,13 +127,24 @@ const PROMO=[{name:'Nobody out front',w:1,v:1},
  {name:'Sample girl',w:1.6,v:1.25,grab:.45,unlock:260,verb:'free samples',say:'Hands out free samples in the aisle.'}];
 const OUTFIT=[{name:'Shop apron',b:0,cost:0},{name:'Anime heroine',b:.08,cost:150},{name:'Festival robe',b:.12,cost:300},{name:'Giant noodle bowl',b:.16,cost:500}];
 const CREW=8;
+/* GREEN PHONE EDIT: brand deals, uniforms, t-shirts */
+const UNI=[{name:'Kitchen whites',v:1},{name:'Booth colors',v:1.03,cost:80},{name:'Stuffed monster',v:1.06},{name:'Pop star',v:1.06},{name:'Anime hero',v:1.06},{name:'Stuffed bear',v:1.06}];
+const DEALS=[
+ {name:'Monster movie',uni:2,crowd:.25,pay:.12,fee:140,t:'Your crew dresses as the stuffed monster and the movie crowd comes hungry.',tee:['MONSTER','MOVIE'],c:'#6fbf5a',k:'#3b2a20'},
+ {name:'Pop star tour',uni:3,crowd:.4,pay:.05,fee:150,t:'Your crew dresses like the star. Huge crowds of fans.',tee:['POP STAR','WORLD','TOUR'],c:'#f06fa8',k:'#ffffff'},
+ {name:'Cartoon finale',uni:4,crowd:.15,pay:.2,fee:150,t:'Your crew dresses as the anime hero. Fans pay extra for the tie-in.',tee:['ANIME','CLUB'],c:'#7a5bd0',k:'#ffffff'},
+ {name:'Stuffed bear craze',uni:5,crowd:.2,pay:.16,fee:140,t:'Your crew dresses as the bear everyone wants to hug.',tee:['BEAR','HUGS'],c:'#b8733f',k:'#ffffff'}];
+const BUZZ=[{n:'Quiet buzz',hit:.15,flop:.4,f:.7},{n:'Good buzz',hit:.3,flop:.2,f:1},{n:'Loud buzz',hit:.5,flop:.08,f:1.4}];
+const RES={hit:[1.6,'It is a smash hit.'],ok:[1,'It is doing fine.'],flop:[.25,'It flopped. The costumes are still cute.']};
+const TEEPRICE=12,TEECOST=5;
+const TEES=[['SEND','NOODS'],['PHO','REAL'],['UDON','KNOW ME'],['RAMEN','CALM'],['WOK','STAR'],['SLURP','LOUDLY'],['BOBA','BEFORE','WORK'],['MALL RAT','RETIRED'],['HERE FOR','THE FREE','SAMPLES'],['MY OTHER','SHIRT IS','CLEAN'],['BROTH','GOALS'],['I BRAKE','FOR SOUP'],['THIS IS','MY NICE','SHIRT'],['EGG ON','TOP'],['WHERE','DID WE','PARK']];
 const HOT={noodles:1,kbbq:1};
 
 /* ---------- state ---------- */
 const KEY='noodles-mall-v1';
 const mine=(type)=>({me:1,type,dish:0,price:type==='noodles'?4:Math.round(TYPES[type].value*.85),prep:15,portion:1,cook:0,sign:0,promo:0,outfit:0});
 function fresh(){const rv=Object.keys(RIVALS);const b=[];for(let i=0;i<10;i++)b.push(i===2?mine('noodles'):{me:0,type:rv.shift()});
- return{day:1,cash:40,rep:3,tables:0,flyers:false,dishes:[1,0,0,0,0],booths:b,event:0,won:false,best:0,pro:[1,0,0],cos:[1,0,0,0],crew:0,mess:[],lobby:''}}
+ return{day:1,cash:40,rep:3,tables:0,flyers:false,dishes:[1,0,0,0,0],booths:b,event:0,won:false,best:0,pro:[1,0,0],cos:[1,0,0,0],crew:0,mess:[],lobby:'',unis:[1,0,0,0,0,0],uni:0,deal:null,offer:null,tee:0,fans:0}}
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.booths)S=fresh();
@@ -149,6 +160,11 @@ const openCost=()=>S.booths.reduce((a,b)=>a+(b.me?unit(b)*b.prep:0),0)+(S.flyers
 const promoCost=b=>!b.me||!b.promo?0:b.promo===1?2:4+unit(b);
 const promoV=b=>b.promo?PROMO[b.promo].v+(b.promo===2?OUTFIT[b.outfit].b:0):1;
 const promoW=b=>b.promo?PROMO[b.promo].w+(b.promo===2?OUTFIT[b.outfit].b*2:0):1;
+const dealK=()=>S.deal?RES[S.deal.res][0]:0;
+const dealFee=o=>Math.round(DEALS[o.k].fee*BUZZ[o.b].f*(1+(owned()-1)*.8)/5)*5;
+const uniNow=()=>S.deal?DEALS[S.deal.k].uni:S.uni;
+const fanBoost=()=>Math.min(.12,S.fans*.004);
+function rollOffer(){if(S.day<3||S.deal){S.offer=null;return}if(S.offer&&S.offer.until>=S.day)return;let k;do k=R()*DEALS.length|0;while(S.offer&&k===S.offer.k);S.offer={k,b:R()*3|0,until:S.day+1}}
 const promoting=()=>S.booths.filter(b=>b.me&&b.promo).length;
 const hype=()=>owned()>1&&promoting()===owned();
 const staffCost=()=>S.crew*CREW+S.booths.reduce((a,b)=>a+promoCost(b),0);
@@ -156,7 +172,7 @@ const LOBBY={sparkling:[1.1,'The lobby closed clean last night, so more people c
 const spaceCost=()=>SPACE[owned()-1];
 const upCost=(b,k)=>Math.round((k==='cook'?45:35)*Math.pow(2.1,b[k])*(1+spec(b).value/20));
 const dow=()=>(S.day-1)%7;
-function crowd(){const e=EVENTS[S.event];return Math.round((44+owned()*15+S.rep*4)*(e.crowd||1)*(dow()>4?1.3:1)*(S.flyers?1.3:1)*(1+promoting()*.04)*(hype()?1.15:1)*(S.lobby?LOBBY[S.lobby][0]:1))}
+function crowd(){const e=EVENTS[S.event];return Math.round((44+owned()*15+S.rep*4)*(e.crowd||1)*(dow()>4?1.3:1)*(S.flyers?1.3:1)*(1+promoting()*.04)*(hype()?1.15:1)*(S.lobby?LOBBY[S.lobby][0]:1)*(1+(S.deal?DEALS[S.deal.k].crowd*dealK():0))*(1+fanBoost()))}
 function rollEvent(){if(S.day<3)return 0;let t=0;EVENTS.forEach(e=>t+=e.w);let r=R()*t;for(let i=0;i<EVENTS.length;i++){r-=EVENTS[i].w;if(r<0)return i}return 0}
 function lifeline(){const need=rent()+12;if(S.cash<need){const g=Math.ceil(need-S.cash);S.cash+=g;return'You were short, so you fished '+money(g)+' in coins out of the mall fountain. Nobody saw.'}return''}
 
@@ -166,18 +182,19 @@ const qSpot=(i,n)=>({x:slotX(i),y:isTop(i)?68+Math.min(n,5)*7:177-Math.min(n,5)*
 function openMall(){
  const cost=openCost();if(cost>S.cash+.001)return;
  save();
- D={t:0,cost:cost+rent(),rent:rent(),fly:S.flyers?flyerCost():0,staff:staffCost(),hype:hype(),cd:0,hol:S.booths.findIndex(b=>b.me),crew:Array.from({length:S.crew},(_,i)=>({x:60+i*60,y:121,f:0,w:0})),rev:0,left:crowd(),total:crowd(),next:0,people:[],pops:[],walk:{pricey:0,line:0,out:0},happy:0,served:0,rep0:S.rep,critic:!!EVENTS[S.event].critic,
+ D={t:0,cost:cost+rent(),rent:rent(),fly:S.flyers?flyerCost():0,staff:staffCost(),hype:hype(),tees:0,merch:0,card:null,cd:0,hol:S.booths.findIndex(b=>b.me),crew:Array.from({length:S.crew},(_,i)=>({x:60+i*60,y:121,f:0,w:0})),rev:0,left:crowd(),total:crowd(),next:0,people:[],pops:[],walk:{pricey:0,line:0,out:0},happy:0,served:0,rep0:S.rep,critic:!!EVENTS[S.event].critic,
   b:S.booths.map(b=>({q:[],work:0,stock:b.me?b.prep:Infinity,yell:0,sold:0,rev:0})),seats:[]};
  for(let i=0;i<2+S.tables;i++){const[x,y]=TABLES[i];D.seats.push({x:x-10,y:y+3},{x:x+10,y:y+3})}
  S.cash-=cost;mode='day';beep(520,.08);beep(780,.12,.09);render()}
 const SKIN=['#f6d3b0','#e0ac7a','#b87a4b','#8a5532','#fbe0c6'],HAIR=['#3b2a20','#6b4226','#c98d3a','#a8432c','#8d8d94','#2d3350'],SHIRT=['#5aa7d6','#4fa35a','#f2899b','#f6c445','#b07bc4','#e98a3a','#ffffff','#5fbfae','#d8432f'];
 function spawn(){const l=R()<.5,lane=R()<.5?0:1;const e=EVENTS[S.event];
  const p={x:l?-8:W+8,y:LANE[lane],sp:24+R()*12,skin:pick(SKIN),hair:pick(HAIR),shirt:pick(SHIRT),pants:pick(['#4c5f8a','#6b5a4c','#3f6b5a','#7a4a5a']),long:R()<.45,budget:(.65+(R()+R())*.45)*(e.budget||1)*(D.hype?1.1:1),patience:2+(R()*4|0),tried:[],path:[],st:'go',f:R()*9,bub:null,bt:0};
+ {const q=R(),f=Math.min(.35,S.fans*.012);if(q<f){p.tee={l:['I LOVE','NOODLES'],c:'#d8432f',k:'#f6c445'}}else if(S.deal&&q<f+.3){const d=DEALS[S.deal.k];p.tee={l:d.tee,c:d.c,k:d.k}}else if(q>.55)p.tee={l:pick(TEES),c:p.shirt,k:['#ffffff','#f6c445','#5fbfae'].includes(p.shirt)?'#4a2f2a':'#ffffff'};if(p.tee)p.shirt=p.tee.c}
  if(D.critic&&D.left<D.total*.6){D.critic=false;p.critic=true;p.budget=1.3;p.patience=5}
  D.people.push(p);
  if(p.critic||R()<.78)choose(p);else stroll(p)}
 const repF=()=>.45+S.rep/5;
-function mood(b){const e=EVENTS[S.event];return HOT[b.type]?(e.hot||1):(e.cold||1)}
+function mood(b){const e=EVENTS[S.event];return (HOT[b.type]?(e.hot||1):(e.cold||1))*UNI[uniNow()].v*(1+(S.deal?DEALS[S.deal.k].pay*dealK():0))}
 function weight(i){const b=S.booths[i];if(!b.me)return .6*(EVENTS[S.event].rival||1);
  const v=spec(b).value*PORTION[b.portion].v*mood(b)*promoV(b);return (b.type==='noodles'?4:3.4)*repF()*(1+b.sign*.25)*promoW(b)*(D&&D.b[i].yell>0?1.5:1)*clamp(v/Math.max(b.price,.25),.3,1.7)}
 function choose(p,onlyMe){let t=0;const o=[];S.booths.forEach((b,i)=>{if(p.tried.includes(i)||(onlyMe&&!b.me))return;const w=weight(i);t+=w;o.push([i,w])});
@@ -218,7 +235,7 @@ function serve(i){const b=S.booths[i],d=D.b[i],p=d.q.shift();d.work=0;p.food=b.t
  else{p.st='eat';p.eat=1.2;p.path=[{x:p.x+(R()<.5?-12:12),y:LANE[isTop(i)?0:1]}]}}
 function finish(p){p.fed=1;litter(p);if(p.seat){p.seat.p=null}
  if(p.mine){let s=3+p.surplus*3.2-p.wait*.09+(p.seat?.45:-.25);s=clamp(s,1,5);const k=p.critic?.22:.012;S.rep=clamp(S.rep+(s-S.rep)*k,1,5);
-  if(s>=3.2){D.happy++;bubble(p,'heart')}else bubble(p,'meh');if(p.critic)D.review=s;slurp()}
+  if(s>=3.2){D.happy++;bubble(p,'heart');if(S.tee&&R()<.16){D.tees++;D.merch+=TEEPRICE-TEECOST;S.cash+=TEEPRICE-TEECOST;S.fans++;p.tee={l:['I LOVE','NOODLES'],c:'#d8432f',k:'#f6c445'};p.shirt='#d8432f';D.pops.push({x:p.x,y:p.y-18,t:0,s:TEEPRICE});coin()}}else bubble(p,'meh');if(p.critic)D.review=s;slurp()}
  p.food=null;p.seat=null;const again=p.mine&&p.combo&&S.booths.some((b,i)=>b.me&&b.type!=='noodles')&&R()<.45;p.mine=0;
  if(again&&D.t<DAY){p.tried=S.booths.map((b,i)=>b.type==='noodles'?i:-1);p.combo=false;p.second=1;choose(p,true)}else leave(p)}
 function move(p,dt){let d=p.sp*dt;while(d>0&&p.path.length){const t=p.path[0],dx=t.x-p.x,dy=t.y-p.y,l=Math.hypot(dx,dy);if(l<=d){p.x=t.x;p.y=t.y;d-=l;p.path.shift()}else{p.x+=dx/l*d;p.y+=dy/l*d;d=0;p.f+=dt*8;p.dir=dx}}return!p.path.length}
@@ -232,9 +249,9 @@ function step(dt){D.t+=dt;D.cd-=dt;D.b.forEach(d=>d.yell-=dt);D.crew.forEach(c=>
  S.booths.forEach((b,i)=>{const d=D.b[i],p=d.q[0];if(p&&p.near){d.work+=dt/(b.me?TYPES[b.type].time*Math.pow(.8,b.cook):1.5);if(d.work>=1)serve(i)}});
  D.people=D.people.filter(p=>!p.gone);D.pops.forEach(p=>p.t+=dt);D.pops=D.pops.filter(p=>p.t<1.1);
  if((D.t>DAY&&!D.people.length)||D.t>DAY+35)endDay()}
-function endDay(){S.cash-=D.rent;D.profit=D.rev-D.cost;D.waste=S.booths.reduce((a,b,i)=>a+(b.me?D.b[i].stock*unit(b):0),0);S.best=Math.max(S.best,D.profit);
+function endDay(){S.cash-=D.rent;D.profit=D.rev+D.merch-D.cost;D.waste=S.booths.reduce((a,b,i)=>a+(b.me?D.b[i].stock*unit(b):0),0);S.best=Math.max(S.best,D.profit);
  const m=S.mess.length;D.mess=m;S.lobby=m<=3?'sparkling':m<=12?'':m<=24?'messy':'filthy';S.mess=S.mess.filter((q,i)=>i%2);
- mode='report';S.day++;S.event=rollEvent();gift=lifeline();save();beep(660,.1);beep(880,.1,.1);beep(1175,.2,.2);render();window.scrollTo({top:0})}
+ mode='report';S.day++;S.fans=Math.floor(S.fans*.92);D.dealEnd='';if(S.deal&&--S.deal.left<=0){const d=DEALS[S.deal.k];S.unis[d.uni]=1;D.dealEnd=`The ${d.name.toLowerCase()} deal is over. You keep the ${UNI[d.uni].name.toLowerCase()} uniforms.`;S.deal=null}rollOffer();S.event=rollEvent();gift=lifeline();save();beep(660,.1);beep(880,.1,.1);beep(1175,.2,.2);render();window.scrollTo({top:0})}
 
 /* ---------- sound ---------- */
 let AC;function ac(){if(muted||!document.hasFocus())return null;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){return null}return AC}
@@ -250,16 +267,18 @@ const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h
 const DIG={'0':[7,5,5,5,7],'1':[2,6,2,2,7],'2':[7,1,7,4,7],'3':[7,1,3,1,7],'4':[5,5,7,1,1],'5':[7,4,7,1,7],'6':[7,4,7,5,7],'7':[7,1,2,2,2],'8':[7,5,7,5,7],'9':[7,5,7,1,7],'.':[0,0,0,0,2],'$':[3,6,7,3,6]};
 const tw=s=>[...s].reduce((a,c)=>a+(c==='.'?2:4),-1);
 function txt(s,x,y,c){for(const ch of s){const d=DIG[ch],o=ch==='.'?1:0;if(d)d.forEach((r,j)=>{for(let k=0;k<3;k++)if(r&(4>>k))box(x+k-o,y+j,1,1,c)});x+=ch==='.'?2:4}}
-const LET={A:'010 101 111 101 101',B:'110 101 110 101 110',D:'110 101 101 101 110',E:'111 100 110 100 111',F:'111 100 110 100 100',H:'101 101 111 101 101',I:'1 1 1 1 1',L:'100 100 100 100 111',M:'10001 11011 10101 10001 10001',N:'1001 1101 1011 1001 1001',O:'111 101 101 101 111',Q:'111 101 101 111 001',R:'110 101 110 101 101',S:'111 100 111 001 111',T:'111 010 010 010 010',U:'101 101 101 101 111','!':'1 1 1 0 1'};
+const LET={A:'010 101 111 101 101',B:'110 101 110 101 110',D:'110 101 101 101 110',E:'111 100 110 100 111',F:'111 100 110 100 100',H:'101 101 111 101 101',I:'1 1 1 1 1',L:'100 100 100 100 111',M:'10001 11011 10101 10001 10001',N:'1001 1101 1011 1001 1001',O:'111 101 101 101 111',Q:'111 101 101 111 001',R:'110 101 110 101 101',S:'111 100 111 001 111',T:'111 010 010 010 010',U:'101 101 101 101 111','!':'1 1 1 0 1',C:'111 100 100 100 111',G:'111 100 101 101 111',J:'001 001 001 101 111',K:'101 101 110 101 101',P:'111 101 111 100 100',V:'101 101 101 101 010',W:'10001 10001 10101 11011 10001',X:'101 101 010 101 101',Y:'101 101 010 010 010',Z:'111 001 010 100 111',' ':'00 00 00 00 00'};
 for(const k in LET)LET[k]=LET[k].split(' ');
 const ww=s=>[...s].reduce((a,c)=>a+LET[c][0].length+1,-1);
 function word(s,cx,y,c){let x=Math.round(cx-ww(s)/2);for(const ch of s){LET[ch].forEach((row,j)=>[...row].forEach((v,k)=>{if(v==='1')box(x+k,y+j,1,1,c)}));x+=LET[ch][0].length+1}}
 const SHOUT={noodles:'NOODLES',boba:'BOBA',sushi:'SUSHI',sashimi:'SASHIMI',kbbq:'BBQ'};
 const GIRL=[{hair:'#241c22',shirt:'#2f7d54',pants:'#4a2f2a'},{hair:'#5aa7f0',shirt:'#ffffff',pants:'#5b4bb0'},{hair:'#241c22',shirt:'#c23b28',pants:'#c23b28'},{hair:'#241c22',shirt:'#d8432f',pants:'#4a2f2a'}];
 function promoter(i,t){const b=S.booths[i],q=promoSpot(i),x=q.x,up=(t*3+i|0)%2,y=q.y-(mode==='day'?up:0);
- if(b.promo===1){person(x,y,{skin:'#e0ac7a',hair:'#6b4226',shirt:TYPES[b.type].awn,pants:'#4c5f8a'});const L=b.type==='noodles'?['HOT','FRESH','NOODLES']:['FRESH',SHOUT[b.type]],h=L.length*6+3,w=Math.max(...L.map(ww))+6,sx=x+(mode==='day'?(up?1:-1):0),sy=y-18-h;
+ const du=S.deal?DEALS[S.deal.k].uni:0;
+ if(b.promo===1){if(du)suit(du,x,y,false);else person(x,y,{skin:'#e0ac7a',hair:'#6b4226',shirt:TYPES[b.type].awn,pants:'#4c5f8a'});const L=b.type==='noodles'?['HOT','FRESH','NOODLES']:['FRESH',SHOUT[b.type]],h=L.length*6+3,w=Math.max(...L.map(ww))+6,sx=x+(mode==='day'?(up?1:-1):0),sy=y-18-h;
   box(x-5,y-18,2,10,'#f6d3b0');box(x+3,y-18,2,10,'#f6d3b0');box(sx-w/2,sy,w,h,'#4a2f2a');box(sx-w/2+1,sy+1,w-2,h-2,'#fffdf6');L.forEach((l,k)=>word(l,sx,sy+2+k*6,k===L.length-1?'#c23b28':'#4a2f2a'));return}
  const o=b.outfit,g0=GIRL[o];
+ if(du){suit(du,x,y,false);box(x+4,y-8,11,2,'#9fb8c2');g.drawImage(icon(b.type),0,0,12,12,x+6,y-15,8,8);return}
  if(o===1){box(x-6,y-11,12,9,'#f2899b')}
  person(x,y,{skin:'#f6d3b0',long:o!==3,...g0});
  if(o===0){box(x-2,y-8,4,5,'#fffdf6');box(x-3,y-16,6,1,'#d8432f')}
@@ -276,11 +295,19 @@ function person(x,y,p,o={}){x=Math.round(x);y=Math.round(y);const s=o.sit;const 
  if(!s){box(x-3,y-(w===0?5:4),2,w===0?3:4,p.pants);box(x+1,y-(w===1?5:4),2,w===1?3:4,p.pants)}
  const b=s?y-1:y;
  box(x-4,b-9,8,5,p.shirt);box(x-4,b-6,1,2,p.skin);box(x+3,b-6,1,2,p.skin);
+ if(p.tee&&!o.back){box(x-2,b-8,4,1,p.tee.k);box(x-1,b-6,3,1,p.tee.k)}
  box(x-3,b-15,6,6,p.skin);box(x-4,b-16,8,3,p.hair);box(x-4,b-14,1,p.long?6:2,p.hair);box(x+3,b-14,1,p.long?6:2,p.hair);
  if(o.back)box(x-3,b-14,6,4,p.hair);else{box(x-2,b-12,1,1,'#3b2a20');box(x+1,b-12,1,1,'#3b2a20')}
  if(p.critic){box(x-1,b-20,2,4,'#f6c445');box(x-2,b-19,4,2,'#f6c445')}}
 const COOK={skin:'#e0ac7a',hair:'#3b2a20',shirt:'#ffffff',pants:'#4a2f2a'};
-function chef(x,y,back,t){const b=Math.round(Math.sin(t*6));person(x,y+(b>0?1:0),COOK,{back,noShadow:1});box(x-4,y-18+(b>0?1:0),8,4,'#fff');box(x-3,y-20+(b>0?1:0),6,2,'#fff');box(x-4,y-15+(b>0?1:0),8,1,'#d9d2c4')}
+function suit(k,x,y,back,o={}){
+ if(k===2){person(x,y,{skin:'#6fbf5a',hair:'#6fbf5a',shirt:'#6fbf5a',pants:'#4f9a3f'},{...o,back:1});box(x-5,y-17,10,9,'#6fbf5a');box(x-5,y-20,2,3,'#f6c445');box(x+3,y-20,2,3,'#f6c445');if(!back){box(x-4,y-15,3,3,'#fff');box(x+1,y-15,3,3,'#fff');box(x-3,y-14,1,2,'#3b2a20');box(x+2,y-14,1,2,'#3b2a20');box(x-3,y-11,6,1,'#3b2a20');box(x-2,y-10,1,1,'#fff');box(x+1,y-10,1,1,'#fff');box(x-2,y-7,4,3,'#c6e8a8')}else{box(x-1,y-16,2,6,'#4f9a3f')}}
+ else if(k===3){person(x,y,{skin:'#e0ac7a',hair:'#f06fa8',shirt:'#f6c445',pants:'#f06fa8',long:1},{...o,back});box(x-5,y-17,10,3,'#f06fa8');box(x-6,y-15,2,8,'#f06fa8');box(x+4,y-15,2,8,'#f06fa8');box(x-3,y-8,1,1,'#fff');box(x+1,y-7,1,1,'#fff');if(!back){box(x-3,y-12,3,2,'#5b3aa0');box(x,y-12,3,2,'#5b3aa0');box(x+4,y-9,1,3,'#4a2f2a');box(x+3,y-11,3,2,'#c9d8de')}}
+ else if(k===4){person(x,y,{skin:'#f6d3b0',hair:'#7a5bd0',shirt:'#ffffff',pants:'#7a5bd0'},{...o,back});box(x-5,y-18,2,4,'#7a5bd0');box(x-2,y-20,2,4,'#7a5bd0');box(x+1,y-19,2,3,'#7a5bd0');box(x+4,y-17,2,3,'#7a5bd0');box(x-4,y-14,8,1,'#d8432f');box(x-4,y-9,8,1,'#d8432f');if(!back){box(x-2,y-12,1,2,'#5aa7f0');box(x+1,y-12,1,2,'#5aa7f0')}else box(x-3,y-9,6,6,'#d8432f')}
+ else{person(x,y,{skin:'#b8733f',hair:'#b8733f',shirt:'#b8733f',pants:'#9a5b34'},{...o,back:1});box(x-5,y-16,10,8,'#b8733f');box(x-6,y-19,4,4,'#b8733f');box(x+2,y-19,4,4,'#b8733f');if(!back){box(x-5,y-18,2,2,'#e9c48d');box(x+3,y-18,2,2,'#e9c48d');box(x-3,y-14,1,2,'#3b2a20');box(x+2,y-14,1,2,'#3b2a20');box(x-2,y-12,4,3,'#e9c48d');box(x-1,y-12,2,1,'#3b2a20');box(x-2,y-8,4,4,'#e9c48d');box(x-1,y-9,2,1,'#d8432f')}}}
+function chef(x,y,back,t,b0){const b=Math.round(Math.sin(t*6));const u=b0&&b0.me?uniNow():0;if(u>1)return suit(u,x,y+(b>0?1:0),back,{noShadow:1});
+ if(u===1){const c=TYPES[b0.type].awn,q=y+(b>0?1:0);person(x,q,{...COOK,shirt:c},{back,noShadow:1});box(x-4,q-17,8,3,c);if(!back)box(x-4,q-14,8,1,'#4a2f2a');box(x-2,q-8,4,4,'#fffdf6');return}
+ person(x,y+(b>0?1:0),COOK,{back,noShadow:1});box(x-4,y-18+(b>0?1:0),8,4,'#fff');box(x-3,y-20+(b>0?1:0),6,2,'#fff');box(x-4,y-15+(b>0?1:0),8,1,'#d9d2c4')}
 function booth(i,t){const b=S.booths[i],x=(i%5)*BW,top=isTop(i),awn=b.me?TYPES[b.type].awn:RIVALS[b.type][1],y=top?0:184,d=D&&mode==='day'?D.b[i]:null;
  const busy=d&&d.q.length;
  box(x,y,BW,56,b.me?'#fff3d6':'#e7d5bd');box(x,y,1,56,'#4a2f2a');box(x+47,y,1,56,'#4a2f2a');
@@ -288,10 +315,10 @@ function booth(i,t){const b=S.booths[i],x=(i%5)*BW,top=isTop(i),awn=b.me?TYPES[b
  g.drawImage(icon(b.type),x+18,sy+(top?3:5));
  if(b.me){  for(let k=0;k<b.sign*2+(b.sign?1:0);k++){const n=b.sign*2+1;box(x+4+k*40/Math.max(1,n-1)-(k?1:0),sy+(top?0:1),2,2,((t*3|0)+k)%2?'#fff6c9':'#f6c445')}}
  if(top){for(let k=0;k<8;k++)box(x+k*6,18,6,6,k%2?'#fff':awn);box(x+1,24,46,1,'rgba(74,47,42,.25)');
-  if(b.me||busy||1){const two=b.me&&b.cook>=3;chef(x+(two?15:24),46,false,busy?t:0);if(two)chef(x+33,46,false,busy?t+.4:0)}
+  if(b.me||busy||1){const two=b.me&&b.cook>=3;chef(x+(two?15:24),46,false,busy?t:0,b);if(two)chef(x+33,46,false,busy?t+.4:0,b)}
   box(x+1,42,46,5,b.me?'#e9c48d':'#cfae84');box(x+1,47,46,9,b.me?'#b8733f':'#9d7a5a');box(x,55,BW,1,'#4a2f2a');g.drawImage(icon(b.type),x+3,34)}
  else{box(x+1,184,46,5,b.me?'#e9c48d':'#cfae84');box(x+1,189,46,4,b.me?'#b8733f':'#9d7a5a');box(x,184,BW,1,'#4a2f2a');
-  const two=b.me&&b.cook>=3;chef(x+(two?17:26),213,true,busy?t:0);if(two)chef(x+35,213,true,busy?t+.4:0);g.drawImage(icon(b.type),x+3,182)}
+  const two=b.me&&b.cook>=3;chef(x+(two?17:26),213,true,busy?t:0,b);if(two)chef(x+35,213,true,busy?t+.4:0,b);g.drawImage(icon(b.type),x+3,182)}
  if(b.me){const s='$'+(b.price%1?b.price.toFixed(2):b.price),w=tw(s),ty=top?48:top;const yy=top?48:194;box(x+45-w-3,yy-1,w+3,7,'#fffdf6');txt(s,x+44-w,yy,'#c23b28');
   if(d&&d.stock===0){box(x+6,top?27:200,36,9,'#c23b28');box(x+8,top?31:204,32,1,'#fff')}
   if(d&&d.work>0){box(x+4,top?52:191,18,2,'#4a2f2a');box(x+4,top?52:191,18*Math.min(1,d.work)|0,2,'#6fd18a')}}
@@ -300,6 +327,7 @@ const BUB={pricey:['.r.','rrr','r..','rrr','..r','rrr','.r.'],line:['uuu','u.u',
 function bub(p){const a=BUB[p.bub];if(!a)return;const x=Math.round(p.x)-4,y=Math.round(p.y)-28;box(x,y,9,9,'#fff');box(x-1,y+1,11,7,'#fff');box(x+3,y+9,3,2,'#fff');const o=(9-a.length)/2|0;a.forEach((r,j)=>[...r].forEach((c,k)=>{if(PAL[c])box(x+3+k,y+o+j,1,1,PAL[c])}))}
 function draw(t){g.drawImage(floor,0,0);
  for(let i=0;i<5;i++)booth(i,t);
+ if(S.deal){const d=DEALS[S.deal.k];for(let k=0;k<30;k++){const x=k*8+1,c=k%2?d.c:'#f6c445',y=57+(k%6>2?1:0);box(x,y,6,2,c);box(x+1,y+2,4,2,c);box(x+2,y+4,2,1,c)}}
  const L=[];
  for(let i=0;i<2+S.tables;i++){const[x,y]=TABLES[i];L.push({y:y+1,d(){box(x-13,y-2,6,5,'#4fa35a');box(x+7,y-2,6,5,'#4fa35a')}},{y:y+5,d(){box(x-6,y-6,12,8,'#fffdf6');box(x-6,y+2,12,2,'#c9a878');box(x-1,y+4,2,3,'#7a5a4c')}})}
  L.push({y:128,d(){box(109,113,22,15,'#9fb8c2');box(111,115,18,10,'#5aa7d6');box(118,108,4,12,'#c9d8de');for(let k=0;k<5;k++){const a=(t*1.2+k/5)%1;box(120+(k-2)*4*a,107-6*Math.sin(a*Math.PI)+a*12,1,2,'#e8f7ff')}box(113+((t|0)%4)*3,121,1,1,'#f6c445')}});
@@ -313,6 +341,8 @@ function draw(t){g.drawImage(floor,0,0);
  for(let i=5;i<10;i++)booth(i,t);
  if(D&&mode!=='plan'){for(const p of D.people)if(p.bt>0)bub(p);for(const o of D.pops){const s='$'+(o.s%1?o.s.toFixed(2):o.s),w=tw(s),x=clamp(o.x-w/2|0,1,W-w-1),y=o.y-o.t*14;box(x-1,y-1,w+2,7,'#2f7d54');txt(s,x,Math.round(y),'#fff')}}
  if(D&&mode==='day')S.booths.forEach((b,i)=>{if(D.b[i].yell>0){const l=SHOUT[b.type]+'!',w=ww(l)+6,x=clamp(slotX(i),w/2+1,W-w/2-1)|0,y=(isTop(i)?20:192)+((t*12|0)%2);box(x-(w/2|0),y,w,11,'#4a2f2a');box(x-(w/2|0)+1,y+1,w-2,9,'#fff');word(l,x,y+3,'#c23b28')}});
+ if(D&&mode==='day'&&D.card&&D.card.t>D.t){const c=D.card.tee,h=c.l.length*7,w=Math.max(...c.l.map(ww))+10,bw=Math.max(w,40),X=120,Y=88,o='#4a2f2a',bh=Math.max(40,h+18);
+  const sh=(m,q)=>{box(X-bw/2-m,Y-m,bw+2*m,bh+2*m,q);box(X-bw/2-12-m,Y-m,12+m,15+2*m,q);box(X+bw/2,Y-m,12+m,15+2*m,q)};sh(4,'#fffdf6');sh(1,o);sh(0,c.c);box(X-6,Y-1,12,4,o);box(X-5,Y-1,10,4,'#fffdf6');c.l.forEach((l,j)=>word(l,X,Y+10+j*7,c.k))}
  vg.imageSmoothingEnabled=false;vg.drawImage(off,0,0,W*K,H*K)}
 
 /* ---------- interface ---------- */
@@ -329,6 +359,9 @@ function render(){hud();const e=EVENTS[S.event];let h='';const cut=n=>money(n).r
   if(S.lobby)h+=`<p class="note">${LOBBY[S.lobby][1]}</p>`;
   if(gift)h+=`<div class="event">${gift}</div>`;
   h+=`<button class="big" data-a="open" ${short?'disabled':''}>Open for the day, spend <span data-o="cost">${money(c)}</span></button><p class="note" data-o="short">${short?'That costs more than you have. Prep less.':S.day===1?'Set a price, choose how much to cook, then open. Leftovers get tossed at closing.':'Tap any booth in the mall to run it or take it over.'}</p>`;
+  if(!S.offer&&!S.deal)rollOffer();
+  if(S.deal){const d=DEALS[S.deal.k];h+=`<div class="event"><b>${d.name}: ${S.deal.left} ${S.deal.left===1?'day':'days'} left</b>${RES[S.deal.res][1]} About ${Math.round(d.crowd*dealK()*100)}% more shoppers paying ${Math.round(d.pay*dealK()*100)}% more.</div>`}
+  else if(S.offer){const d=DEALS[S.offer.k],z=BUZZ[S.offer.b];h+=`<div class="row"><div>Brand deal: ${d.name}<small>${d.t} ${z.n}, ${Math.round(z.hit*100)}% chance of a hit and ${Math.round(z.flop*100)}% chance of a flop. Runs 4 days and you keep the uniforms.</small></div>${buy('deal',dealFee(S.offer),'Sign '+cut(dealFee(S.offer)))}</div>`}
   if(b.me){const s=spec(b),T=TYPES[b.type];
    h+=`<h2>${pic(b.type)}${b.type==='noodles'?s.name:T.name}</h2>
    <div class="row"><div>Price<small>What the sign says</small></div>${stepper('price',money(b.price),'price')}</div>
@@ -345,6 +378,9 @@ function render(){hud();const e=EVENTS[S.event];let h='';const cut=n=>money(n).r
   else{const sc=spaceCost();h+=`<h2>${pic(b.type)}${RIVALS[b.type][0]}</h2><p class="note">Take over this booth and it stops stealing your lunch crowd. The space is ${money(sc)} plus the kitchen.</p>`+
    Object.entries(TYPES).map(([k,T])=>`<button class="opt" data-a="take-${k}" ${sc+T.fit>S.cash?'disabled':''}>${pic(k)}<span>${T.name}<small>${T.blurb||'More noodles. Always more noodles.'}</small></span>${money(sc+T.fit).replace('.00','')}</button>`).join('')}
   if(owned()>1)h+=`<h2>Mall hype</h2><div class="row"><div>${promoting()} of ${owned()} booths promoting<small>${hype()?'Full hype. Bigger crowds with looser wallets.':'Promote every booth and the whole mall gets busier and spends more.'}</small></div>${!hype()&&S.pro[1]?'<button data-a="all">Promote all</button>':''}</div>`;
+  h+=`<h2>Shirts and uniforms</h2><div class="row"><div>Crew uniform<small>${S.deal?'Wearing the '+DEALS[S.deal.k].name.toLowerCase()+' costume until the deal ends':S.uni?`Shoppers will pay ${Math.round((UNI[S.uni].v-1)*100)}% more`:'Sign brand deals to collect costumes'}</small></div>${S.deal?'':`<select data-s="uni" aria-label="Crew uniform">${UNI.map((u,i)=>S.unis[i]?`<option value="${i}" ${S.uni===i?'selected':''}>${u.name}</option>`:'').join('')}</select>`}</div>`;
+  if(!S.unis[1])h+=`<div class="row"><div>Buy booth color uniforms<small>Matching shirts and caps</small></div>${buy('uni1',UNI[1].cost,cut(UNI[1].cost))}</div>`;
+  h+=S.tee?`<div class="row"><div>Noodles t-shirts<small>$${TEEPRICE} each, $${TEECOST} to print. ${S.fans} out there, bringing ${Math.round(fanBoost()*100)}% more shoppers.</small></div><b>On sale</b></div>`:`<div class="row"><div>Sell Noodles t-shirts<small>Happy customers buy one, wear it, and advertise for you</small></div>${buy('tee',120,'$120')}</div>`;
   h+=`<h2>The mall</h2><div class="row"><div>Cleaning crew<small>${money(CREW)} a day each. Close with a clean lobby and tomorrow is busier. You can also tap messes yourself.</small></div>${stepper('crew',S.crew,'cleaners')}</div><div class="row"><div>Flyers<small>More shoppers, ${money(flyerCost())} a day</small></div><button data-a="fly" class="${S.flyers?'on':''}" aria-pressed="${S.flyers}">${S.flyers?'Handing out':'Off'}</button></div>
   <div class="row"><div>Another table<small>${2+S.tables} of 6. Seated people like you more.</small></div>${S.tables<4?buy('table',TABLECOST[S.tables]):'Full'}</div>
   <div class="row"><div>Rent<small>Comes out at closing</small></div><b>${money(rent())}</b></div>
@@ -358,6 +394,7 @@ function render(){hud();const e=EVENTS[S.event];let h='';const cut=n=>money(n).r
  else{const w=D.walk,mx=Object.entries(w).sort((a,b)=>b[1]-a[1])[0];
   const tip=!mx[1]?'Nobody walked away. The price may have room to go up.':mx[0]==='pricey'?'Price scared off the most people today.':mx[0]==='line'?'The line scared off the most people. A faster kitchen fixes that.':'Running out cost you the most today. Cook more.';
   h+=`<button class="big" data-a="next">On to day ${S.day}</button><h2>Closing time, ${D.profit<0?'down':'up'} ${money(Math.abs(D.profit))}</h2><div class="row"><div>Sales<small>${D.served} orders, ${D.happy} left happy</small></div><b class="pos">${money(D.rev)}</b></div>
+  ${D.tees?`<div class="row"><div>T-shirts<small>${D.tees} sold, after printing</small></div><b class="pos">${money(D.merch)}</b></div>`:''}
   <div class="row"><div>Ingredients${D.waste>.01?`<small>${money(D.waste)} of it went in the trash</small>`:'<small>Not a crumb wasted</small>'}</div><b>${money(D.cost-D.rent-D.fly-D.staff)}</b></div>
   <div class="row"><div>Rent${D.fly?' and flyers':''}</div><b>${money(D.rent+D.fly)}</b></div>
   ${D.staff?`<div class="row"><div>Staff and promotion</div><b>${money(D.staff)}</b></div>`:''}
@@ -365,11 +402,11 @@ function render(){hud();const e=EVENTS[S.event];let h='';const cut=n=>money(n).r
   <div class="row"><div>Profit</div><b class="${D.profit<0?'neg':'pos'}">${money(D.profit)}</b></div>
   <div class="row"><div>Reputation</div><b>${D.rep0.toFixed(1)} to ${S.rep.toFixed(1)}</b></div>
   <div class="row"><div>Walked away<small>Too pricey ${w.pricey}, long line ${w.line}, sold out ${w.out}</small></div></div>
-  <p class="note">${tip}</p>${D.review?`<div class="event"><b>The critic gave you ${D.review.toFixed(1)} stars</b>${D.review>3.8?'Quote: slurpworthy.':'Quote: I have had wetter noodles.'}</div>`:''}`}
+  <p class="note">${tip}</p>${D.dealEnd?`<div class="event">${D.dealEnd}</div>`:''}${D.review?`<div class="event"><b>The critic gave you ${D.review.toFixed(1)} stars</b>${D.review>3.8?'Quote: slurpworthy.':'Quote: I have had wetter noodles.'}</div>`:''}`}
  P.innerHTML=h;paint();if(mode==='day')live()}
 function live(){hud();const c=$('#clock');if(!c)return;c.style.width=Math.min(100,D.t/DAY*100)+'%';
  S.booths.forEach((b,i)=>{if(b.me){const o=P.querySelector(`[data-o="s${i}"]`);if(o)o.textContent=`${D.b[i].sold} sold, ${D.b[i].stock} left, ${D.b[i].q.length} in line`}});
- const w=D.walk;P.querySelector('[data-o="walk"]').textContent=D.t>DAY?'Doors are closed. Last customers are finishing up.':`Walked away: too pricey ${w.pricey}, long line ${w.line}, sold out ${w.out}. Messes on the floor: ${S.mess.length}.`;
+ const w=D.walk;P.querySelector('[data-o="walk"]').textContent=D.t>DAY?'Doors are closed. Last customers are finishing up.':`Walked away: too pricey ${w.pricey}, long line ${w.line}, sold out ${w.out}. Messes on the floor: ${S.mess.length}. Tap a shopper to read their shirt.`;
  const hb=P.querySelector('.holler');if(hb)hb.disabled=D.cd>0||D.t>DAY}
 const bumpP=(b,s)=>{const st=b.price+s*.01>=20?1:b.price+s*.01>=10?.5:.25;b.price=clamp(Math.round((b.price+s*st)*4)/4,.25,99)};
 function act(a){const b=S.booths[sel];let m;
@@ -387,6 +424,9 @@ function act(a){const b=S.booths[sel];let m;
  else if(m=a.match(/^learn(\d)$/)){const i=+m[1];if(pay(DISHES[i].unlock)){S.dishes[i]=1;const o=spec(b).value;b.dish=i;b.price=Math.round(b.price*spec(b).value/o*4)/4}}
  else if(m=a.match(/^pro(\d)$/)){const i=+m[1];if(!S.pro[i]&&pay(PROMO[i].unlock)){S.pro[i]=1;b.promo=i}}
  else if(m=a.match(/^cos(\d)$/)){const i=+m[1];if(!S.cos[i]&&pay(OUTFIT[i].cost)){S.cos[i]=1;b.outfit=i}}
+ else if(a==='deal'){const o=S.offer;if(o&&!S.deal&&pay(dealFee(o))){const z=BUZZ[o.b],q=R();S.deal={k:o.k,left:4,res:q<z.hit?'hit':q>1-z.flop?'flop':'ok'};S.offer=null}}
+ else if(a==='uni1'){if(!S.unis[1]&&pay(UNI[1].cost)){S.unis[1]=1;S.uni=1}}
+ else if(a==='tee'){if(!S.tee&&pay(120))S.tee=1}
  else if(a==='all')S.booths.forEach(x=>{if(x.me&&!x.promo){x.promo=S.pro.lastIndexOf(1);x.outfit=S.cos.lastIndexOf(1)}});
  else if(a==='cook'||a==='sign'){if(b[a]<5&&pay(upCost(b,a)))b[a]++}
  else if(a==='table'){if(S.tables<4&&pay(TABLECOST[S.tables]))S.tables++}
@@ -394,13 +434,15 @@ function act(a){const b=S.booths[sel];let m;
  else if(m=a.match(/^take-(\w+)$/)){if(!b.me&&pay(spaceCost()+TYPES[m[1]].fit)){const n=mine(m[1]);if(m[1]==='noodles'){n.dish=S.dishes.lastIndexOf(1);n.price=Math.round(DISHES[n.dish].value*.85)}S.booths[sel]=n;gift=''}}
  else if(a==='reset'){if(!confirm('Erase this mall and start over?'))return;S=fresh();sel=2;gift=''}
  save();render()}
-P.addEventListener('change',e=>{const k=e.target.dataset.s;if(!k)return;const v=+e.target.value;if(k==='hol')D.hol=v;else S.booths[sel][k]=v;if(k!=='hol')save();render()});
+P.addEventListener('change',e=>{const k=e.target.dataset.s;if(!k)return;const v=+e.target.value;if(k==='hol')D.hol=v;else if(k==='uni')S.uni=v;else S.booths[sel][k]=v;if(k!=='hol')save();render()});
 let hold,held=false;
 P.addEventListener('pointerdown',e=>{const b=e.target.closest('.step button');held=false;if(!b)return;clearTimeout(hold);const a=b.dataset.a;const rep=()=>{held=true;if(!b.isConnected)return;act(a);hold=setTimeout(rep,70)};hold=setTimeout(rep,420)});
 for(const n of['pointerup','pointercancel'])addEventListener(n,()=>clearTimeout(hold));
 P.addEventListener('contextmenu',e=>{if(e.target.closest('.step'))e.preventDefault()});
 P.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(held){held=false;return}act(b.dataset.a)});
-cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(mode!=='report'){const m=S.mess.map(q=>[Math.hypot(q.x-x,q.y-1-y),q]).sort((a,b)=>a[0]-b[0])[0];if(m&&m[0]<13){S.mess.splice(S.mess.indexOf(m[1]),1);beep(1400,.05);if(mode==='plan')save();return}}if(mode!=='plan')return;if(y>62&&y<178)return;sel=(y>120?5:0)+clamp(x/BW|0,0,4);beep(700,.04);render()});
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(mode!=='report'){const m=S.mess.map(q=>[Math.hypot(q.x-x,q.y-1-y),q]).sort((a,b)=>a[0]-b[0])[0];const w=mode==='day'?D.people.map(q=>[Math.hypot(q.x-x,q.y-8-y),q]).sort((a,b)=>a[0]-b[0])[0]:null;
+ if(w&&w[0]<11&&(!m||w[0]<m[0])){D.card={tee:w[1].tee||{l:['PLAIN','SHIRT'],c:w[1].shirt,k:['#ffffff','#f6c445'].includes(w[1].shirt)?'#4a2f2a':'#ffffff'},t:D.t+2*speed};return}
+ if(m&&m[0]<13){S.mess.splice(S.mess.indexOf(m[1]),1);beep(1400,.05);if(mode==='plan')save();return}}if(mode!=='plan')return;if(y>62&&y<178)return;sel=(y>120?5:0)+clamp(x/BW|0,0,4);beep(700,.04);render()});
 $('#mute').onclick=()=>{muted=!muted;$('#mute').textContent=muted?'Sound off':'Sound on'};
 
 /* logo drawn as noodles */

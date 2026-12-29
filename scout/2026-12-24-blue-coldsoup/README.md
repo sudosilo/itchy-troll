@@ -8,6 +8,6 @@ Live at sudosilo.github.io/2026-12-24-blue-coldsoup/
 
 This app is checked every morning by Control Troll.
 
-Latest change. 2026-12-25, v2026.12.25. Cold Soup now has the second half of the map, new door guards, umbrellas and balloons, an ink brush and a paper fan, and Auntie's table.
+Latest change. 2026-12-28, v2026.12.28. Added Cold Soup tales. Every delivery opens a scene and leads to the next one. Added a busy day mode.
 
 See CHANGELOG.md for the full history.

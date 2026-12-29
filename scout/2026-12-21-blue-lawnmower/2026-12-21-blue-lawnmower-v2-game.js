@@ -1,4 +1,4 @@
-// BLUE PHONE EDIT: Lawn Mower Simulator v1, grass, driving, drawing
+// BLUE PHONE EDIT: Lawn Mower Simulator v2, grass, driving, drawing
 'use strict';
 const $=i=>document.getElementById(i),N=1024,CELL=WORLD/N,DEG=Math.PI/180,GR=9.81,CUT=18,LONG=95;
 const cv=$('cv'),gl=cv.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
@@ -20,11 +20,12 @@ const ST=new Uint8Array(N*N*4),REG=new Uint8Array(N*N),TOT=[0,0,0,0,0],CUTN=[0,0
 function recount(){CUTN.fill(0);for(let k=0;k<N*N;k++)if(REG[k]<9&&ST[k*4]<LONG)CUTN[REG[k]]++;}
 const GROWS={slow:['Slow',86400],normal:['Normal',14400],fast:['Fast',1200]}; // seconds from cut to knee high
 function addGrowth(u){u=Math.floor(u);if(u<=0)return;for(let k=0;k<N*N;k++)if(REG[k]<9)ST[k*4]=Math.min(236+(k*7&15),ST[k*4]+u);}
+let ART=null;const viewNow=()=>ART?ART.view:S.view;
 let dirtySave=false;
-async function saveLawn(){if(!dirtySave)return;dirtySave=false;try{await idbPut({t:Date.now(),st:ST.slice()});}catch(e){}}
+async function saveLawn(){if(!dirtySave||ART)return;dirtySave=false;try{await idbPut({t:Date.now(),st:ST.slice()});}catch(e){}}
 let growAcc=0,growRow=-1,growU=0;
 function growStep(dt){ // a few rows at a time so it never hitches
-  growAcc+=dt*230/GROWS[S.grow][1];
+  if(ART)return;growAcc+=dt*230/GROWS[S.grow][1];
   if(growRow<0){if(growAcc>=1){growU=Math.floor(growAcc);growAcc-=growU;growRow=0;}else return;}
   const r0=growRow,r1=Math.min(N,r0+8);
   for(let k=r0*N;k<r1*N;k++){const g=REG[k];if(g>8)continue;const a=ST[k*4],b=Math.min(236+(k*7&15),a+growU);if(a<LONG&&b>=LONG)CUTN[g]--;ST[k*4]=b;}
@@ -68,7 +69,7 @@ function lnEnd(){if(!LN.on)return;LN.on=false;const L=LN.len;if(L<12||LN.fresh<L
     if(L>S.best){S.best=L;S.bestG=g[1];}}
   else{combo=0;say(g[2]?'A bit wavy, no bonus':QUIP[(Math.random()*QUIP.length)|0],g[2]===0);}
   save();}
-function lnStep(){const rolling=G.blade&&Math.abs(G.v)>.6&&!G.rolled&&G.cutRate>0;
+function lnStep(){if(ART)return;const rolling=G.blade&&Math.abs(G.v)>.6&&!G.rolled&&G.cutRate>0;
   if(!LN.on){if(rolling&&Math.abs(G.w)<.12&&G.v>0)lnStart();return;}
   if(!G.blade||G.rolled||G.v<.15){lnEnd();return;}
   const da=Math.abs(nA(G.a-LN.ang));if(da>(LN.len<3?.06:.2)){if(LN.len<3){LN.on=false;return;}lnEnd();return;}
@@ -98,24 +99,25 @@ function step(dt){
   G.lean+=(clamp(t,-1,1)-G.lean)*Math.min(1,dt*8);
   // speed. thick grass drags the engine down
   G.load+=(clamp(G.cutRate/(MO.pw*52000),0,1)-G.load)*Math.min(1,dt*4);
-  const want=G.lever*MO.v*(1-.5*G.load),hill=Math.sin(G.pitch);
+  const want=G.lever*MO.v*(ART?.6:1)*(1-.5*G.load),hill=Math.sin(G.pitch);
   G.v+=(want-hill*.9-G.v)*Math.min(1,dt*(Math.abs(want)<.05?5:2.2));if(Math.abs(want)<.02&&Math.abs(G.v)<.12)G.v=0;
   // steering
   let w;if(MO.zero)w=G.steer*1.9*(1-.45*Math.abs(G.v)/MO.v);else w=G.v*Math.tan(G.steer*50*DEG)/MO.L;
   // side slope pulls the nose downhill unless the driver leans uphill
-  const side=Math.sin(G.phi),as=Math.abs(side),up=-G.lean*Math.sign(side),cancel=clamp(up/(as/.42+.001),-.7,1),pull=as<.1?0:(side-Math.sign(side)*.1)*(1-cancel);
+  const side=Math.sin(G.phi),as=Math.abs(side),up=-G.lean*Math.sign(side),cancel=clamp(up/(as/.42+.001),-.7,1),pull=as<.1||ART?0:(side-Math.sign(side)*.1)*(1-cancel);
   w+=pull*.17*G.v/3;
-  if(S.assist&&refA!==null&&!G.held&&Math.abs(G.steer)<.02&&G.v>.4&&as<.14){let d=nA(refA-G.a);d=nA(d-Math.round(d/(Math.PI/2))*Math.PI/2);if(Math.abs(d)<5*DEG)w+=d*1.6;}
+  if(!ART&&S.assist&&refA!==null&&!G.held&&Math.abs(G.steer)<.02&&G.v>.4&&as<.14){let d=nA(refA-G.a);d=nA(d-Math.round(d/(Math.PI/2))*Math.PI/2);if(Math.abs(d)<5*DEG)w+=d*1.6;}
   G.w=w;G.a=nA(G.a+w*dt);
   const s=gx(),c=gz(),slip=pull*.5*Math.min(1,Math.abs(G.v));
   const ox=G.x,oz=G.z,vx=s*G.v-c*slip,vz=c*G.v+s*slip;let nx=ox+vx*dt,nz=oz+vz*dt;
   const h=hit(nx,nz);if(h){nx+=h[0];nz+=h[1];const sp=Math.abs(G.v);G.v*=Math.pow(.04,dt*3);if(sp>1.2&&G.t>G.bumpT){G.bumpT=G.t+1.2;G.shake=.3;thump();say('Bonk. That was not grass',true);}}
   const wi=clamp(((nx+s*.9*Math.sign(G.v)+HALF)/CELL)|0,0,N-1),wj=clamp(((nz+c*.9*Math.sign(G.v)+HALF)/CELL)|0,0,N-1);
   if(WET[wj*N+wi]){nx=ox;nz=oz;G.v*=-.2;if(G.t>G.splashT){G.splashT=G.t+3;splash();say('That is a pond, not a car wash',true);}}
+  if(ART){nx=clamp(nx,ART_X-ART_R-1,ART_X+ART_R+1);nz=clamp(nz,ART_Z-ART_R-1,ART_Z+ART_R+1);}
   G.x=nx;G.z=nz;G.spin+=G.v*dt;
   // cut
   G.cutRate*=Math.exp(-dt*8);
-  if(G.blade&&G.lift<.12&&Math.abs(G.v)>.05){const[q,f]=mow(nx-ox,nz-oz);if(q>0){const rate=q/dt;G.cutRate+=(rate-G.cutRate)*Math.min(1,dt*10);clip(q,s,c);}if(f){const m2=f*CELL*CELL;areaPay+=m2*.1;LN.fresh=(LN.fresh||0)+f;if(areaPay>=1){earn(Math.floor(areaPay));areaPay%=1;}lawnsDone();}}
+  if(G.blade&&G.lift<.12&&Math.abs(G.v)>.05){const[q,f]=mow(nx-ox,nz-oz);if(q>0){const rate=q/dt;G.cutRate+=(rate-G.cutRate)*Math.min(1,dt*10);clip(q,s,c);}if(f&&!ART){const m2=f*CELL*CELL;areaPay+=m2*.1;LN.fresh=(LN.fresh||0)+f;if(areaPay>=1){earn(Math.floor(areaPay));areaPay%=1;}lawnsDone();}}
   // flowers
   const R=G.blade?MO.deck/2:MO.T+.1,I=(nx+HALF)|0,J=(nz+HALF)|0,ex=Math.ceil(R);for(let i=I-ex;i<=I+ex;i++)for(let j=J-ex;j<=J+ex;j++){const l=FG.get(i*256+j);if(l)for(const q of l){const F=FLW[q];if(F[3])continue;const dx=F[0]-nx,dz=F[1]-nz;if(Math.abs(dx*s+dz*c)<.8&&Math.abs(dx*-c+dz*s)<R){F[3]=1;killFlower(q);flDebt++;flT=G.t;for(let n=0;n<4;n++)puff(F[0],th(F[0],F[1])+.3,F[1],(Math.random()-.5)*2,1.5+Math.random(),(Math.random()-.5)*2,FCOL[F[2]]);}}}
   if(flDebt&&G.t-flT>.7){const p=Math.min(60,flDebt);earn(-p);say('Flower bed trimmed to nothing  -$'+p,true);flDebt=0;save();}
@@ -174,15 +176,16 @@ const LIT=`vec3 lit(vec3 c,vec3 n,float s){float d=max(0.,dot(n,sun));return c*(
 `;
 function prog(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,GLc+s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h);}
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i).name;u[a]=gl.getUniformLocation(p,a);}
-  gl.useProgram(p);const SL={shm:0,hm:1,st:2,paint:3,mask:4,nz:5};for(const k in SL)if(u[k])gl.uniform1i(u[k],SL[k]);return{p,u};}
+  gl.useProgram(p);const SL={shm:0,hm:1,st:2,paint:3,mask:4,nz:5,gd:6};for(const k in SL)if(u[k])gl.uniform1i(u[k],SL[k]);return{p,u};}
 const pMesh=prog(COMMON+`layout(location=0)in vec3 a;layout(location=1)in vec3 n;layout(location=2)in vec3 c;uniform mat4 M;out vec3 P,Nn,C;void main(){vec4 w=M*vec4(a,1.);P=w.xyz;Nn=mat3(M)*n;C=c;gl_Position=VP*w;}`,
   COMMON+SHF+LIT+`in vec3 P,Nn,C;uniform mat4 SMf;uniform vec4 see;out vec4 o;void main(){if(see.w>0.){vec3 ab=see.xyz-eye,ap=P-eye;float L=length(ab),t=dot(ap,ab)/L;if(t<L-1.2&&P.y>see.y+.5){float r=length(ap-ab/L*t);if(r<see.w*(.35+.65*t/L)&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),3.)>.5)discard;}}vec3 n=normalize(Nn);float s=shade(P+n*.12,SMf);o=vec4(fog(lit(C,n,s),P),1.);}`);
 const pShadow=prog(`layout(location=0)in vec3 a;uniform mat4 SM;void main(){gl_Position=SM*vec4(a,1.);}`,`void main(){}`);
 const pGround=prog(COMMON+HF+`layout(location=0)in vec2 a;out vec3 P;out vec3 Nn;void main(){float h=hAt(a),e=.8;Nn=normalize(vec3(hAt(a-vec2(e,0))-hAt(a+vec2(e,0)),2.*e,hAt(a-vec2(0,e))-hAt(a+vec2(0,e))));P=vec3(a.x,h,a.y);gl_Position=VP*vec4(P,1.);}`,
-  COMMON+SHF+LIT+`in vec3 P,Nn;uniform mat4 SMf;uniform sampler2D st,paint,mask,nz;uniform vec4 mow,gl0;uniform vec2 gl1;out vec4 o;
+  COMMON+SHF+LIT+`in vec3 P,Nn;uniform mat4 SMf;uniform sampler2D st,paint,mask,nz,gd;uniform vec4 mow,gl0;uniform vec2 gl1;out vec4 o;
 void main(){vec2 uv=P.xz/W+.5;vec4 s=texture(st,uv),m=texture(mask,uv);vec3 pc=texture(paint,uv).rgb;vec3 n=normalize(Nn);
  float n1=texture(nz,P.xz*.021).r,n2=texture(nz,P.xz*.23).g,n3=texture(nz,P.xz*1.7).b,dist=distance(P,eye);
  vec3 g=lawnCol(s.r,s.gb*2.-1.,n1*.6+n2*.4,camF);float near=1.-smoothstep(8.,70.,dist);g*=mix(1.,.72+.56*n3,.35+.45*near*smoothstep(.1,.5,s.r));g*=1.-.3*near*smoothstep(.3,.7,s.r);
+ g=mix(g,vec3(.9,.95,1.),texture(gd,uv).r*.62*smoothstep(.12,.35,s.r));
  vec3 c=mix(pc*(.8+.4*mix(n3,n2,.4)),g,smoothstep(.35,.65,m.r));float sh=shade(P,SMf);
  vec2 d=P.xz-mow.xy;vec2 q=vec2(d.x*mow.w-d.y*mow.z,d.x*mow.z+d.y*mow.w);float b=1.-smoothstep(.55,1.25,length(q/vec2(gl1.x,gl1.y)));sh*=1.-b*.75;
  vec3 r=lit(c,n,sh);
@@ -191,7 +194,7 @@ void main(){vec2 uv=P.xz/W+.5;vec4 s=texture(st,uv),m=texture(mask,uv);vec3 pc=t
  if(gl0.w>0.){vec2 e=P.xz-gl0.xy;vec2 f=vec2(mow.z,-mow.w);float al=dot(e,f),cr=dot(e,vec2(-f.y,f.x));float ln=smoothstep(.05+dist*.0016,.02,abs(abs(cr)-gl0.z));r=mix(r,vec3(.25,.6,1.),ln*step(.9,al)*smoothstep(34.,10.,al)*.6*gl0.w);}
  o=vec4(fog(r,P),1.);}`);
 // one blade or tuft per instance, wrapped around the camera so the field never ends
-const pGrass=prog(COMMON+HF+`layout(location=0)in vec4 a;uniform sampler2D st,nz;uniform vec2 ctr;uniform vec4 mow;uniform vec2 body;uniform vec4 cfg;uniform int tuft;out vec3 C;out vec3 P;out float T;
+const pGrass=prog(COMMON+HF+`layout(location=0)in vec4 a;uniform sampler2D st,nz,gd;uniform vec2 ctr;uniform vec4 mow;uniform vec2 body;uniform vec4 cfg;uniform int tuft;out vec3 C;out vec3 P;out float T;
 void main(){float S=cfg.x;vec2 p=(floor((ctr-a.xy*S)/S+.5)+a.xy)*S;vec2 uv=p/W+.5;vec4 s=textureLod(st,uv,0.);vec2 dc=abs(p-ctr)/(S*.5);float e=max(dc.x,dc.y);
  float k=(1.-smoothstep(.72,1.,e))*smoothstep(cfg.z,cfg.w,distance(p,ctr))*step(.55,s.a)*step(abs(uv.x-.5),.5)*step(abs(uv.y-.5),.5);
  vec2 d=p-mow.xy;vec2 q=vec2(d.x*mow.w-d.y*mow.z,d.x*mow.z+d.y*mow.w);if(abs(q.x)<body.x&&abs(q.y)<body.y)k*=.3;
@@ -204,6 +207,7 @@ void main(){float S=cfg.x;vec2 p=(floor((ctr-a.xy*S)/S+.5)+a.xy)*S;vec2 uv=p/W+.
  vec3 P0=vec3(b.x,hAt(b),b.y);P0.xz+=ax*sd*wd*.5*min(1.,k*2.)+bend*H*t*t;P0.y+=H*t*(1.-.18*t*dot(bend,bend));
  float n=texture(nz,p*.021).r*.6+texture(nz,p*.23).g*.4;vec3 c=lawnCol(s.r,bd,n,camF);float lg=smoothstep(.15,.6,s.r);
  c*=mix(mix(.8,.42,lg),mix(1.12,1.3,lg),t)*(.86+.28*a.z);if(s.r>.6&&a.w>.86)c=mix(c,vec3(.78,.69,.42),smoothstep(.6,1.,t)*.75);
+ c=mix(c,vec3(.9,.95,1.)*(.8+.3*t),textureLod(gd,uv,0.).r*.7*smoothstep(.12,.35,s.r));
  C=c;P=P0;T=t;gl_Position=k<.02?vec4(2.,2.,2.,1.):VP*vec4(P0,1.);}`,
   COMMON+SHF+LIT+`in vec3 C,P;in float T;uniform mat4 SMf;out vec4 o;void main(){float s=shade(P,SMf);o=vec4(fog(lit(C,normalize(vec3(sun.x*.35,1.,sun.z*.35)),s),P),1.);}`);
 const pFlower=prog(COMMON+HF+`layout(location=0)in vec4 a;layout(location=1)in vec3 c;out vec3 C,P;void main(){int i=gl_VertexID;float an=fract(a.x*7.13+a.y*3.7)*6.283,sz=a.w,hh=(.34+.2*fract(a.x*3.1))*sz;vec3 p=vec3(a.x,hAt(a.xy),a.y);vec3 v;C=c;
@@ -246,6 +250,8 @@ tex(3,()=>gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,PCV),1
 tex(4,()=>gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,MCV),0);
 tex(5,()=>{const n=256,d=new Uint8Array(n*n*4),per=(x,z,f,s)=>{const X=x*f/n,Z=z*f/n,i=Math.floor(X),j=Math.floor(Z),u=X-i,v=Z-j,a=u*u*(3-2*u),b=v*v*(3-2*v),h=(p,q)=>hsh((p%f)+s*97,(q%f)+s*31);return mix(mix(h(i,j),h(i+1,j),a),mix(h(i,j+1),h(i+1,j+1),a),b);};
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const o=(j*n+i)*4;d[o]=255*(per(i,j,8,1)*.5+per(i,j,16,2)*.28+per(i,j,32,3)*.22);d[o+1]=255*(per(i,j,16,4)*.55+per(i,j,64,5)*.45);d[o+2]=255*(per(i,j,64,6)*.4+per(i,j,128,7)*.6);d[o+3]=255;}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,d);},1,gl.REPEAT);af();
+const gdT=tex(6,()=>gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,N,N,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array(N*N)),0);
+function paintGuide(a){gl.activeTexture(gl.TEXTURE6);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RED,gl.UNSIGNED_BYTE,a);}
 function upload(r0,r1,c0,c1){c0=c0||0;c1=c1===undefined?N:c1;gl.activeTexture(gl.TEXTURE2);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,N);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,c0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,r0);gl.texSubImage2D(gl.TEXTURE_2D,0,c0,r0,c1-c0,r1-r0,gl.RGBA,gl.UNSIGNED_BYTE,ST);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);}
 
 // ---- shadows from the still things are drawn once
@@ -272,32 +278,33 @@ function bodyM(){ // rows of the mower frame, tipped about the downhill wheels
   return{R,U,F,O,m:new Float32Array([R[0],R[1],R[2],0,U[0],U[1],U[2],0,-F[0],-F[1],-F[2],0,O[0],O[1],O[2],1])};}
 function setCam(B,dt){let e,F,U=[0,1,0],fy=58*DEG;const as=CW/CH,k=CAM.init?Math.min(1,dt*3.2):1,wide=MO.k==='wide'?1.5:1;CAM.a=nA(CAM.a+nA(G.a-CAM.a)*k);const a=CAM.a+G.look,s=Math.sin(a),c=-Math.cos(a);if(as<1)fy=66*DEG;
   if(!G.started){const t=G.t*.05+.35,r=62;e=[Math.sin(t)*r*.62,17+Math.sin(t*1.3)*3,Math.cos(t)*r*.9-8];const q=nrm([0-e[0],1-e[1],-44-e[2]]);F=q;CAM.init=false;}
-  else if(S.view==='seat'){const l=G.lean*.16;e=[0,1,2].map(i=>B.O[i]+B.U[i]*(MO.k==='wide'?1.75:1.55)+B.R[i]*l-B.F[i]*.12);const p=-.2+G.pitch*.8+G.lookY,sa=Math.sin(G.a+G.look),ca=-Math.cos(G.a+G.look);F=nrm([sa*Math.cos(p),Math.sin(p),ca*Math.cos(p)]);U=nrm([B.U[0]*.75,B.U[1]*.75+.25,B.U[2]*.75]);fy=70*DEG;}
-  else if(S.view==='top'){const h=(as<1?19:14)*wide;e=[G.x+Math.sin(G.a)*2,G.y+h,G.z-Math.cos(G.a)*2];F=[0,-1,0];U=[s,0,c];}
-  else{const dr=S.view==='drone',d=(dr?30:5.4)*wide,h=(dr?24:2.9)*wide+G.lookY*-6;e=[G.x-s*d,0,G.z-c*d];e[1]=Math.max(G.y+h,th(e[0],e[2])+1.1);const f=dr?9:2.6,t=[G.x+s*f,G.y+(dr?0:.75),G.z+c*f];F=nrm([t[0]-e[0],t[1]-e[1],t[2]-e[2]]);
+  else if(viewNow()==='seat'){const l=G.lean*.16;e=[0,1,2].map(i=>B.O[i]+B.U[i]*(MO.k==='wide'?1.75:1.55)+B.R[i]*l-B.F[i]*.12);const p=-.2+G.pitch*.8+G.lookY,sa=Math.sin(G.a+G.look),ca=-Math.cos(G.a+G.look);F=nrm([sa*Math.cos(p),Math.sin(p),ca*Math.cos(p)]);U=nrm([B.U[0]*.75,B.U[1]*.75+.25,B.U[2]*.75]);fy=70*DEG;}
+  else if(viewNow()==='sky'){const h=23/(Math.tan(fy/2)*Math.min(as,.62));e=[ART_X,th(ART_X,ART_Z)+h,ART_Z+1.5];F=[0,-1,0];U=[0,0,-1];}
+  else if(viewNow()==='top'){const h=(as<1?19:14)*wide;e=[G.x+Math.sin(G.a)*2,G.y+h,G.z-Math.cos(G.a)*2];F=[0,-1,0];U=[s,0,c];}
+  else{const dr=viewNow()==='drone',d=(dr?30:5.4)*wide,h=(dr?24:2.9)*wide+G.lookY*-6;e=[G.x-s*d,0,G.z-c*d];e[1]=Math.max(G.y+h,th(e[0],e[2])+1.1);const f=dr?9:2.6,t=[G.x+s*f,G.y+(dr?0:.75),G.z+c*f];F=nrm([t[0]-e[0],t[1]-e[1],t[2]-e[2]]);
     if(CAM.init&&!dr){e[1]=mix(CAM.y,e[1],Math.min(1,dt*6));F=nrm([t[0]-e[0],t[1]-e[1],t[2]-e[2]]);}CAM.y=e[1];CAM.init=true;}
-  if(S.view==='top'||S.view==='seat')CAM.init=true,CAM.y=G.y+3;
+  if(['top','seat','sky'].includes(viewNow()))CAM.init=true,CAM.y=G.y+3;
   if(G.shake>0){G.shake=Math.max(0,G.shake-dt);for(let i=0;i<3;i++)e[i]+=(Math.random()-.5)*G.shake*.3;}
-  CAM.e=e;CAM.F=F;const top=S.view==='top'&&G.started;CAM.H=top?U:F;CAM.V=mul(persp(fy,as,.12,1200),view(e,F,U));CAM.fy=fy;}
+  CAM.e=e;CAM.F=F;const top=(viewNow()==='top'||viewNow()==='sky')&&G.started;CAM.H=top?U:F;CAM.V=mul(persp(fy,as,.12,1200),view(e,F,U));CAM.fy=fy;}
 function common(p){gl.useProgram(p.p);const u=p.u;if(u.VP)gl.uniformMatrix4fv(u.VP,false,CAM.V);if(u.SMf)gl.uniformMatrix4fv(u.SMf,false,SMAT);if(u.eye)gl.uniform3fv(u.eye,CAM.e);if(u.sun)gl.uniform3fv(u.sun,SUN);if(u.camF)gl.uniform3fv(u.camF,CAM.H);if(u.time)gl.uniform1f(u.time,G.t);if(u.stripe)gl.uniform1f(u.stripe,S.roller?.34:.2);if(u.mow)gl.uniform4f(u.mow,G.x,G.z,gx(),Math.cos(G.a));return u;}
 function draw(dt){
   if(dirtyR.b>dirtyR.a){upload(dirtyR.a,dirtyR.b,dirtyR.i0,dirtyR.i1);dirtyR.a=N;dirtyR.b=0;dirtyR.i0=N;dirtyR.i1=0;}
   const B=bodyM();setCam(B,dt);gl.viewport(0,0,cv.width,cv.height);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
   // mower first, then the estate, then ground, then grass
   let u=common(pMesh);const mesh=(v,m)=>{gl.uniformMatrix4fv(u.M,false,m);gl.bindVertexArray(v.v);gl.drawArrays(gl.TRIANGLES,0,v.n);},vm=vMow[MO.k];
-  gl.uniform4f(u.see,0,0,0,0);mesh(vm.b,B.m);const seat=S.view==='seat'&&G.started;
+  gl.uniform4f(u.see,0,0,0,0);mesh(vm.b,B.m);const seat=viewNow()==='seat'&&G.started;
   const loc=(x,y,z,rx,ry,rz)=>{const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz||0),sz=Math.sin(rz||0);const a=new Float32Array([cy,0,-sy,0,sy*sx,cx,cy*sx,0,sy*cx,-sx,cy*cx,0,x,y,z,1]);return mul(B.m,rz?mul(a,new Float32Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1])):a);};
   if(!seat)mesh(vm.d,loc(G.lean*.1,Math.abs(G.lean)*-.02,0,0,0,-G.lean*.34));
   for(const s of[-1,1]){mesh(vm.f,loc(s*MO.fx,MO.fr,MO.fz,-G.spin/MO.fr,-G.steer*.7));mesh(vm.r,loc(s*MO.rx,MO.rr,MO.rz,-G.spin/MO.rr,0));}
-  gl.uniform4f(u.see,G.x,G.y+.8,G.z,!G.started||seat?0:S.view==='drone'?5:3);mesh(vWorld,ID);
+  gl.uniform4f(u.see,G.x,G.y+.8,G.z,!G.started||seat?0:viewNow()==='drone'?5:3);mesh(vWorld,ID);
   u=common(pGround);gl.uniform2f(u.gl1,MO.k==='wide'?2:.62,MO.k==='wide'?1.7:1.15);gl.uniform4f(u.gl0,G.x,G.z,MO.deck/2,S.guide&&G.started?1:0);gl.bindVertexArray(vGround.v);gl.drawElements(gl.TRIANGLES,vGround.n,gl.UNSIGNED_INT,0);
   // grass. the thick patch sits in front of the camera, tufts carry on behind it
-  const q=QL[qi],H=CAM.H,hl=Math.hypot(H[0],H[2])||1,hx=H[0]/hl,hz=H[2]/hl,v=S.view,far=!G.started||v==='drone',nS=v==='top'?26:v==='seat'?18:20,mS=far?150:84;
+  const q=QL[qi],H=CAM.H,hl=Math.hypot(H[0],H[2])||1,hx=H[0]/hl,hz=H[2]/hl,v=viewNow(),far=!G.started||v==='drone'||v==='sky',nS=v==='top'?26:v==='seat'?18:20,mS=v==='sky'?58:far?150:84;
   u=common(pGrass);const cx=v==='top'&&G.started?G.x+hx*2:CAM.e[0]+hx*(nS*.5+(v==='chase'?1.5:-.6)),cz=v==='top'&&G.started?G.z+hz*2:CAM.e[2]+hz*(nS*.5+(v==='chase'?1.5:-.6));
   gl.uniform2f(u.body,MO.k==='wide'?1.1:.5,MO.L*.5+.55);
   if(!far){gl.uniform1i(u.tuft,0);gl.uniform2f(u.ctr,cx,cz);gl.uniform4f(u.cfg,nS,.021/Math.sqrt(q.n)*(v==='top'?1.4:1),-2,-1);gl.bindVertexArray(vNear.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,7,(vNear.n*q.n)|0);}
-  gl.uniform1i(u.tuft,1);const o=far?mS*.4:v==='top'?0:mS*.42;gl.uniform2f(u.ctr,far?CAM.e[0]+hx*(o+(G.started?6:0)):v==='top'?cx:CAM.e[0]+hx*o,far?CAM.e[2]+hz*(o+(G.started?6:0)):v==='top'?cz:CAM.e[2]+hz*o);
-  gl.uniform4f(u.cfg,mS,(far?.17:.085)/Math.sqrt(q.m),-2,-1);gl.bindVertexArray(vMid.v);gl.drawArraysInstanced(gl.TRIANGLES,0,9,(vMid.n*q.m)|0);
+  gl.uniform1i(u.tuft,1);if(v==='sky'&&G.started)gl.uniform2f(u.ctr,ART_X,ART_Z);else{const o=far?mS*.4:v==='top'?0:mS*.42;gl.uniform2f(u.ctr,far?CAM.e[0]+hx*(o+(G.started?6:0)):v==='top'?cx:CAM.e[0]+hx*o,far?CAM.e[2]+hz*(o+(G.started?6:0)):v==='top'?cz:CAM.e[2]+hz*o);}
+  gl.uniform4f(u.cfg,mS,(v==='sky'?.13:far?.17:.085)/Math.sqrt(q.m),-2,-1);gl.bindVertexArray(vMid.v);gl.drawArraysInstanced(gl.TRIANGLES,0,9,(vMid.n*q.m)|0);
   common(pFlower);gl.bindVertexArray(vFl.v);gl.drawArraysInstanced(gl.TRIANGLES,0,24,vFl.n);
   if(PA.length){PA.forEach((p,i)=>PB.set([p[0],p[1],p[2],.6+p[7]*.5,p[6][0],p[6][1],p[6][2]],i*7));gl.bindBuffer(gl.ARRAY_BUFFER,vP.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,PB,0,PA.length*7);u=common(pPts);gl.uniform1f(u.px,cv.height/(2*Math.tan(CAM.fy/2)));gl.bindVertexArray(vP.v);gl.drawArrays(gl.POINTS,0,PA.length);}
   u=common(pSky);gl.uniformMatrix4fv(u.IV,false,inv(CAM.V));gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(vP.v);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthFunc(gl.LESS);
@@ -320,6 +327,7 @@ const pct=()=>CUTN.reduce((a,b)=>a+b)/TOT.reduce((a,b)=>a+b);
 const txt=(e,t)=>{if(e.textContent!==t)e.textContent=t;};
 let hudT=0;function hud(){if(G.t>sayT)$('toast').classList.remove('on');drawWheel();if(G.t<hudT)return;hudT=G.t+.07;drawLean();
   txt($('sCash'),'$'+Math.floor(S.cash).toLocaleString('en-US'));txt($('sMow'),(pct()*100).toFixed(1)+'%');txt($('sSpd'),(Math.abs(G.v)*2.237).toFixed(1)+' mph');
+  if(ART){if(G.t>mapT){mapT=G.t+.4;artHud();}return;}
   if(LN.on){txt($('lA'),'Line  '+Math.round(LN.len*3.281)+' ft');txt($('lB'),LN.len<4?'Settle in':grade(LN.rms)[1]);$('lN').style.left=50+clamp(LN.off/.3,-1,1)*48+'%';}
   else{txt($('lA'),S.best?'Best line '+Math.round(S.best*3.281)+' ft':'Line');txt($('lB'),G.blade?'Drive straight':'Blades off');$('lN').style.left='50%';}
   if(G.t>mapT){mapT=G.t+.5;drawMap();}}
@@ -334,9 +342,9 @@ const cap=(e,ev)=>{try{e.setPointerCapture(ev.pointerId);}catch(_){}};
   const l=$('lever');let li=null;const mv=e=>{const r=l.getBoundingClientRect(),y=(e.clientY-r.top)/r.height*100;setLever(y<=70?(70-y)/56:(70-y)/36);};l.addEventListener('pointerdown',e=>{if(li!==null)return;e.preventDefault();cap(l,e);li=e.pointerId;mv(e);});l.addEventListener('pointermove',e=>{if(e.pointerId===li)mv(e);});const le=e=>{if(e.pointerId===li)li=null;};l.addEventListener('pointerup',le);l.addEventListener('pointercancel',le);
   for(const[i,v]of[['bL',-1],['bR',1]]){const b=$(i);b.addEventListener('pointerdown',e=>{e.preventDefault();cap(b,e);G.leanBtn=v;b.classList.add('down');});const o=()=>{if(G.leanBtn===v)G.leanBtn=0;b.classList.remove('down');};b.addEventListener('pointerup',o);b.addEventListener('pointercancel',o);b.addEventListener('lostpointercapture',o);}
   let vi=null,vx=0,vy=0,tap=0;cv.addEventListener('pointerdown',e=>{vi=e.pointerId;vx=e.clientX;vy=e.clientY;cap(cv,e);if(e.timeStamp-tap<300)G.look=G.lookY=0;tap=e.timeStamp;});cv.addEventListener('pointermove',e=>{if(e.pointerId!==vi)return;G.look=clamp(G.look+(e.clientX-vx)*.007,-3.1,3.1);G.lookY=clamp(G.lookY-(e.clientY-vy)*.003,-.6,.35);vx=e.clientX;vy=e.clientY;});const ve=e=>{if(e.pointerId===vi)vi=null;};cv.addEventListener('pointerup',ve);cv.addEventListener('pointercancel',ve);}
-$('bBlade').onclick=()=>{setBlade(!G.blade);tone(G.blade?180:320,.35,'sawtooth',.03,G.blade?420:90);};
-const VW=['chase','top','seat','drone'],VWN={chase:'Behind',top:'Top down',seat:'In the seat',drone:'Drone'};
-$('bView').onclick=()=>{S.view=VW[(VW.indexOf(S.view)+1)%4];CAM.init=false;CAM.a=G.a;G.look=G.lookY=0;say(VWN[S.view]);save();};
+$('bBlade').onclick=()=>{setBlade(!G.blade);if(!G.blade&&!ART)spotArt();tone(G.blade?180:320,.35,'sawtooth',.03,G.blade?420:90);};
+const AVW=['sky','chase','top','drone'],VW=['chase','top','seat','drone'],VWN={sky:'Whole field',chase:'Behind',top:'Top down',seat:'In the seat',drone:'Drone'};
+$('bView').onclick=()=>{if(ART)ART.view=AVW[(AVW.indexOf(ART.view)+1)%4];else S.view=VW[(VW.indexOf(S.view)+1)%4];CAM.init=false;CAM.a=G.a;G.look=G.lookY=0;say(VWN[viewNow()]);save();};
 const KM={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',KeyQ:'leanL',KeyE:'leanR'};
 addEventListener('keydown',e=>{if(!G.started||paused())return;const k=KM[e.code];if(k){K[k]=true;e.preventDefault();}if(e.repeat)return;if(e.code==='KeyB')$('bBlade').click();if(e.code==='KeyC')$('bView').click();if(e.code==='KeyX')setLever(0);});
 addEventListener('keyup',e=>{const k=KM[e.code];if(k)K[k]=false;});
@@ -347,14 +355,15 @@ function tiltOff(){G.tiltOn=false;removeEventListener('deviceorientation',onOri)
 function go(t){$('start').hidden=true;G.started=true;ui(true);startEngine();if(t)tiltOn();CAM.a=G.a;setBlade(true);say('Lever up to roll');}
 function ui(on){for(const i of['stats','mapbox','linebox','ctl'])$(i).hidden=!on;if(on)drawWheel(true);}
 $('goTilt').onclick=()=>go(true);$('goPlain').onclick=()=>go(false);
-const paused=()=>!$('menu').hidden||!$('info').hidden||document.hidden;
-function shut(){$('menu').hidden=$('veil').hidden=$('info').hidden=true;}
+const paused=()=>!$('menu').hidden||!$('info').hidden||!$('art').hidden||!$('res').hidden||document.hidden;
+function shut(){$('menu').hidden=$('veil').hidden=$('info').hidden=$('art').hidden=true;}
 function rel(){for(const k in K)K[k]=false;}
 $('bInfo').onclick=()=>{rel();$('info').hidden=false;};$('iX').onclick=$('mX').onclick=$('veil').onclick=shut;
 $('bMenu').onclick=()=>{rel();if(!$('menu').hidden)return shut();menu();$('menu').hidden=$('veil').hidden=false;};
 function row(p,t,s,fn,cls){const b=document.createElement('button');b.className='row '+(cls||'');b.textContent=t;const m=document.createElement('small');m.textContent=s;b.append(m);b.onclick=fn;p.append(b);}
-function menu(){const a=$('mMow');a.replaceChildren();const cash='$'+Math.floor(S.cash);
-  for(const m of MOWERS){const own=S.own.includes(m.k),can=S.cash>=m.cost;row(a,m.n+(own?'':'  $'+m.cost.toLocaleString('en-US')),(m.k===S.cur?'Driving now. ':own?'Tap to drive. ':can?'Tap to buy. ':'You have '+cash+'. ')+m.d,()=>{if(!own){if(!can)return;S.cash-=m.cost;S.own.push(m.k);chime(4);}lnEnd();S.cur=m.k;MO=m;G.v=0;setLever(0);const h=hit(G.x,G.z);if(h){G.x+=h[0];G.z+=h[1];}pose(0);save();menu();},m.k===S.cur?'on':own||can?'':'poor');}
+function menu(){const g=$('mArt');g.replaceChildren();row(g,'Grass art','Mow smileys, trees, letters and sayings into tall grass for cash',()=>{shut();openArt();},'on');
+  const a=$('mMow');a.replaceChildren();const cash='$'+Math.floor(S.cash);
+  for(const m of MOWERS){const own=S.own.includes(m.k),can=S.cash>=m.cost;row(a,m.n+(own?'':'  $'+m.cost.toLocaleString('en-US')),(m.k===S.cur?'Driving now. ':own?'Tap to drive. ':can?'Tap to buy. ':'You have '+cash+'. ')+m.d,()=>{if(!own){if(!can)return;S.cash-=m.cost;S.own.push(m.k);chime(4);}if(ART)leaveArt();lnEnd();S.cur=m.k;MO=m;G.v=0;setLever(0);const h=hit(G.x,G.z);if(h){G.x+=h[0];G.z+=h[1];}pose(0);save();menu();},m.k===S.cur?'on':own||can?'':'poor');}
   row(a,'Stripe roller'+(S.roller?'':'  $250'),S.roller?'Fitted. Stripes show stronger.':(S.cash>=250?'Tap to buy. ':'You have '+cash+'. ')+'Bends the grass harder for bolder stripes.',()=>{if(S.roller||S.cash<250)return;S.cash-=250;S.roller=true;chime(4);save();menu();},S.roller?'on':S.cash>=250?'':'poor');
   const l=$('mLawn');l.replaceChildren();LAWNS.forEach((n,i)=>{const p=CUTN[i]/TOT[i],d=document.createElement('div');d.className='lawn';const t=document.createElement('div'),s1=document.createElement('span'),s2=document.createElement('b'),bar=document.createElement('i'),f=document.createElement('b');s1.textContent=n;s2.textContent=S.done[i]?'Finished':Math.floor(p*100)+'%';f.style.width=p*100+'%';t.append(s1,s2);bar.append(f);d.append(t,bar);l.append(d);});
   const s=$('mSet');s.replaceChildren();const cyc=(o,k)=>{const q=Object.keys(o);S[k]=q[(q.indexOf(String(S[k]))+1)%q.length];save();menu();};
@@ -365,8 +374,8 @@ function menu(){const a=$('mMow');a.replaceChildren();const cash='$'+Math.floor(
   row(s,'Line assist: '+(S.assist?'on':'off'),'Settles you parallel to your last straight line on level ground',()=>{S.assist=!S.assist;save();menu();});
   row(s,'Grass growth: '+GROWS[S.grow][0],{slow:'Knee high in a day',normal:'Knee high in a few hours',fast:'Knee high in minutes'}[S.grow],()=>cyc(GROWS,'grow'));
   row(s,'Grass detail: '+QN[S.q],'Automatic keeps it smooth',()=>{const q=['auto','0','2','3','4'];S.q=q[(q.indexOf(String(S.q))+1)%5];if(S.q==='auto'){qi=3;ceil=4;}else qi=+S.q;resize();save();menu();});
-  row(s,'Grow it all back','Fills the whole estate with long grass and new flowers. Cash and mowers stay.',()=>{addGrowth(230);S.done=[0,0,0,0,0];recount();upload(0,N);healFlowers();dirtySave=true;saveLawn();save();shut();say('Miracle fertilizer. Good luck');});
-  row(s,'Take me to the drive','Puts the mower back on the gravel',()=>{G.x=0;G.z=70;G.a=CAM.a=0;G.v=0;G.lift=0;G.rolled=0;setLever(0);pose(0);shut();});}
+  row(s,'Grow it all back','Fills the whole estate with long grass and new flowers. Cash and mowers stay.',()=>{if(ART)leaveArt();addGrowth(230);S.art=[];S.done=[0,0,0,0,0];recount();upload(0,N);healFlowers();dirtySave=true;saveLawn();save();shut();say('Miracle fertilizer. Good luck');});
+  row(s,'Take me to the drive','Puts the mower back on the gravel',()=>{if(ART)leaveArt();G.x=0;G.z=70;G.a=CAM.a=0;G.v=0;G.lift=0;G.rolled=0;setLever(0);pose(0);shut();});}
 
 // =============== run
 let last=0,saveT=0;
