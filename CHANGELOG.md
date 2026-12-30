@@ -1,5 +1,7 @@
 Itchy Troll changelog
 
+2026-12-30, v2026.12.30. Shipped Floor Scrubber Simulator 5.1 with the arrow key fix, the hotel ballroom and four machines. The supermarket is still the free demo. Updated its page text and images.
+
 2026-12-16, v2026.12.16. Shipped the gated FAIRING build on the Dec 13 source, with a sticky RIDE button and a how to play line. The shipping log and itch ledger were updated.
 
 2026-12-10, v2026.12.10. Rebuilt the gated FAIRING copy with Endless mode, time of day with night lighting, and LED kits. Endless is part of the full version. Updated the page text.
