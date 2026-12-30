@@ -1,5 +1,7 @@
 Itchy Troll changelog
 
+2026-12-30, v2026.12.30.3. Shipped Boaty McBoat Game. The open ocean is the free demo, and the river and the race open with the purchase.
+
 2026-12-30, v2026.12.30.2. Shipped Full Meta Packet 4.5. The garage and the shared studio are the free demo, and the other five offices open with the purchase.
 
 2026-12-30, v2026.12.30. Shipped Floor Scrubber Simulator 5.1 with the arrow key fix, the hotel ballroom and four machines. The supermarket is still the free demo. Updated its page text and images.
