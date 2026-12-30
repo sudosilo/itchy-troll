@@ -8,4 +8,6 @@ Live at axiom-eight-xi.vercel.app
 
 This app is checked every morning by Control Troll.
 
+Latest change. 2026-12-28, v2026.12.28. Version four. New light look in three finishes and a new layout that keeps the keys in reach on every page. Added a second oscillator, sub, noise, filter sweep, wobble, drive, chorus, glide, 13 more sounds, chords, scale lock, arpeggio, hold, pitch bend, vibrato, tilt, drums with grooves and kits, swing, four patterns that chain, loops that fit whole bars, saved sounds and songs, song links, undo and WAV takes. The dark theme is gone. Everything else from version three is still here.
+
 Full history is in CHANGELOG.md.

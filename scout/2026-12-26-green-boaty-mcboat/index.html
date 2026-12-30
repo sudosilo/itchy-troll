@@ -450,6 +450,7 @@ function step(b,dt){
  let v=b.vx*sh+b.vz*ch,lat=b.vx*ch-b.vz*sh;const sp=Math.hypot(b.vx,b.vz);
  if(far){v+=(b.th*d.vm*.8-v)*dt;b.h+=-b.st*d.tu*Math.min(1,v/5)*dt;b.x+=sh*v*dt;b.z+=ch*v*dt;b.vx=sh*v;b.vz=ch*v;b.y=waterAt(b.x,b.z);b.p=b.r=b.vy=0;b.tr.length=0;return}
  const k=13/(4*d.dr),pts=[[sh*.42*d.L,ch*.42*d.L,Math.sin(b.p)*.42*d.L],[-sh*.42*d.L,-ch*.42*d.L,-Math.sin(b.p)*.42*d.L],[ch*.42*d.W,-sh*.42*d.W,Math.sin(b.r)*.42*d.W],[-ch*.42*d.W,sh*.42*d.W,-Math.sin(b.r)*.42*d.W]],F=[0,0,0,0];
+ /* BLUE PHONE EDIT: a full turn counts as upright, so a righted boat drives again */if(!b.air)b.r=wrap(b.r);
  let wet=0,wkB=0;const cap=Math.abs(b.r)>1.75;
  for(let i=0;i<4;i++){const q=pts[i],wk=wakeAt(b.x+q[0],b.z+q[1],b);if(!i)wkB=wk;const h=waterAt(b.x+q[0],b.z+q[1],wk),y=b.y+q[2],dd=cl(h-y+d.dr*(cap?.55:1),0,d.dr*3+1),sr=cl((h-b.ph[i])/dt,-9,9);b.ph[i]=h;if(dd>0){wet++;const vy=b.vy+(i==0?b.wp*.42*d.L:i==1?-b.wp*.42*d.L:i==2?b.wr*.42*d.W*Math.cos(b.r):-b.wr*.42*d.W*Math.cos(b.r));F[i]=Math.max(b.kick>.45?0:-1.2,k*dd-1.25*(vy-sr*.65))}}
  b.wet=wet;const thr=cap||b.right>0?0:b.th;
@@ -506,9 +507,9 @@ function hits(){
 function drive(b,dt){const a=b.ai;if(!a||b.dead)return;if(a.k=='idle'){b.th=0;b.st=0;return}const p=a.p,n=p.length,L=a.close;let g=0;
  while(g++<6){const q=p[(a.i%n+n)%n];if(Math.hypot(q[0]-b.x,q[1]-b.z)<9+Math.abs(b.v||0)*.75){a.i+=a.dir;if(!L&&(a.i>=n||a.i<0)){a.dir*=-1;a.i=cl(a.i,0,n-1);break}}else break}
  const i=(a.i%n+n)%n,q=p[i],q2=p[L?(i+a.dir+n)%n:cl(i+a.dir,0,n-1)],dh=Math.atan2(q2[0]-q[0],q2[1]-q[1]);let of=a.of,slow=1;
- const sh=Math.sin(b.h),ch=Math.cos(b.h);for(const o of boats)if(o!==b&&!o.dead){const dx=o.x-b.x,dz=o.z-b.z,f=dx*sh+dz*ch,s=dx*ch-dz*sh;if(f>-2&&f<16+(b.v||0)*1.3+o.d.L/2&&Math.abs(s)<(b.d.W+o.d.W)*.5+2.6+o.d.L*.12){of+=(s>0?1:-1)*(6+o.d.W);if(f<14+o.d.L/2)slow=.55}}
+ const sh=Math.sin(b.h),ch=Math.cos(b.h);for(const o of boats)if(o!==b&&!o.dead){const dx=o.x-b.x,dz=o.z-b.z,f=dx*sh+dz*ch,s=dx*ch-dz*sh;if(f>-2&&f<16+(b.v||0)*1.3+o.d.L/2&&Math.abs(s)<(b.d.W+o.d.W)*.5+2.6+o.d.L*.12){of+=(s>0?1:-1)*(6+o.d.W);if(f<14+o.d.L/2)slow=a.race?0.9:.55}}
  const tx=q[0]-Math.cos(dh)*of,tz=q[1]+Math.sin(dh)*of,df=wrap(Math.atan2(tx-b.x,tz-b.z)-b.h);b.st+=(cl(-df*2.1,-1,1)-b.st)*Math.min(1,dt*7);let sp=a.sp*slow;
- if(a.race){let c=0;for(let k=0;k<7;k++){const A=p[(i+k)%n],B=p[(i+k+1)%n],D=p[(i+k+2)%n];c+=Math.abs(wrap(Math.atan2(D[0]-B[0],D[1]-B[1])-Math.atan2(B[0]-A[0],B[1]-A[1])))}sp*=cl(1.2-c*.25,.62,1);const lead=(b.prog||0)-(PL&&PL.prog||0);sp*=cl(1-lead*.006,.8,1.1)}
+ if(a.race){let c=0;for(let k=0;k<7;k++){const A=p[(i+k)%n],B=p[(i+k+1)%n],D=p[(i+k+2)%n];c+=Math.abs(wrap(Math.atan2(D[0]-B[0],D[1]-B[1])-Math.atan2(B[0]-A[0],B[1]-A[1])))}sp*=cl(1.25-c*0.22,0.7,1);const lead=(b.prog||0)-(PL&&PL.prog||0);sp*=cl(1-lead*0.003,0.9,1.1)}
  b.th=cl(sp*(Math.abs(df)>1?.45:1),0,1);if(b.air>.2)b.st=0;
  if(sp>.1&&Math.hypot(b.vx,b.vz)<1.2)b.stuck+=dt;else b.stuck=0;if(b.stuck>6)b.dead=T-20}
 const aiPath=(p,close,o={})=>({k:'go',p,close,i:0,dir:1,of:0,sp:.6,...o});
@@ -522,13 +523,15 @@ function load(k){lvl=k;build(k);upload();boats=[];parts=[];debris=[];splash.leng
  if(k!=2)for(let i=0;i<26;i++){for(let t=0;t<40;t++){const x=60+R()*(W.S-120),z=60+R()*(W.S-120);if(hAt(x,z)<-2.5){crates.push({x,z,h:R()*6});break}}}
  if(k==2)grid();
  cam.snap=1}
-function grid(){const p=W.path,n=p.length;boats=[PL];race={t:-3.99,laps:2,done:0,n:3};[[3,8],[1,3],[2,7],[7,2],[3,1]].forEach(([d],i)=>{const row=(i+1)>>1,s=i%2?1:-1,b=mkB(d,0,0,0,aiPath(p,1,{race:1,of:s*5+(i-2)*1.2,sp:.9+i*.03}));b.d={...b.d,vm:PL.d.vm*(.9+i*.035),ac:Math.max(b.d.ac,PL.d.ac)};b.idx=(n-4-row*2+n)%n;boats.push(b);putOn(b);b.ai.of=(i-2)*3.6});const q=W.start;Object.assign(PL,{x:q[0],z:q[1],h:q[2],vx:0,vz:0,vy:0,y:0,p:0,r:0,wr:0,wp:0,wh:0,dead:0,hp:100,tr:[],inv:1});boats.forEach((b,i)=>{b.idx=near(b,1);b.prog=b.idx-n});}
+function grid(){const p=W.path,n=p.length;boats=[PL];race={t:-3.99,laps:2,done:0,n:3};[[3,8],[1,3],[2,7],[7,2],[3,1]].forEach(([d],i)=>{const row=(i+1)>>1,s=i%2?1:-1,b=mkB(d,0,0,0,aiPath(p,1,{race:1,of:s*5+(i-2)*1.2,sp:.9+i*.03}));b.d={...b.d,vm:PL.d.vm*(0.98+i*.035),ac:Math.max(b.d.ac,PL.d.ac)};b.idx=(n-4-row*2+n)%n;boats.push(b);putOn(b);b.ai.of=(i-2)*3.6});const q=W.start;Object.assign(PL,{x:q[0],z:q[1],h:q[2],vx:0,vz:0,vy:0,y:0,p:0,r:0,wr:0,wp:0,wh:0,dead:0,hp:100,tr:[],inv:1});boats.forEach((b,i)=>{b.idx=near(b,1);b.prog=b.idx-n});}
 function near(b,all){const p=W.path,n=p.length;let m=1e9,r=b.idx||0;for(let k=all?0:-10;k<(all?n:14);k++){const i=all?k:((b.idx+k)%n+n)%n,d=Math.hypot(p[i][0]-b.x,p[i][1]-b.z);if(d<m){m=d;r=i}}return r}
+/* BLUE PHONE EDIT: rivals run a bit faster, and the top three places pay prize money */
+const PRIZE=[3000,1500,750];
 function raceTick(dt){const n=W.path.length;const o=race.t;race.t+=dt;if(o<0){const a=Math.ceil(-o),c=Math.ceil(-race.t);if(a!=c&&race.t<0||!race.b){race.b=1;say(''+Math.max(1,c),'',.9);sfx('beep')}if(race.t>=0){say('GO!','',1,'#ffc63a');sfx('go')}for(const b of boats){b.th=0;b.vx*=.9;b.vz*=.9}return}
  for(const b of boats){if(b.dead)continue;const i=near(b),d=((i-b.idx+n*1.5)%n)-n/2;b.prog+=d;b.idx=i;if(!b.fin&&b.prog>=race.laps*n)b.fin=race.t}
  const s=[...boats].sort((a,b)=>(b.fin?1e6-b.fin:b.prog)-(a.fin?1e6-a.fin:a.prog));race.pos=s.indexOf(PL)+1;const lap=cl(Math.floor(PL.prog/n)+1,1,race.laps);if(lap!=race.lap){if(race.lap){say(lap==race.laps?'LAST LAP':'LAP '+lap,'',1.4);sfx('coin')}race.lap=lap}
  const t=W.tan(PL.idx);race.wrong=Math.cos(PL.h-t)<-.4&&PL.v>3?(race.wrong||0)+dt:0;if(race.wrong>1&&(!ban||T>ban.e))say('WRONG WAY','',1,'#ffc63a');
- if(PL.fin&&!race.done){race.done=1;const k='race',old=best[k];if(!old||PL.fin<old){best[k]=PL.fin;save()}mode='res';$('#rt').textContent='';$('#rt').append(pix(race.pos==1?'YOU WIN':'PLACE '+race.pos,5,'#ef5338','#17384a'));$('#rp').textContent='Your time '+tm(PL.fin)+'\nBest time '+tm(best[k])+(race.pos==6?'\nLast place still got wet.':'');$('#res').hidden=false;$('#ctl').hidden=true;sfx('go');PL.ai=aiPath(W.path,1,{race:1,sp:.5});PL.ai.i=PL.idx+3}}
+ if(PL.fin&&!race.done){race.done=1;const k='race',old=best[k];if(!old||PL.fin<old){best[k]=PL.fin;save()}const won=PRIZE[race.pos-1]||0;cash+=won;mode='res';$('#rt').textContent='';$('#rt').append(pix(race.pos==1?'YOU WIN':'PLACE '+race.pos,5,'#ef5338','#17384a'));$('#rp').textContent=(won?'Prize money '+usd(won):'No prize money. Top three get paid.')+'\nYour time '+tm(PL.fin)+'\nBest time '+tm(best[k])+(race.pos==6?'\nLast place still got wet.':'');$('#res').hidden=false;$('#ctl').hidden=true;sfx(won?'coin':'go');PL.ai=aiPath(W.path,1,{race:1,sp:.5});PL.ai.i=PL.idx+3}}
 const tm=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
 const JB=['Deliver soup to','Bring one sock to','Return a library book to','Rush an extension cord to','Take a nervous cactus to','Drop off forty spoons at','Carry a mystery box to','Deliver a birthday cake to'];
 function newJob(){const o=W.spots.filter(s=>{const d=Math.hypot(s[1]-PL.x,s[2]-PL.z);return d>160&&d<1100});const s=(o.length?o:W.spots)[R()*(o.length||W.spots.length)|0],d=Math.hypot(s[1]-PL.x,s[2]-PL.z)*(W.kind==1?1.7:1);job={x:s[1],z:s[2],t:Math.round(d/(PL.d.vm*.42)+14),n:JB[R()*JB.length|0]+' '+s[0],r:Math.round(d/10)*10}}

@@ -3590,6 +3590,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-11-26-orange-casino",
+  "url": "https://2026-11-26-orange-casino.vercel.app/blackjack.html",
+  "line": "Entertainment Software",
+  "date": "2026-11-26",
+  "title": "Pixel Casino",
+  "tag": "Blackjack and hold em at a shared table.",
+  "blurb": "Two pixel card games in one box: video blackjack and Texas hold em. Both connect to a shared server so everyone sits at the same table.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Real time multiplayer, Railway hosting",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 11
+  }
+ },
+ {
+  "id": "2026-11-16-orange-zion",
+  "url": "https://2026-11-16-orange-zion.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-16",
+  "title": "Zion Wakes",
+  "tag": "A city that keeps resetting.",
+  "blurb": "A story and map toy that loads a shared city and shows it as a map you can pan and zoom. Pick a place to move it, name it, approve it or reject it, then press New start to begin again.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Needs an internet connection for the shared city",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 15
+  }
+ },
+ {
+  "id": "2026-11-15-orange-keydecode",
+  "url": "https://2026-11-15-orange-keydecode.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-16",
+  "title": "Key Decoder",
+  "tag": "Measure a key from a photo.",
+  "blurb": "Load a photo of a key lying flat next to a coin and the coin sets the scale. Tap points to measure, rank likely key formats, read the cut depths, and export the result as JSON or a life size SVG profile.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves a library on device",
+   "size": 39
+  }
+ },
+ {
+  "id": "2026-11-11-orange-codelens",
+  "url": "https://2026-11-11-orange-codelens.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-11",
+  "title": "Code Lens",
+  "tag": "Read code without reading code.",
+  "blurb": "Point it at a GitHub repo and it explains the functions in plain English, so you can understand a project without reading it line by line.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Web Audio sound",
+   "online": "Needs an internet connection for GitHub",
+   "hardware": "Touchscreen or mouse, keyboard",
+   "storage": "Saves on device",
+   "size": 72
+  }
+ },
+ {
+  "id": "2026-11-09-orange-icefiles",
+  "url": "https://2026-11-09-orange-icefiles.vercel.app",
+  "line": "Mohave Labs",
+  "date": "2026-11-09",
+  "title": "The Ice Files Agent ID Maker",
+  "tag": "A joke ID, strictly for fun.",
+  "blurb": "A novelty agent ID card maker. Pick an ID type and a look, fill in the details, add license classes and endorsements, take or upload a photo, then export the front and back of the card. It is a joke card, not a real document.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse, camera optional",
+   "storage": "None required",
+   "size": 31
+  }
+ },
+ {
+  "id": "2026-11-05-drive-thru-dental",
+  "url": "https://2026-11-05-drive-thru-dental.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-05",
+  "title": "Drive-Thru Dental Simulator",
+  "tag": "Open wide at the window.",
+  "blurb": "A lighthearted game about serving dental care through a drive-thru window. Patients pull up, you ask them to say it again, clear the tray and hand out each order.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "None required",
+   "size": 16
+  }
+ },
+ {
+  "id": "2026-11-04-field-dispatch",
+  "url": "https://2026-11-04-field-dispatch.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-04",
+  "title": "Field Dispatch",
+  "tag": "Run the crew. Drive the roads.",
+  "blurb": "A dispatch game for people who like running a crew on a real map. Take tickets from the board, send crews along real road routes to repair cameras, and manage stock and the shop.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Needs an internet connection for map and road data",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves progress in the browser",
+   "size": 5
+  }
+ },
+ {
+  "id": "2026-11-01-orange-decimalday",
+  "url": "https://2026-11-01-orange-decimalday.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-01",
+  "title": "Decimal Day Clock",
+  "tag": "A different way to count the day.",
+  "blurb": "A single page clock that shows the day in decimal time, with a count of days since 1970 and a normal clock with a time zone search. Days group into weeks of 100 days, and a notepad counts days up from 1970.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 21
+  }
+ },
+ {
+  "id": "2026-10-23-orange-smash",
+  "url": "https://2026-10-23-orange-smash.vercel.app",
+  "line": "Multimedia and Audio",
+  "date": "2026-10-23",
+  "title": "Smash Director",
+  "tag": "Vocals of one song, beat of another.",
+  "blurb": "A mashup tool that locks the vocals of one song to the beat of another. Live mode listens and drops matching vocals on the bar, and Autosmash chains beats and vocals on its own. Save profiles and join a band room by code.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Audio playback and tempo matching",
+   "online": "Needs an internet connection for songs and band rooms",
+   "hardware": "Touchscreen or mouse, microphone optional",
+   "storage": "Saves profiles on device",
+   "size": 268
+  }
+ },
+ {
+  "id": "2026-10-20-orange-dialbeat",
+  "url": "https://2026-10-20-orange-dialbeat.vercel.app",
+  "line": "Multimedia and Audio",
+  "date": "2026-10-20",
+  "title": "Dial Queue",
+  "tag": "Turn dials. Make beats.",
+  "blurb": "A browser drum machine you play by turning dials and tapping pads. Sound families cover drums, synths, animals, kitchen sounds and toys, presets load whole beats, and a Bounce button saves your loop as an audio file.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Web Audio synthesis and playback",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 138
+  }
+ },
+ {
+  "id": "tomatomo",
+  "url": "https://tomatomo.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-10-31",
+  "title": "Tomatomo",
+  "tag": "Hatch it. Raise it. Evolve it.",
+  "blurb": "A pocket pet that lives in a small handheld on your screen. Hatch an egg, then feed it, play with it, clean up after it and put it to sleep. The pet grows and can evolve.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio sound",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 74
+  }
+ },
+ {
+  "id": "tile-topia",
+  "url": "https://tile-topia.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-18",
+  "title": "Tile-topia",
+  "tag": "Build the map one tile at a time.",
+  "blurb": "A tile placing game where you draw from a bag that never runs out, preview a tile, rotate it and place it. Finished lanes, districts and cores score points. Play alone or with other players and bots, and switch skins.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Web Audio sound",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 179
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

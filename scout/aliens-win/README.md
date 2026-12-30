@@ -8,6 +8,6 @@ Live at aliens-win.vercel.app
 
 The code is in src. game.js is the built bundle, made with esbuild from src/main.js using three and @dimforge/rapier3d-compat.
 
-Latest change. 2026-12-28, v2026.12.28. Rebuilt from zero as a 3D physics bowling game at the same address.
+Latest change. 2026-12-28, v2026.12.28. Rebuilt from zero as a 3D physics bowling game with a new story. The first game stays in the git history at commit 655b146.
 
 See CHANGELOG.md for the full history.
