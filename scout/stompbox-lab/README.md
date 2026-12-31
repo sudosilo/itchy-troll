@@ -4,6 +4,8 @@ Stompbox Lab is a pedal board and keyboard synth for anyone who wants to play an
 
 You stomp pedals on, turn knobs by dragging, and play a keyboard synth. A loop player runs grooves with a tempo and parts for drums, bass, lead, and pad. Signing in saves your board, and one room can hold every phone in the band.
 
+A room can also follow Pajamastan Radio. Press Follow, and the tempo and bars come from the song on the air.
+
 Live at stompbox-lab.vercel.app
 
 This app is checked every morning by Control Troll.

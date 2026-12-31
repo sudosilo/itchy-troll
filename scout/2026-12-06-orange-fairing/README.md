@@ -6,6 +6,6 @@ It is a pseudo 3D racer where you lean the phone to steer and control the thrott
 
 Live at sudosilo.github.io/2026-12-06-orange-fairing
 
-Latest change. 2026-12-13, v2026.12.13. The rival now plays by traffic rules. It looks for a gap in traffic or follows another vehicle, crashes on contact with cars, and then blinks through two seconds of safe time, just like you.
+Latest change. 2026-12-30, v2026.12.30. Added a store kit with a download zip and listing pictures.
 
 Full history is in CHANGELOG.md.

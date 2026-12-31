@@ -59,8 +59,10 @@
      phone sends   {type:"ping", t0}
      server sends  {type:"pong", t0, t1}          t1 is the server clock in milliseconds
    Loop messages:
-     phone sends   {type:"transport", action:"start"|"stop"|"tempo"|"groove", tempo, groove}
-     server sends  {type:"loop", state, grooves, now, auth, players}
+     phone sends   {type:"transport", action:"start"|"stop"|"tempo"|"groove"|"follow", tempo, groove, on}
+     server sends  {type:"loop", state, grooves, now, auth, players, station}
+   BLUE PHONE EDIT: v8 follow makes the bars of the room come from the song on Pajamastan Radio. While it is on, state.follow
+   is true, the tempo buttons do nothing, and station says what the phones hear. See stompbox-lab-v8-follow.js.
    Login messages, only used while SUPABASE_URL is set:
      phone sends   {type:"auth", token}           first message on every socket, and again after a token refresh
      server sends  {type:"auth", ok, email, reason}
@@ -97,6 +99,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const VX = require("./stompbox-lab-v7-virus.js");
+const FOLLOW = require("./stompbox-lab-v8-follow.js");
 const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 8080;
@@ -348,7 +351,9 @@ function relay(room, msg, from) {
 }
 function loopMessage(room, app) {
   fold(room.loop, Date.now());
-  return { type: "loop", app: app, state: room.loop, grooves: Object.keys(GROOVES), now: Date.now(), auth: AUTH_ON, players: room.beats.size, phones: room.sockets.size };
+  const msg = { type: "loop", app: app, state: room.loop, grooves: Object.keys(GROOVES), now: Date.now(), auth: AUTH_ON, players: room.beats.size, phones: room.sockets.size };
+  if (room.loop.follow) msg.station = FOLLOW.report(Date.now());
+  return msg;
 }
 /* The loop goes to every phone in the room. Each phone gets the message stamped with its own app name. */
 function broadcastLoop(room) {
@@ -856,7 +861,25 @@ function startLoop(room, now) {
   const s = room.loop;
   s.playing = true; s.idle = false; s.epoch = now + 300; s.barOffset = 0; s.pending = null;
   room.lastStart = now;
+  if (s.follow) { room.followed = null; s.want = null; FOLLOW.run(); FOLLOW.steer(room, now, barAt); }
 }
+/* BLUE PHONE EDIT: v8 keeps every following room on the station's bars. A room only hears about it when something changed. */
+FOLLOW.setup({
+  wanted: () => { for (const r of rooms.values()) if (r.loop.follow && r.loop.playing && r.sockets.size) return true; return false },
+  changed: () => rooms.forEach(r => { if (r.loop.follow) r.followSig = ""; })
+});
+const followTimer = setInterval(() => {
+  const now = Date.now();
+  rooms.forEach(room => {
+    const s = room.loop;
+    if (!s.follow || !s.playing || !room.sockets.size) return;
+    FOLLOW.run();
+    FOLLOW.steer(room, now, barAt);
+    const st = FOLLOW.report(now), sig = JSON.stringify([s.tempo, s.epoch, s.barOffset, s.groove, s.pending && [s.pending.atBar, s.pending.tempo, s.pending.groove], st.now, st.next]);
+    if (sig === room.followSig) return;
+    room.followSig = sig; save("loop:" + room.id, s); broadcastLoop(room);
+  });
+}, 100);
 /* BLUE PHONE: added heartbeat gate. One key per active player, in memory and in Redis with a 20 second expiry. */
 function beat(room, ws) {
   const id = ws.user ? ws.user.id : ws.device, now = Date.now();
@@ -882,6 +905,20 @@ function gate(room, now) {
 function transport(room, m) {
   const s = room.loop, now = Date.now();
   fold(s, now);
+  if (m.action === "follow") {
+    if (!!m.on === !!s.follow) return false;
+    s.follow = !!m.on; s.pending = null; s.want = null; room.followed = null; room.followSig = "";
+    if (s.follow) { FOLLOW.run(); if (!s.playing) startLoop(room, now); }
+    else s.tempo = Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, s.tempo));
+    return true;
+  }
+  if (s.follow && m.action === "tempo") return false;
+  if (s.follow && s.playing && m.action === "groove") {
+    if (!Object.prototype.hasOwnProperty.call(GROOVES, m.groove)) return false;
+    s.want = { atBar: barAt(s, now + 400) + 1, groove: m.groove, slots: Object.assign({}, GROOVES[m.groove]) };
+    FOLLOW.steer(room, now, barAt);
+    return true;
+  }
   if (m.action === "start") {
     if (s.playing) return false;
     startLoop(room, now);
@@ -1021,7 +1058,7 @@ const server = http.createServer((req, res) => {
   if (req.url === "/health") {
     let phones = 0; rooms.forEach(r => { phones += r.sockets.size });
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, version: 7, stadium: SUPA_ON ? (OWNERS.length ? "supabase host sign in" : "supabase on, no host emails") : HOST_CODE ? "host code set" : "no host code", bandLogin: AUTH_ON ? "on" : "off", rooms: rooms.size, phones: phones, redis: redis ? redis.status : "off", login: AUTH_ON ? "on" : "off" }));
+    res.end(JSON.stringify({ ok: true, version: 8, stadium: SUPA_ON ? (OWNERS.length ? "supabase host sign in" : "supabase on, no host emails") : HOST_CODE ? "host code set" : "no host code", bandLogin: AUTH_ON ? "on" : "off", rooms: rooms.size, phones: phones, redis: redis ? redis.status : "off", login: AUTH_ON ? "on" : "off" }));
     return;
   }
   res.writeHead(200, { "content-type": "text/plain" });
@@ -1130,4 +1167,4 @@ const sweep = setInterval(() => {
 
 (async () => { const h = await load("stadium-hosts"); if (Array.isArray(h)) extraHosts = h.filter(e => typeof e === "string"); })();
 server.listen(PORT, () => console.log("stompbox-lab server on port " + PORT + ", redis " + (redis ? "on" : "off") + ", login " + (AUTH_ON ? "on" : "off")));
-process.on("SIGTERM", () => { clearInterval(sweep); clearInterval(gateTimer); clearInterval(countTimer); clearInterval(hypeTimer); wss.clients.forEach(ws => ws.close(1001)); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 2000) });
+process.on("SIGTERM", () => { clearInterval(sweep); clearInterval(gateTimer); clearInterval(countTimer); clearInterval(hypeTimer); clearInterval(followTimer); wss.clients.forEach(ws => ws.close(1001)); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 2000) });

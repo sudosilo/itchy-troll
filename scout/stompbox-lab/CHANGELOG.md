@@ -1,3 +1,5 @@
+2026-12-30, v2026.12.30. Added Follow the station. A room can take its tempo and bars from the song on Pajamastan Radio, and any phone can play the station inside the app, locked to the drums. Phones play on through a station break and land on the song when it comes back.
+
 2026-12-18, v2026.12.18. Added a beatbox pedal with 50 recorded mouth sounds, six beats, and a switch that makes the loop drums play as mouth sounds.
 
 2026-11-09, v2026.11.09. Added a train window scene where Stompbox notes and pedals become passing scenery.

@@ -151,6 +151,38 @@ function step(dt){
   const w=S.walker;
   if(w){w.t+=dt;if(w.t>=w.d)settle()}
 }
+/* ORANGE PHONE EDIT: roads. Every tower gets the shortest way to a road or to the edge of the map.
+   A tower walled in on all sides has no way out and gets a ! in the skeleton and x-ray views. */
+const SIDE=[[0,-1],[1,0],[0,1],[-1,0]],GATE=16;
+let rd={a:null,n:-1,r:-1};
+function roads(){
+  if(rd.a===S.gens&&rd.n===S.gens.length&&rd.r===S.r)return rd;
+  const on=new Set(),arms=[],gates=[],doors=[],shut=new Set(),r=S.r;
+  const rim=(x,y)=>r-Math.max(Math.abs(x),Math.abs(y));
+  for(const g of S.gens.slice().sort((a,b)=>rim(a.x,a.y)-rim(b.x,b.y)||Math.atan2(a.y,a.x)-Math.atan2(b.y,b.x))){
+    const q=[],best=new Map();let end=null;
+    const add=(c,x,y,d,p,out)=>{
+      const id=x+','+y+','+d;if(best.has(id)&&best.get(id)<=c)return;
+      best.set(id,c);(q[c]=q[c]||[]).push({c,x,y,d,p,out,id});
+    };
+    for(let d=0;d<4;d++){const x=g.x+SIDE[d][0],y=g.y+SIDE[d][1];if(inMap(x,y)&&!genAt(x,y))add(0,x,y,d,null)}
+    for(let c=0;c<q.length&&!end;c++)for(let i=0;q[c]&&i<q[c].length;i++){
+      const n=q[c][i];if(best.get(n.id)<c)continue;
+      if(n.out||on.has(k(n.x,n.y))){end=n;break}
+      for(let d=0;d<4;d++){
+        const x=n.x+SIDE[d][0],y=n.y+SIDE[d][1],t=c+2+(d!==n.d?1:0);
+        if(!inMap(x,y))add(t+GATE,x,y,d,n,true);
+        else if(!genAt(x,y))add(t,x,y,d,n);
+      }
+    }
+    if(!end){shut.add(g.id);continue}
+    let n=end;
+    if(n.out){gates.push([n.p.x,n.p.y,n.d]);n=n.p}
+    for(;;n=n.p){on.add(k(n.x,n.y));if(!n.p)break;arms.push([n.p.x,n.p.y,n.d])}
+    doors.push([n.x,n.y,(n.d+2)%4]);
+  }
+  return rd={a:S.gens,n:S.gens.length,r,on,arms,gates,doors,shut};
+}
 /* Break one tile off and walk it away. */
 function canBreak(g){
   if(!g.awake)return 'WAKE THIS ONE UP FIRST.';
@@ -273,7 +305,8 @@ const FH=()=>Math.round(TW()/5);
 function iso(x,y){const t=TW();return [area.x+area.w/2-ui.cx+(x-y)*t/2,area.y+area.h/2-ui.cy+(x+y)*t/4]}
 function uniso(sx,sy){const t=TW(),a=(sx-area.x-area.w/2+ui.cx)/(t/2),b=(sy-area.y-area.h/2+ui.cy)/(t/4);return [Math.round((a+b)/2),Math.round((b-a)/2)]}
 function V(g){let v=vis.get(g.id);if(!v){v={a:g.turn,h:g.h,bump:0};vis.set(g.id,v)}return v}
-const flat=()=>!!ui.pick;
+const flat=()=>!!ui.pick||S.view===2;
+const VIEWS=['SOLID','SKELETON','X-RAY'];   // ORANGE PHONE EDIT
 const tall=g=>flat()?1:V(g).h;
 const wide=()=>1;        // ORANGE PHONE EDIT: a piece fills its spot and touches the wall
 
@@ -315,13 +348,52 @@ function drawGen(g){
   const th=v.a*Math.PI/2,fit=w/(Math.abs(Math.cos(th))+Math.abs(Math.sin(th))); // stays inside its spot while turning
   prism(sx,sy,fit,th,base+hop,base+hop+fh+v.bump*3,{pie:g.q,cross:true,stage:g.stage});
 }
+/* ORANGE PHONE EDIT: skeleton and x-ray drawing */
+function strip(x,y,d,a,b,w,c){       // flat bar on the ground from a to b along one direction
+  const [i,j]=SIDE[d],P=(u,v)=>iso(x+i*u-j*v,y+j*u+i*v);
+  poly([P(a,-w),P(b,-w),P(b,w),P(a,w)],c);
+}
+function drawRoads(){
+  const R=roads(),t=TW(),w=.21;
+  const near=(x,y)=>{const [a,b]=iso(x,y);return a>area.x-2*t&&a<area.x+area.w+2*t&&b>area.y-2*t&&b<area.y+area.h+2*t};
+  const arms=R.arms.filter(a=>near(a[0],a[1])),gates=R.gates.filter(a=>near(a[0],a[1])),doors=R.doors.filter(a=>near(a[0],a[1]));
+  for(const [x,y,d] of doors)strip(x,y,d,0,.62,.09,B);
+  for(const [x,y,d] of arms)strip(x,y,d,-w,1+w,w,B);
+  for(const [x,y,d] of gates)strip(x,y,d,-w,1.15,w,B);
+  if(ui.z===2)for(const [L,e] of [[arms,1],[gates,1.1]])for(const [x,y,d] of L)for(let a=.12;a<e-.15;a+=.34){
+    const p=iso(x+SIDE[d][0]*a,y+SIDE[d][1]*a),q=iso(x+SIDE[d][0]*(a+.16),y+SIDE[d][1]*(a+.16));line(p[0],p[1],q[0],q[1],A);
+  }
+}
+function chip(sx,sy,b,z=0,small){          // a loose tile, shrunk so the road shows
+  const q=TW()*(small?.1:.17),D=o=>[[sx,sy-z-q/2-o/2],[sx+q+o,sy-z],[sx,sy-z+q/2+o/2],[sx-q-o,sy-z]];
+  poly(D(small?1:2),A);poly(D(0),b?B:A);edge(D(0),B);
+}
+function bones(g){                  // a spine, one rib for each floor, and the spinning top
+  const v=V(g),[x0,y0]=iso(g.x,g.y),sx=Math.round(x0),sy=Math.round(y0),t=TW(),fh=FH(),top=Math.round(sy-v.h*fh),w=t*.2,n=Math.round(t*.17);
+  poly([[sx,sy-w/2-1],[sx+w+2,sy],[sx,sy+w/2+1],[sx-w-2,sy]],A);
+  edge([[sx,sy-w/2],[sx+w,sy],[sx,sy+w/2],[sx-w,sy]],B);
+  rect(sx-1,top,3,sy-top,A);
+  for(let i=1;i<v.h;i++){const y=sy-Math.round(i*fh);rect(sx-n-1,y-1,2*n+3,3,A);rect(sx-n,y,2*n+1,1,B)}
+  rect(sx,top,1,sy-top,B);
+  const th=v.a*Math.PI/2,f=.5/(Math.abs(Math.cos(th))+Math.abs(Math.sin(th))),c=[];
+  for(let i=0;i<4;i++){const a=th+Math.PI/4+i*Math.PI/2,p=Math.cos(a)*f,q=Math.sin(a)*f;c.push([sx+(p-q)*t/2,top+(p+q)*t/4])}
+  poly(c,g.feed?B:A);edge(c,B);
+}
+function foot(g){
+  const [sx,sy]=iso(g.x,g.y),t=TW(),q=t*.43,s=g.awake?String(g.h):'Z',D=o=>[[sx,sy-q/2-o/2],[sx+q+o,sy],[sx,sy+q/2+o/2],[sx-q-o,sy]];
+  poly(D(0),g.feed?B:A);edge(D(0),B);if(ui.z)edge(D(-2),g.feed?A:B);
+  ctext(s,sx+1,sy-3,g.feed?A:B);
+}
 function plate(g){
   const [sx,sy]=iso(g.x,g.y),y=Math.round(sy-tall(g)*FH()-TW()/4-13);
   let s='';
   if(!g.awake)s='Z';else if(g.h>1||g.feed)s=String(g.h);
-  if(!s||ui.z===0&&g.h<2&&!g.feed)return;
+  if(S.view){
+    if(roads().shut.has(g.id))s='!';else if(S.view===2||g.awake&&g.id!==ui.sel)return;
+  }
+  if(!s||ui.z===0&&g.h<2&&!g.feed&&s!=='!')return;
   const w=tw_(s)+6,x=Math.round(sx-w/2);
-  box(x,y,w,11,g.feed?B:A,B);text(s,x+3,y+2,g.feed?A:B);
+  const dk=g.feed||s==='!';box(x,y,w,11,dk?B:A,B);text(s,x+3,y+2,dk?A:B);
 }
 function burst(g,n){for(let i=0;i<n;i++){const a=Math.random()*6.28;bits.push({g,a,v:12+Math.random()*26,up:20+Math.random()*30,t:0,d:.5+Math.random()*.4})}}
 
@@ -345,6 +417,7 @@ function hint(){
   if(ui.pick)return ui.pick.c?'TAP WHERE IT SHOULD WALK TO.':'';
   if(S.debt>0)return 'COUNTING WHAT IT MADE WHILE YOU WERE GONE.';
   if(ui.msgT>0)return ui.msg;
+  if(S.view&&S.walks)return '';
   const g=S.gens[0];
   if(S.made===0)return S.gens[0].q===0?'TAP THE TILE IN THE MIDDLE.':'4 SPINS MAKE 1 TILE. SPINS LEFT: '+(TURNS-g.q);
   if(S.merges===0)return 'FILL THE RING. NINE TILES, COUNTING THE MIDDLE. HOLD TO SPIN FAST.';
@@ -363,17 +436,18 @@ function draw(){
   // ORANGE PHONE EDIT: one even grid, same wall on all four sides, any map size
   const r=S.r,q=r+.5;
   for(let i=0;i<4;i++){const e=q+2*i/t,L=iso(-e,e),R=iso(e,-e),U=iso(-e,-e),D=iso(e,e);slope(L,U);slope(L,D);slope(U,R);slope(D,R)}
-  for(let i=-q;i<=q;i++){slope(iso(-q,i),iso(q,i));slope(iso(i,q),iso(i,-q))}
+  if(!S.view)for(let i=-q;i<=q;i++){slope(iso(-q,i),iso(q,i));slope(iso(i,q),iso(i,-q))}
   const cs=[[area.x,area.y],[area.x+area.w,area.y],[area.x,area.y+area.h],[area.x+area.w,area.y+area.h]].map(p=>uniso(...p));
   const lim=(i,f)=>Math.max(-r,Math.min(r,f(...cs.map(c=>c[i]))));
   const xa=lim(0,Math.min),xb=lim(0,Math.max),ya=lim(1,Math.min),yb=lim(1,Math.max);
-  for(let x=xa;x<=xb;x++)for(let y=ya;y<=yb;y++)if(!S.paved[k(x,y)]){
+  for(let x=xa;x<=xb;x++)for(let y=ya;y<=yb;y++)if(!S.view&&!S.paved[k(x,y)]){
     const [sx,sy]=iso(x,y);rect(Math.round(sx)-1,Math.round(sy),2,1,B);
   }
+  if(S.view)drawRoads();
   // ring around the chosen tile
   if(!ui.pick){
     const e=v=>Math.max(-q,Math.min(q,v)),m=o=>[iso(e(sel.x-1.5-o),e(sel.y-1.5-o)),iso(e(sel.x+1.5+o),e(sel.y-1.5-o)),iso(e(sel.x+1.5+o),e(sel.y+1.5+o)),iso(e(sel.x-1.5-o),e(sel.y+1.5+o))];
-    edge(m(0),B);edge(m(.05),B);
+    edge(m(0),B);if(!S.view)edge(m(.05),B);
   }
   const seen=(x,y,h)=>{const [a,b]=iso(x,y);return a>area.x-t&&a<area.x+area.w+t&&b>area.y-t&&b-h<area.y+area.h+t};
   const O=[];
@@ -381,15 +455,15 @@ function draw(){
   for(const c in S.tiles){
     if(hidden.has(c))continue;
     const [x,y]=c.split(',').map(Number),q=S.tiles[c];if(!seen(x,y,0))continue;
-    O.push([x+y,()=>{const [sx,sy]=iso(x,y);const me=ui.pick&&ui.pick.c===c;slab(sx,sy,q.v,q.b,me?3+Math.round(2*Math.abs(Math.sin(T*6))):0)}]);
+    O.push([x+y,()=>{const [sx,sy]=iso(x,y);const me=ui.pick&&ui.pick.c===c;if(S.view&&!me){if(S.view===2&&ui.z)chip(sx,sy,q.b,0,roads().on.has(c))}else slab(sx,sy,q.v,q.b,me?3+Math.round(2*Math.abs(Math.sin(T*6))):0)}]);
   }
-  for(const g of S.gens)if(seen(g.x,g.y,tall(g)*FH()+9))O.push([g.x+g.y+.1,()=>drawGen(g)]);
+  for(const g of S.gens)if(seen(g.x,g.y,tall(g)*FH()+9))O.push([g.x+g.y+.1,()=>S.view===2||S.view&&ui.pick?foot(g):S.view?bones(g):drawGen(g)]);
   for(const f of fly){
     const u=Math.min(1,f.t/f.d);
     const src=f.from||f.to,h=tall(src)*FH();
     const a=f.inn?iso(f.x0,f.y0):iso(src.x,src.y),b=f.inn?iso(src.x,src.y):iso(f.x1,f.y1);
     const z=(f.inn?h*u:h*(1-u))+Math.sin(Math.PI*u)*t*.35;
-    O.push([f.inn?src.x+src.y+.2:Math.max(f.x1+f.y1,src.x+src.y)+.2,()=>slab(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,f.v,f.b,z)]);
+    O.push([f.inn?src.x+src.y+.2:Math.max(f.x1+f.y1,src.x+src.y)+.2,()=>S.view?(S.view===1||!ui.z)?0:chip(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,f.b,z):slab(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,f.v,f.b,z)]);
   }
   const w=S.walker;
   if(w){
@@ -403,7 +477,7 @@ function draw(){
   O.sort((a,b)=>a[0]-b[0]);for(const o of O)o[1]();
   for(const g of S.gens)plate(g);
   if(ui.pick&&Math.sin(T*7)>-.3){
-    for(const [x,y] of freeCells()){if(k(x,y)===ui.pick.c||S.tiles[k(x,y)])continue;const [sx,sy]=iso(x,y);const q=t*.3;poly([[sx,sy-q/2],[sx+q,sy],[sx,sy+q/2],[sx-q,sy]],B)}
+    for(const [x,y] of freeCells()){if(k(x,y)===ui.pick.c||S.tiles[k(x,y)])continue;const [sx,sy]=iso(x,y);const q=t*.3;if(S.view){const w=t*.2,D=[[sx,sy-w/2],[sx+w,sy],[sx,sy+w/2],[sx-w,sy]];poly(D,A);edge(D,B);continue}poly([[sx,sy-q/2],[sx+q,sy],[sx,sy+q/2],[sx-q,sy]],B)}
   }
   for(const b of bits){const [sx,sy]=iso(b.g.x,b.g.y),h=tall(b.g)*FH();rect(Math.round(sx+Math.cos(b.a)*b.v*b.t*2),Math.round(sy-h-b.up*b.t*2+90*b.t*b.t),2,2,B)}
   clipT=0;clipB=1e9;clipR=1e9;
@@ -413,6 +487,13 @@ function draw(){
   const gx=Math.max(4+tw_(fmt(Math.floor(S.total)),2)+8,66);
   text('MAP '+S.map,gx,3);text(pavedCount()+'/'+mapCells(),gx,12);
   button('help',W-23,0,23,23,'?');button('zoom',W-45,0,23,23,['+','+','-'][ui.z]);
+  // ORANGE PHONE EDIT: view switch, and how many towers have a way out
+  const vl=VIEWS[S.view||0],vw=tw_(vl)+24,vy=area.y+area.h-26,vx=area.x+3;
+  button('view',vx,vy,vw,23,'');
+  const ec=ui.down&&ui.down.btn==='view'?A:B,ex=vx+5,ey=vy+11;
+  line(ex,ey,ex+4,ey-3,ec);line(ex+4,ey-3,ex+7,ey-3,ec);line(ex+7,ey-3,ex+11,ey,ec);line(ex,ey,ex+4,ey+3,ec);line(ex+4,ey+3,ex+7,ey+3,ec);line(ex+7,ey+3,ex+11,ey,ec);rect(ex+4,ey-1,4,3,ec);
+  text(vl,vx+20,vy+8,ec);
+  if(S.view){const R=roads(),o='WAY OUT '+(S.gens.length-R.shut.size)+'/'+S.gens.length,ow=tw_(o)+6;box(area.x+area.w-ow-3,vy+12,ow,11,A,B);text(o,area.x+area.w-ow,vy+14)}
   // hint
   const h=hint();
   if(h){
@@ -453,7 +534,8 @@ const HELP=[
  ['WAKE UP','ENOUGH POINTS AND A TILE SPINS BY ITSELF. ABOUT 5 MINUTES LATER IT GROWS A SECOND FLOOR.','EVERY FLOOR DOUBLES WHAT ITS TILES ARE WORTH. YOU CAN STILL SPIN IT TO HELP.'],
  ['WALK','BREAK OFF ONE LOOSE TILE AND WALK IT ANYWHERE. IT KEEPS ITS NUMBER AND MAKES MORE OF THE SAME.','THE OLD TILE HAS A HOLE TO REFILL. RAISE ONE NEW TILE AT A TIME.'],
  ['SHARE','NEIGHBORS SPLIT THE GROUND BETWEEN THEM, SO CROWDS ARE SLOW. THE PERCENT SHOWS THE SPEED.','FEED STOPS A TOWER FROM GROWING. IT GIVES UP ITS GROUND AND THROWS ITS TILES TO NEIGHBORS.'],
- ['FILL','TOUCH EVERY SPOT ON THE MAP WITH A TILE AND THE MAP GETS BIGGER. THE SKY HAS NO TOP.','DRAG TO LOOK AROUND. THE GAME KEEPS COUNTING UP TO 4 HOURS WHILE YOU ARE GONE.']];
+ ['FILL','TOUCH EVERY SPOT ON THE MAP WITH A TILE AND THE MAP GETS BIGGER. THE SKY HAS NO TOP.','DRAG TO LOOK AROUND. THE GAME KEEPS COUNTING UP TO 4 HOURS WHILE YOU ARE GONE.'],
+ ['VIEWS','THE EYE BUTTON SWITCHES SOLID, SKELETON AND X-RAY. THE BLACK ROADS SHOW THE WAY OUT FOR EVERY TOWER.','A ! MEANS A TOWER IS WALLED IN. LEAVE A GAP BESIDE IT WHEN YOU WALK THE NEXT ONE.']];
 function help(){
   ui.btn=[];rect(0,0,W,H,A);
   const w=Math.min(W-12,250),x=Math.floor((W-w)/2),p=HELP[ui.help-1],cols=Math.floor((w-4)/6);
@@ -503,6 +585,10 @@ function press(id){
   if(id==='sound'){S.sound=!S.sound;save()}
   if(id==='reset'){if(ui.sure){newGame();vis.clear();fly=[];bits=[];ui.sel=1;ui.cx=ui.cy=0;ui.help=0;ui.sure=0;ui.pick=null;ui.msgT=0;save()}else ui.sure=1}
   if(id==='zoom'){const a=TW();ui.z=(ui.z+1)%3;const m=TW()/a;ui.cx*=m;ui.cy*=m}
+  if(id==='view'){                          // ORANGE PHONE EDIT
+    S.view=((S.view||0)+1)%3;save();
+    say(['SOLID VIEW.','SKELETON VIEW. JUST BONES AND ROADS.','X-RAY VIEW. TOWERS LIE FLAT AND SHOW THEIR FLOORS.'][S.view]);
+  }
   if(id==='cancel')ui.pick=null;
   if(id==='walk')startPick(g);
   if(id==='feed'){

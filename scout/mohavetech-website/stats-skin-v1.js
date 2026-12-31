@@ -210,9 +210,17 @@
           parts.push([x[0], Math.max(0, x[1] * (to - from) / 864e5 / 30.44)]);
         });
         (sp.bills || []).forEach(function (b) { parts.push([b[0] + " bill", b[2]]); });
+        // ORANGE PHONE EDIT: assumed 2016 agency rate, figures grow with the page's own numbers
+        // ORANGE PHONE EDIT: true cost counts his own real coding hours at the same assumed rate, plus spend
+        // ORANGE PHONE EDIT: my hourly rate from current job pay, 40 hours at $30 plus 15 overtime at $45 a week, plus $800 a month fuel over those hours
+        var MYRATE = (40 * 30 + 15 * 45) / 55 + 800 * 12 / (55 * 52);
+        var RATE16 = 100, shop16 = cocomo * RATE16, myTime = (vel.realHours || 0) * MYRATE, trueCost = m.spent + myTime, off16 = (Math.floor((1 - trueCost / Math.max(1, shop16)) * 10000) / 100).toFixed(2);
         var pal = ["#2f5d8a", "#5b84b1", "#c2410c", "#e07b1a", "#7a3cff", "#2e9d4f", "#8a8a8a"];
         h += sec("Cost of code", "Every subscription from its start date plus every usage bill, set against the code it produced.",
           tiles([[usd(m.spent), "spent since " + vel.start], [usd(m.perLine), "per line of code"], [usd(m.perHour), "per 2016 build hour"]].concat(m.earned ? [[usd(m.earned), "earned"], [usd(m.net), "net cost"]] : []))
+          // ORANGE PHONE EDIT: 2016 shop cost at an assumed agency rate, and the discount against the amount spent
+          + tiles([[usd(myTime), "my own time, " + fmt(vel.realHours || 0) + " real hours"], [usd(trueCost), "true cost, time plus spend"], [usd(shop16), "a 2016 shop would charge"], [off16 + "%", "off the 2016 price"], ["1 to " + fmt(shop16 / Math.max(1, trueCost)), "true cost to 2016 dollars"]])
+          + '<p class="sr-lede" style="margin:0 0 10px">My time is the ' + fmt(vel.realHours || 0) + ' real coding hours at $' + MYRATE.toFixed(2) + ' an hour, based on my current job pay with overtime and fuel coverage. The 2016 shop price is the ' + fmt(cocomo) + ' hours for a 2016 shop at an assumed blended agency rate of $' + RATE16 + ' an hour. The discount compares the 2016 price with the true cost, my time plus what has been spent.</p>'
           + hbars(parts.filter(function (p) { return p[1] >= 0.5; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (p, i) { return [p[0], p[1], usd(p[1]), pal[i % pal.length]]; })));
       }
     }

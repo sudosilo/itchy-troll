@@ -6,6 +6,6 @@ You ride a floor scrubber through five messy places at three in the morning. Pus
 
 Live at sudosilo.github.io/2026-12-21-orange-floorscrubber/
 
-Latest change. 2026-12-24, v2026.12.24. Floor Scrubber Simulator is now version 4. Added an upright vacuum, a swing buffer, a shop vac and a hotel ballroom to clean.
+Latest change. 2026-12-30, v2026.12.30. Fixed the arrow keys so they drive the machines again. Added a store folder with the download zip and listing pictures.
 
 See CHANGELOG.md for the full history.

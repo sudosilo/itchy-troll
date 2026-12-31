@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Auto Director</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --line: #d9e0ea;
+    --text: #1f2a37;
+    --muted: #667487;
+    --accent: #2f7de1;
+    --orange: #f08a24;
+    --blue: #2f7de1;
+    --green: #2fa84f;
+    --purple: #8a4fd6;
+  }
+  * { box-sizing: border-box; font-weight: 400; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body.obs { background: transparent; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 12px 16px; border-radius: 10px; cursor: pointer; }
+  button.on { border-color: var(--accent); background: #e8f1fd; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 20px 16px; }
+  .title { font-size: 26px; margin: 8px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 0 0 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .label { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+  .note { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+  .link { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; background: #eef3fb; border-radius: 8px; padding: 8px 10px; margin: 0; flex: 1; min-width: 0; display: block; color: var(--accent); }
+  .linkrow { display: flex; gap: 8px; align-items: stretch; margin: 6px 0 12px; }
+  .linkrow .copy { padding: 6px 12px; flex: none; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .meter { height: 12px; border-radius: 6px; background: #e6ebf2; overflow: hidden; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .parts { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; align-items: center; font-size: 14px; color: var(--muted); margin-top: 12px; }
+  .parts .meter { height: 8px; }
+  #preview { width: 100%; max-height: 40vh; background: #e6ebf2; border-radius: 10px; object-fit: contain; display: none; }
+  .tapzone { border: 2px dashed var(--line); border-radius: 14px; padding: 28px 12px; text-align: center; color: var(--muted); }
+  .footer-space { height: 140px; }
+
+  /* director */
+  .stage { width: 100vw; height: 100vh; display: grid; grid-template-columns: 3fr 1fr; gap: 12px; padding: 12px; }
+  body.obs .stage { gap: 0; padding: 0; }
+  .main { position: relative; background: #e9eef5; border-radius: 14px; overflow: hidden; border: 4px solid transparent; transition: border-color .3s; }
+  body.obs .main { border-radius: 0; }
+  .main video, .tile video { width: 100%; height: 100%; object-fit: contain; display: block; background: #e9eef5; }
+  .main .tag, .tile .tag { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.9); border-radius: 999px; padding: 4px 12px 4px 8px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
+  .main .tag { font-size: 20px; left: 16px; top: 16px; padding: 6px 16px 6px 10px; }
+  .main .bar, .tile .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(0,0,0,.06); }
+  .main .bar > div, .tile .bar > div { height: 100%; width: 0; transition: width .25s; }
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  body.obs .side { gap: 0; }
+  .strip { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+  body.obs .strip { gap: 0; }
+  .tile { position: relative; flex: 1 1 0; min-height: 0; max-height: 33%; background: #e9eef5; border-radius: 10px; overflow: hidden; border: 3px solid transparent; cursor: pointer; }
+  body.obs .tile { border-radius: 0; }
+  .card-fill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: #fff; }
+  .card-fill .big { font-size: 7vh; }
+  .card-fill .small { font-size: 2vh; opacity: .85; }
+  .tile .card-fill .big { font-size: 3vh; }
+  .roomslot { aspect-ratio: 16 / 9; border: 2px dashed var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; flex: none; }
+  body.obs .roomslot { border: 0; color: transparent; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; text-align: center; padding: 20px; }
+  .controls { position: fixed; right: 12px; bottom: 12px; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 24px); font-size: 14px; z-index: 5; }
+  .controls button { padding: 6px 10px; }
+  body.obs .controls { display: none; }
+  .pin { position: absolute; right: 10px; top: 10px; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 13px; display: none; }
+  .tile.pinned .pin, .main.pinned .pin { display: block; }
+</style>
+<script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<div class="footer-space"></div>
+<script type="module">
+/* CORE START */
+const SB_URL = 'https://zasyjjoypkpvyqdueums.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inphc3lqam95cGtwdnlxZHVldW1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMjk1NjQsImV4cCI6MjEwNjgwNTU2NH0.PZrUvG4qsTpMQeihXbbzaFYUAAJ9YV7FtxLTkcQGFVI';
+const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+const COLORS = { orange: '#f08a24', blue: '#2f7de1', green: '#2fa84f', purple: '#8a4fd6' };
+
+// Small client for Supabase Realtime broadcast (Phoenix socket), used only for signaling.
+// Broadcast messages pass through and are never stored, so no tables are touched.
+class Room {
+  constructor(room, onMsg, onStatus, opts = {}) {
+    this.topic = 'realtime:autodir-' + room;
+    this.onMsg = onMsg;
+    this.onStatus = onStatus || (() => {});
+    this.WS = opts.WS || WebSocket;
+    this.base = opts.url || (SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + SB_KEY + '&vsn=1.0.0');
+    this.ref = 0; this.live = false; this.queue = []; this.wait = 1000; this.stopped = false;
+  }
+  nextRef() { return String(++this.ref); }
+  connect() {
+    const ws = this.ws = new this.WS(this.base);
+    ws.onopen = () => {
+      this.wait = 1000;
+      this.joinRef = this.nextRef();
+      this.raw({ topic: this.topic, event: 'phx_join', ref: this.joinRef, join_ref: this.joinRef,
+        payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false }, access_token: SB_KEY } });
+      clearInterval(this.hb);
+      this.hb = setInterval(() => this.raw({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: this.nextRef() }), 25000);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (m.topic !== this.topic) return;
+      if (m.event === 'phx_reply' && m.ref === this.joinRef) {
+        if (m.payload && m.payload.status === 'ok') {
+          this.live = true; this.onStatus('live');
+          const q = this.queue; this.queue = []; q.forEach((p) => this.send(p));
+        } else { this.onStatus('refused'); }
+      } else if (m.event === 'broadcast' && m.payload && m.payload.event === 'sig') {
+        this.onMsg(m.payload.payload || {});
+      } else if (m.event === 'phx_error' || m.event === 'phx_close') {
+        try { ws.close(); } catch (_) {}
+      }
+    };
+    ws.onclose = () => {
+      this.live = false; clearInterval(this.hb); this.onStatus('offline');
+      if (this.stopped) return;
+      setTimeout(() => this.connect(), this.wait);
+      this.wait = Math.min(this.wait * 2, 15000);
+    };
+    ws.onerror = () => {};
+  }
+  raw(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  send(p) {
+    if (!this.live) { if (this.queue.length < 50) this.queue.push(p); return; }
+    this.raw({ topic: this.topic, event: 'broadcast', ref: this.nextRef(), join_ref: this.joinRef,
+      payload: { type: 'broadcast', event: 'sig', payload: p } });
+  }
+  stop() { this.stopped = true; clearInterval(this.hb); try { this.ws.close(); } catch (_) {} }
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Activity score, 0 to 100, from touches, voice level and how much the picture changes.
+class Activity {
+  constructor() { this.touch = 0; this.voice = 0; this.change = 0; this.floor = 0.01; this.mode = 'none'; this.motion = 0; }
+  tap() { this.touch = clamp(this.touch + 40, 0, 100); }
+  // dt in seconds
+  decay(dt) {
+    this.touch *= Math.exp(-dt / 1.5);
+    this.change *= Math.exp(-dt / 2);
+    this.motion *= Math.exp(-dt / 1);
+  }
+  audio(rms, dt) {
+    if (rms < this.floor) this.floor = rms; else this.floor += (rms - this.floor) * Math.min(1, dt * 0.05);
+    this.floor = clamp(this.floor, 0.001, 0.05);
+    const target = clamp((rms - this.floor * 1.5 - 0.004) * 900, 0, 100);
+    const k = target > this.voice ? 0.6 : Math.min(1, dt * 1.2);
+    this.voice += (target - this.voice) * k;
+  }
+  // diff is the mean absolute brightness change between two small frames, 0 to 255
+  frame(diff) {
+    if (this.mode === 'camera') this.motion = Math.max(this.motion, clamp((diff - 1.5) * 12, 0, 100));
+    else if (this.mode === 'screen') this.change = Math.max(this.change, clamp(diff * 25, 0, 100));
+  }
+  parts() {
+    const cam = this.mode === 'camera' ? 70 + 0.3 * this.motion : 0;
+    return { touch: this.touch, voice: this.voice, change: this.change, camera: cam };
+  }
+  score() {
+    const p = Object.values(this.parts());
+    const top = Math.max(...p);
+    const rest = p.reduce((a, b) => a + b, 0) - top;
+    return Math.round(clamp(top + 0.2 * rest, 0, 100));
+  }
+}
+
+// Picks the phone for the main slot. Holds each pick for a minimum time so busy phones do not flicker.
+class Picker {
+  constructor(holdSec = 3, margin = 8) { this.hold = holdSec; this.margin = margin; this.current = null; this.since = 0; this.pin = null; }
+  set(id, now) { if (id !== this.current) { this.current = id; this.since = now; } return id; }
+  pick(phones, now) {
+    const alive = phones.filter((p) => p.alive);
+    if (!alive.length) { this.current = null; return null; }
+    if (this.pin && alive.some((p) => p.id === this.pin)) return this.set(this.pin, now);
+    const cur = alive.find((p) => p.id === this.current);
+    const best = alive.reduce((a, b) => (b.score > a.score ? b : a));
+    if (!cur) return this.set(best.id, now);
+    if (best.id === cur.id) return cur.id;
+    if (now - this.since < this.hold * 1000) return cur.id;
+    if (best.score >= cur.score + this.margin) return this.set(best.id, now);
+    return cur.id;
+  }
+}
+/* CORE END */
+
+const qs = new URLSearchParams(location.search);
+const room = (qs.get('room') || localStorage.getItem('ad_room') || 'studio').toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'studio';
+const role = qs.get('role');
+const app = document.getElementById('app');
+const uid = () => Math.random().toString(36).slice(2, 10);
+const el = (tag, attrs = {}, kids = []) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const c of [].concat(kids)) if (c) n.append(c);
+  return n;
+};
+const pageUrl = (params) => location.origin + location.pathname + '?' + new URLSearchParams(params).toString();
+
+if (role === 'phone') phonePage();
+else if (role === 'director') directorPage();
+else homePage();
+
+function homePage() {
+  const input = el('input', { value: room, 'aria-label': 'Room' });
+  const links = el('div');
+  const draw = () => {
+    const r = input.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'studio';
+    localStorage.setItem('ad_room', r);
+    const linkRow = (label, url) => {
+      const copy = el('button', { class: 'copy', text: 'Copy' });
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(url); copy.textContent = 'Copied'; }
+        catch (_) { const r2 = document.createRange(); r2.selectNodeContents(a); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r2); copy.textContent = 'Selected'; }
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+      });
+      const a = el('a', { class: 'link', href: url, text: url });
+      return [el('p', { class: 'label', text: label }), el('div', { class: 'linkrow' }, [a, copy])];
+    };
+    links.replaceChildren(
+      ...linkRow('Phone page, open on each phone', pageUrl({ room: r, role: 'phone' })),
+      ...linkRow('Director with controls', pageUrl({ room: r, role: 'director' })),
+      ...linkRow('Clean view for an OBS browser source at 1920 by 1080', pageUrl({ room: r, role: 'director', obs: '1' }))
+    );
+  };
+  input.addEventListener('input', draw);
+  app.append(el('div', { class: 'wrap' }, [
+    el('div', { class: 'title', text: 'Auto Director' }),
+    el('p', { class: 'sub', text: 'Each phone reports how active it is. The busiest one takes the main slot.' }),
+    el('div', { class: 'card' }, [
+      el('p', { class: 'label', text: 'Room name, the same on every phone and the director' }), input,
+      el('div', { class: 'row', style: 'margin-top:14px' }, [
+        el('button', { text: 'This is a phone', onclick: () => { location.href = pageUrl({ room: input.value || 'studio', role: 'phone' }); } }),
+        el('button', { text: 'Open the director', onclick: () => { location.href = pageUrl({ room: input.value || 'studio', role: 'director' }); } })
+      ])
+    ]),
+    el('div', { class: 'card' }, [links])
+  ]));
+  draw();
+}
+
+function phonePage() {
+  let name = qs.get('name') || localStorage.getItem('ad_name') || '';
+  const id = uid();
+  const act = new Activity();
+  const peers = new Map(); // director id to { pc, dc, ice: [] }
+  let stream = null, videoTrack = null, mic = null, analyser = null, buf = null, started = false;
+  let roomState = 'offline';
+  const canScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+
+  const statusEl = el('p', { class: 'note' });
+  const meter = el('div', { class: 'meter' }, el('div'));
+  const partEls = {};
+  const parts = el('div', { class: 'parts' });
+  for (const k of ['touch', 'voice', 'change', 'camera']) {
+    const m = el('div', { class: 'meter' }, el('div'));
+    partEls[k] = m.firstChild;
+    parts.append(el('div', { text: k }), m);
+  }
+  const preview = el('video', { id: 'preview', autoplay: '', muted: '', playsinline: '' });
+  preview.muted = true;
+  const nameRow = el('div', { class: 'row' });
+  const srcRow = el('div', { class: 'row' });
+  const startBtn = el('button', { text: 'Start', onclick: start });
+  const srcNote = el('p', { class: 'note', text: canScreen ? '' : 'This browser cannot share its screen. Touch and voice still score, and the camera can stream.' });
+
+  const drawNames = () => {
+    nameRow.replaceChildren(...Object.keys(COLORS).map((c) => el('button', {
+      class: c === name ? 'on' : '', onclick: () => { name = c; localStorage.setItem('ad_name', c); drawNames(); reconnectAll(); }
+    }, [el('span', { class: 'dot', style: 'background:' + COLORS[c] + ';margin-right:8px' }), c])));
+    document.body.style.borderTop = name ? '6px solid ' + COLORS[name] : '';
+  };
+  const sources = [['none', 'Mic only'], ['camera', 'Back camera'], ['front', 'Front camera'], ['screen', 'Screen']];
+  const drawSources = () => {
+    srcRow.replaceChildren(...sources.map(([k, label]) => el('button', {
+      class: (k === 'front' ? act.mode === 'camera' && facing === 'user' : k === 'camera' ? act.mode === 'camera' && facing === 'environment' : act.mode === k) ? 'on' : '',
+      onclick: () => setSource(k)
+    }, label)));
+    if (!canScreen) srcRow.lastChild.disabled = true;
+    srcRow.querySelectorAll('button').forEach((b) => { if (!started) b.disabled = true; });
+  };
+  let facing = 'environment';
+
+  app.append(el('div', { class: 'wrap' }, [
+    el('div', { class: 'title', text: 'Phone' }),
+    el('p', { class: 'sub', text: 'Room ' + room + '. Keep this page open in front while you work.' }),
+    el('div', { class: 'card' }, [el('p', { class: 'label', text: 'Which phone is this' }), nameRow]),
+    el('div', { class: 'card' }, [el('p', { class: 'label', text: 'Start listening and reporting' }), startBtn, statusEl]),
+    el('div', { class: 'card' }, [el('p', { class: 'label', text: 'What this phone streams' }), srcRow, srcNote, el('div', { style: 'height:10px' }), preview]),
+    el('div', { class: 'card' }, [el('p', { class: 'label', text: 'Activity' }), meter, parts]),
+    el('div', { class: 'tapzone', text: 'Touches anywhere on this page count as activity' })
+  ]));
+  drawNames(); drawSources();
+  document.addEventListener('pointerdown', () => act.tap(), { passive: true });
+
+  const signal = new Room(room, onSig, (s) => { roomState = s; if (s === 'live' && started) sayHello(); drawStatus(); });
+
+  function drawStatus() {
+    const linked = [...peers.values()].filter((p) => p.pc.connectionState === 'connected').length;
+    statusEl.textContent = !started ? 'Not started' :
+      roomState !== 'live' ? 'Connecting to the room' :
+      linked ? 'Linked to ' + (linked > 1 ? linked + ' director pages' : 'the director') : 'In the room, waiting for the director';
+  }
+
+  async function start() {
+    if (!name) { statusEl.textContent = 'Pick which phone this is first'; return; }
+    startBtn.disabled = true;
+    started = true;
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      await ctx.resume();
+      analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(mic).connect(analyser);
+      buf = new Float32Array(analyser.fftSize);
+    } catch (e) { srcNote.textContent = 'Microphone was not allowed, so voice will not score.'; }
+    try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (_) {}
+    drawSources(); drawStatus();
+    signal.connect();
+    loop();
+  }
+
+  async function setSource(k) {
+    let next = null, mode = 'none';
+    try {
+      if (k === 'camera' || k === 'front') {
+        facing = k === 'front' ? 'user' : 'environment';
+        next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } });
+        mode = 'camera';
+      } else if (k === 'screen') {
+        next = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 } });
+        mode = 'screen';
+      }
+    } catch (e) { srcNote.textContent = 'That source was not allowed or is not available here.'; return; }
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = next; videoTrack = next ? next.getVideoTracks()[0] : null; act.mode = mode;
+    if (videoTrack) videoTrack.addEventListener('ended', () => { if (stream === next) { stream = null; videoTrack = null; act.mode = 'none'; showPreview(); pushTrack(); drawSources(); } });
+    showPreview(); pushTrack(); drawSources();
+  }
+  function showPreview() {
+    preview.srcObject = stream;
+    preview.style.display = stream ? 'block' : 'none';
+    if (stream) preview.play().catch(() => {});
+  }
+  function pushTrack() { for (const p of peers.values()) if (p.sender) p.sender.replaceTrack(videoTrack).catch(() => {}); }
+
+  function sayHello() { signal.send({ t: 'hello', from: id, name }); }
+  function reconnectAll() { for (const [d] of peers) closePeer(d); if (started && roomState === 'live') sayHello(); }
+  function closePeer(d) { const p = peers.get(d); if (!p) return; try { p.pc.close(); } catch (_) {} peers.delete(d); drawStatus(); }
+
+  async function connect(dir) {
+    closePeer(dir);
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const entry = { pc, dc: null, ice: [], sender: null };
+    peers.set(dir, entry);
+    const tr = pc.addTransceiver(videoTrack || 'video', { direction: 'sendonly' });
+    entry.sender = tr.sender;
+    entry.dc = pc.createDataChannel('score');
+    pc.onicecandidate = (e) => { if (e.candidate) signal.send({ t: 'ice', to: dir, from: id, c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') closePeer(dir); drawStatus(); };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    signal.send({ t: 'offer', to: dir, from: id, name, sdp: pc.localDescription.sdp });
+  }
+
+  async function onSig(m) {
+    if (!started) return;
+    if (m.t === 'dir') {
+      const p = peers.get(m.id);
+      if (!p || ['failed', 'closed'].includes(p.pc.connectionState)) connect(m.id);
+    } else if (m.to !== id) {
+      return;
+    } else if (m.t === 'answer') {
+      const p = peers.get(m.from); if (!p) return;
+      await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+      for (const c of p.ice) p.pc.addIceCandidate(c).catch(() => {});
+      p.ice = [];
+    } else if (m.t === 'ice') {
+      const p = peers.get(m.from); if (!p) return;
+      if (p.pc.remoteDescription) p.pc.addIceCandidate(m.c).catch(() => {}); else p.ice.push(m.c);
+    } else if (m.t === 'bye') {
+      closePeer(m.from);
+    }
+  }
+
+  const small = document.createElement('canvas'); small.width = 48; small.height = 27;
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  let lastFrame = null, last = performance.now(), lastBroadcast = 0;
+  function loop() {
+    const now = performance.now();
+    const dt = Math.min(1, (now - last) / 1000); last = now;
+    act.decay(dt);
+    if (analyser) {
+      analyser.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      act.audio(Math.sqrt(s / buf.length), dt);
+    }
+    if (stream && preview.readyState >= 2) {
+      sctx.drawImage(preview, 0, 0, 48, 27);
+      const d = sctx.getImageData(0, 0, 48, 27).data;
+      if (lastFrame) {
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += Math.abs((d[i] + d[i + 1] + d[i + 2]) - (lastFrame[i] + lastFrame[i + 1] + lastFrame[i + 2])) / 3;
+        act.frame(sum / (d.length / 4));
+      }
+      lastFrame = d;
+    } else lastFrame = null;
+    const score = act.score();
+    const p = act.parts();
+    meter.firstChild.style.width = score + '%';
+    for (const k in partEls) partEls[k].style.width = Math.round(p[k]) + '%';
+    const msg = JSON.stringify({ s: score, m: act.mode });
+    let sent = false;
+    for (const e of peers.values()) if (e.dc && e.dc.readyState === 'open') { e.dc.send(msg); sent = true; }
+    if (!sent && roomState === 'live' && now - lastBroadcast > 1000) {
+      lastBroadcast = now;
+      signal.send({ t: 'score', from: id, name, s: score, m: act.mode });
+    }
+    setTimeout(loop, 250);
+  }
+  addEventListener('pagehide', () => { for (const d of peers.keys()) signal.send({ t: 'bye', to: d, from: id }); });
+}
+
+function directorPage() {
+  const obs = qs.get('obs') === '1';
+  if (obs) document.body.classList.add('obs');
+  const id = uid();
+  const picker = new Picker(Number(localStorage.getItem('ad_hold') || 3));
+  const phones = new Map(); // name to phone record
+  let roomState = 'offline', shown = null;
+
+  const mainVideo = el('video', { autoplay: '', muted: '', playsinline: '' }); mainVideo.muted = true;
+  const mainCard = el('div', { class: 'card-fill' }, [el('div', { class: 'big' }), el('div', { class: 'small', text: 'listening' })]);
+  const mainTag = el('div', { class: 'tag' }, [el('span', { class: 'dot' }), el('span')]);
+  const mainBar = el('div', { class: 'bar' }, el('div'));
+  const empty = el('div', { class: 'empty', text: 'Waiting for phones in room ' + room });
+  const main = el('div', { class: 'main' }, [mainVideo, mainCard, mainTag, mainBar, el('div', { class: 'pin', text: 'pinned' }), empty]);
+  const strip = el('div', { class: 'strip' });
+  const roomslot = el('div', { class: 'roomslot', text: 'Room camera goes here in OBS' });
+  app.append(el('div', { class: 'stage' }, [main, el('div', { class: 'side' }, [strip, roomslot])]));
+
+  const holdOut = el('span');
+  const hold = el('input', { type: 'range', min: '1', max: '10', step: '0.5', value: String(picker.hold), 'aria-label': 'Hold time' });
+  const autoBtn = el('button', { text: 'Auto', class: 'on', onclick: () => { setPin(null, true); } });
+  const stat = el('span', { style: 'color:var(--muted)' });
+  hold.addEventListener('input', () => { picker.hold = Number(hold.value); localStorage.setItem('ad_hold', hold.value); drawHold(); sendSettings(); });
+  const drawHold = () => { holdOut.textContent = 'Hold ' + picker.hold + ' s'; };
+  drawHold();
+  document.body.append(el('div', { class: 'controls' }, [stat, el('span', { text: 'Room ' + room }), holdOut, hold, autoBtn,
+    el('button', { text: 'OBS view', onclick: () => { window.open(pageUrl({ room, role: 'director', obs: '1' }), '_blank'); } })]));
+
+  function setPin(name, share) {
+    picker.pin = name;
+    autoBtn.className = name ? '' : 'on';
+    if (share) sendSettings();
+    render(true);
+  }
+  function sendSettings() { signal.send({ t: 'set', from: id, hold: picker.hold, pin: picker.pin }); }
+
+  const signal = new Room(room, onSig, (s) => {
+    roomState = s;
+    if (s === 'live') signal.send({ t: 'dir', id });
+    stat.textContent = s === 'live' ? 'Live' : 'Connecting';
+  });
+  signal.connect();
+  setInterval(() => { if (roomState === 'live') signal.send({ t: 'dir', id }); }, 10000);
+
+  function phone(name) {
+    let p = phones.get(name);
+    if (p) return p;
+    const color = COLORS[name] || '#667487';
+    const video = el('video', { autoplay: '', muted: '', playsinline: '' }); video.muted = true;
+    const card = el('div', { class: 'card-fill', style: 'background:' + color }, [el('div', { class: 'big', text: name })]);
+    const bar = el('div', { class: 'bar' }, el('div', { style: 'background:' + color }));
+    const tile = el('div', { class: 'tile', onclick: () => { if (!obs) setPin(picker.pin === name ? null : name, true); } },
+      [video, card, el('div', { class: 'tag' }, [el('span', { class: 'dot', style: 'background:' + color }), el('span', { text: name })]), bar, el('div', { class: 'pin', text: 'pinned' })]);
+    p = { name, color, pc: null, peer: null, ice: [], stream: null, score: 0, mode: 'none', seen: 0, video, card, bar: bar.firstChild, tile };
+    phones.set(name, p);
+    return p;
+  }
+  function dropPeer(p) { if (p.pc) { try { p.pc.close(); } catch (_) {} } p.pc = null; p.peer = null; p.stream = null; p.ice = []; p.video.srcObject = null; }
+
+  async function onSig(m) {
+    if (m.t === 'hello') { signal.send({ t: 'dir', id }); return; }
+    if (m.t === 'set' && m.from !== id) {
+      if (typeof m.hold === 'number') { picker.hold = m.hold; hold.value = String(m.hold); drawHold(); }
+      setPin(m.pin || null, false);
+      return;
+    }
+    if (m.t === 'score' && m.name) { const p = phone(m.name); p.score = m.s; p.mode = m.m; p.seen = Date.now(); return; }
+    if (m.to !== id) return;
+    if (m.t === 'offer') {
+      const p = phone(m.name);
+      dropPeer(p);
+      const pc = new RTCPeerConnection({ iceServers: ICE });
+      p.pc = pc; p.peer = m.from;
+      pc.ontrack = (e) => { p.stream = new MediaStream([e.track]); p.video.srcObject = p.stream; p.video.play().catch(() => {}); render(true); };
+      pc.ondatachannel = (e) => {
+        e.channel.onmessage = (ev) => { try { const d = JSON.parse(ev.data); p.score = d.s; p.mode = d.m; p.seen = Date.now(); } catch (_) {} };
+      };
+      pc.onicecandidate = (e) => { if (e.candidate) signal.send({ t: 'ice', to: m.from, from: id, c: e.candidate.toJSON() }); };
+      pc.onconnectionstatechange = () => { if (p.pc === pc && ['failed', 'closed'].includes(pc.connectionState)) dropPeer(p); };
+      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      signal.send({ t: 'answer', to: m.from, from: id, sdp: pc.localDescription.sdp });
+      for (const c of p.ice) pc.addIceCandidate(c).catch(() => {});
+      p.ice = [];
+    } else if (m.t === 'ice') {
+      for (const p of phones.values()) if (p.peer === m.from) {
+        if (p.pc && p.pc.remoteDescription) p.pc.addIceCandidate(m.c).catch(() => {}); else p.ice.push(m.c);
+      }
+    } else if (m.t === 'bye') {
+      for (const p of phones.values()) if (p.peer === m.from) { dropPeer(p); p.seen = 0; }
+    }
+  }
+
+  function render(force) {
+    const now = Date.now();
+    const list = [...phones.values()].map((p) => ({ id: p.name, score: p.score, alive: now - p.seen < 5000 }));
+    const pick = picker.pick(list, now);
+    const order = Object.keys(COLORS);
+    const others = [...phones.values()].filter((p) => p.name !== pick && now - p.seen < 5000)
+      .sort((a, b) => (order.indexOf(a.name) + 99 * (order.indexOf(a.name) < 0)) - (order.indexOf(b.name) + 99 * (order.indexOf(b.name) < 0)));
+    // strip
+    const want = others.map((p) => p.tile);
+    if (force || want.length !== strip.children.length || want.some((t, i) => strip.children[i] !== t)) strip.replaceChildren(...want);
+    for (const p of phones.values()) {
+      const hasVideo = p.stream && p.mode !== 'none';
+      p.video.style.display = hasVideo ? 'block' : 'none';
+      p.card.style.display = hasVideo ? 'none' : 'flex';
+      p.bar.style.width = p.score + '%';
+      p.tile.classList.toggle('pinned', picker.pin === p.name);
+    }
+    // main slot
+    const p = pick ? phones.get(pick) : null;
+    empty.style.display = p ? 'none' : 'flex';
+    mainTag.style.display = p ? 'flex' : 'none';
+    mainBar.style.display = p ? 'block' : 'none';
+    if (!p) { mainVideo.srcObject = null; mainVideo.style.display = 'none'; mainCard.style.display = 'none'; main.style.borderColor = 'transparent'; shown = null; return; }
+    const hasVideo = p.stream && p.mode !== 'none';
+    if (shown !== p.name || mainVideo.srcObject !== (hasVideo ? p.stream : null)) {
+      mainVideo.srcObject = hasVideo ? p.stream : null;
+      if (hasVideo) mainVideo.play().catch(() => {});
+      shown = p.name;
+    }
+    mainVideo.style.display = hasVideo ? 'block' : 'none';
+    mainCard.style.display = hasVideo ? 'none' : 'flex';
+    mainCard.style.background = p.color;
+    mainCard.firstChild.textContent = p.name;
+    mainTag.firstChild.style.background = p.color;
+    mainTag.lastChild.textContent = p.name;
+    mainBar.firstChild.style.background = p.color;
+    mainBar.firstChild.style.width = p.score + '%';
+    main.style.borderColor = obs ? 'transparent' : p.color;
+    main.classList.toggle('pinned', picker.pin === p.name);
+  }
+  setInterval(() => render(false), 250);
+  addEventListener('pagehide', () => { for (const p of phones.values()) if (p.peer) signal.send({ t: 'bye', to: p.peer, from: id }); });
+}
+</script>
+</body>
+</html>

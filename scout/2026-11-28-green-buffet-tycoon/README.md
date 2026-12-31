@@ -6,6 +6,6 @@ You run a buffet with a host stand, bussers, a kitchen that uses the ORDERSIM en
 
 Live at sudosilo.github.io/2026-11-28-green-buffet-tycoon/2026-11-28-green-buffet-v3.html.
 
-Latest change. 2026-11-29, v2026.11.29. Added a small static server so the game can also run on Railway.
+Latest change. 2026-12-28, v2026.12.28. Buffet Tycoon is now version 5. Added a play area, an arcade, a bar, sports TVs, dance floors, ornate decor, fancy tables, a dish loop, dishwashers, and robots.
 
 The full history is in CHANGELOG.md.

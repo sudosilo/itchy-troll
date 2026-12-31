@@ -1,0 +1,1 @@
+2026-12-30, v2026.12.30. Created Dick Print, an Android app that prints business cards on a Kodak Mini 2 Retro. It prints without the Kodak app or internet, and the download page includes a try it here mode with a pretend printer.

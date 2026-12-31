@@ -3,8 +3,8 @@
    A fresh copy from the network wins. The stored copy steps in when the network fails or takes over three seconds.
    Every sudosilo app shares one address on GitHub Pages, so this only touches its own folder and its own cache. */
 "use strict";
-const MINE = "dustdevil-", CACHE = MINE + "v5";
-const FILES = ["./", "dustdevil-v5-app.js", "dustdevil-v5-clock.js", "dustdevil-v5-config.js", "dustdevil-v5-sounds.js", "dustdevil-v5-sync.js",
+const MINE = "dustdevil-", CACHE = MINE + "v6";
+const FILES = ["./", "dustdevil-v5-app.js", "dustdevil-v5-clock.js", "dustdevil-v5-config.js", "dustdevil-v5-sounds.js", "dustdevil-v5-sync.js", "dustdevil-v6-station.js",
   "fonts/dustdevil-v4-bowlby.woff2", "fonts/dustdevil-v4-atkinson-400.woff2", "fonts/dustdevil-v4-atkinson-700.woff2"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));

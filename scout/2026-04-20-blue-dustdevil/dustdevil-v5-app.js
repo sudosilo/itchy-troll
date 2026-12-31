@@ -151,7 +151,7 @@ function levels() {
   const t = ctx.currentTime;
   for (let i = 0; i < N; i++) slotG[i].gain.setTargetAtTime(mix[i].on && !(rec && rec.mode === "rec" && rec.slot === i && !rec.armed) ? mix[i].vol : 0, t, 0.01);
   grooveG.gain.setTargetAtTime(set.grooveVol, t, 0.01);
-  tuneBus(bus, tempoNow(), t);
+  tuneBus(bus, tempoNow(), t); station.volume(set.volume);
 }
 const sounding = new Set();
 function play(c, id, when, semis, gain, dest, keep) {
@@ -388,7 +388,7 @@ function hush() {
 }
 function halt() {
   if (!running) return;
-  running = false; cursor = null; groove = null; liveGroove.bass = null; flashes = [];
+  running = false; cursor = null; groove = null; station.listen(false); liveGroove.bass = null; flashes = [];
   hush(); stayAwake(false);
   cards.forEach(c => { c.head.style.transform = ""; });
   paint();
@@ -951,7 +951,7 @@ const bandClock = createServerClock({ send: m => bandSync.send(m.type, m), onCha
 const bandSync = createBoardSync({
   app: "looper", schema: 1, url: BAND_URL,
   exportState: () => null, loadState: () => false, applyChange: () => {},
-  onStatus: s => { if (s === "live") { bandClock.start(); bandBeat(); } else { bandClock.stop(); bandRoom = null; } paintBand(); }
+  onStatus: s => { if (s === "live") { bandClock.start(); bandBeat(); } else { bandClock.stop(); bandRoom = null; station.set(null); } paintBand(); }
 });
 bandSync.on("pong", m => bandClock.pong(m));
 bandSync.on("seat", () => {});
@@ -960,13 +960,33 @@ bandSync.on("loop", m => {
   bandRoom = s && s.tempo > 0 && typeof s.epoch === "number" ? s : null;
   if (bandRoom) lastRoom = bandRoom;
   bandPhones = m.phones || 0;
+  station.set(bandRoom && bandRoom.follow && bandRoom.playing ? m.station : null);
   /* The band stopped while this phone was playing along, so this phone stops too. */
   if (running && onBand && sawPlaying && !(bandRoom && bandRoom.playing)) { if (rec) stopTake(); halt(); }
   levels(); paint();
 });
+/* BLUE PHONE EDIT: v6 the room can play in time with Pajamastan Radio. FOLLOW is for the whole room.
+   HEAR IT is for this phone, so only the phones you pick play the station. */
+const station = createStation({ ctx: () => ctx, clock: bandClock, late: () => trim / 1000 - lateness(), onChange: () => paintStation() });
+const following = () => !!(bandRoom && bandRoom.follow);
+function hear(on) { audio(); station.volume(set.volume); station.listen(on); paintStation(); bandBeat(); }
+function follow() {
+  if (!bandReady() || rec) return;
+  const on = !following();
+  hear(on);
+  if (on && !running) start(lead());
+  bandSync.send("transport", { action: "follow", on: on });
+}
+function paintStation() {
+  const f = following();
+  $("airGo").disabled = !bandReady(); $("airGo").setAttribute("aria-pressed", f);
+  $("airHear").disabled = !f; $("airHear").setAttribute("aria-pressed", f && station.on);
+  $("airText").textContent = !bandReady() ? "Join a room first." : !f ? "Off." : bandRoom.playing ? station.text() : "Following. PLAY starts everyone.";
+  ["tDn", "tUp", "tTap"].forEach(id => { $(id).disabled = f && bandReady(); });
+}
 function bandReady() { return !!(bandRoom && bandSync.status === "live" && bandClock.synced); }
 /* A phone that is playing and on screen tells the server every ten seconds. With no player the server stops the loop. */
-function bandBeat() { if ((running || rec) && bandSync.status === "live" && !document.hidden) bandSync.send("beat"); }
+function bandBeat() { if ((running || rec || station.on && following()) && bandSync.status === "live" && !document.hidden) bandSync.send("beat"); }
 
 /* ---------- screen ---------- */
 let sayTimer = null, said = "";
@@ -1003,6 +1023,7 @@ function paintBand() {
   if (st === "live") t = bandPhones + (bandPhones === 1 ? " phone" : " phones") + " in the room. " + (bandRoom && bandRoom.playing ? "Playing at " + Math.round(tempoNow()) + "." : "Stopped. PLAY starts everyone.") + (bandClock.synced ? " Clock locked, " + Math.round(bandClock.rtt) + " ms." : " Finding the clock.");
   $("bandStatus").textContent = t;
   $("bandPlay").textContent = running ? "STOP" : "PLAY";
+  paintStation();
   $("roomChip").textContent = st === "live" ? bandSync.room.toUpperCase() + " " + bandPhones : st === "no room" || st === "off" ? "SOLO" : "JOINING";
   $("roomChip").classList.toggle("live", st === "live");
 }
@@ -1214,6 +1235,7 @@ function theme(t) {
   const roomEl = $("room"); roomEl.value = bandSync.room;
   roomEl.addEventListener("change", () => { roomEl.value = bandSync.setRoom(roomEl.value); });
   roomEl.addEventListener("keydown", e => { if (e.key === "Enter") roomEl.blur(); });
+  $("airGo").addEventListener("click", follow); $("airHear").addEventListener("click", () => hear(!station.on));
   $("bandPlay").addEventListener("click", () => { if (running) pressStop(); else pressPlay(); });
 
   document.addEventListener("keydown", e => {

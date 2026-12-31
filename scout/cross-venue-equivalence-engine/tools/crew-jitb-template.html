@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<!-- Orange Phone edit -->
+<!-- ================================================================
+  Crew Equivalency Engine for Jack in the Box
+  Lives inside the qsr equivalents engine repo at crew/jack-in-the-box/.
+  Built by tools/build-crew-jitb.py from this template, the main
+  engine template's style block and data/qsr-dataset-v2.json.
+  Same scoring weights as the main engine: exact 1.0, same
+  subcategory 0.85, same category 0.4, missing 0.
+
+  SCREENS (hash routes)
+  #            make it here: other chains' items scored against the
+               Jack in the Box pantry, with a base item, adds and holds
+  #hacks       Jack in the Box secret and hack orders
+  #pantry      Jack in the Box pantry by category
+  #item/<k>    one item: how to ring it on the Jack in the Box line
+================================================================ -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F7F9FC">
+<title>Crew Equivalency Engine for Jack in the Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+__STYLE__
+  /* crew page additions */
+  body{padding-bottom:140px}
+  /* no bold text on this page */
+  h1,h2,h3,b,strong,.mark,.eyebrow,.num,.btn,.chip,.chip[aria-pressed="true"],.row .t,.score,.lrow .vn,.lrow .pct,.ticket .hd,nav.bar button{font-weight:400!important}
+  .mark .hl{color:var(--blue)}
+  .crewtabs{display:flex;gap:6px;margin-top:16px}
+  .crewtabs .chip{flex:1;justify-content:center}
+  .ring{margin-top:10px;font-size:.86rem;line-height:1.5}
+  .ring .k{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-right:6px}
+  .ring div{padding:2px 0}
+  .ring .add{color:var(--exact)}
+  .ring .hold{color:var(--avoid)}
+  .ring .miss{color:var(--ink-3)}
+  .back-link{font-size:.84rem;color:var(--blue);text-decoration:none;font-weight:700}
+  .footspace{height:120px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <button class="back" aria-label="Back" data-back>&#8592;</button>
+  <div class="mark" data-go=""><span class="br">[</span> crew <span class="hl">equivalency</span> engine <span class="br">]</span></div>
+</div></header>
+
+<main class="wrap" id="app"></main>
+<div class="footspace"></div>
+
+<script>
+const EMBEDDED = __DATA__;
+const HOME_ID = "jackinthebox";
+let DATA = null, HOME = null;
+
+function norm(s){return (s||"").toLowerCase().replace(/\s+/g," ").trim().replace(/s$/,"");}
+function tagIng(x){
+  if(typeof x==="string") return {name:x,category:"",subcategory:"",gf:undefined};
+  return {name:x.name||"",category:x.category||"",subcategory:x.subcategory||"",gf:x.gf};
+}
+const MIXABLES = [
+  {name:"Fry Sauce",      category:"Sauce/Condiment", subcategory:"Thousand Island Style", bases:["Ketchup","Mayonnaise"]},
+  {name:"Cocktail Sauce", category:"Sauce/Condiment", subcategory:"Horseradish/Cocktail",  bases:["Ketchup","Horseradish"]},
+  {name:"Thousand Island",category:"Sauce/Condiment", subcategory:"Thousand Island Style", bases:["Ketchup","Mayonnaise","Relish"]},
+  {name:"Spicy Mayo",     category:"Sauce/Condiment", subcategory:"Pepper Mayo",           bases:["Mayonnaise","Sriracha Sauce"]},
+];
+let ING_LOOKUP = {};
+function loadData(){
+  DATA = {
+    venues: EMBEDDED.venues.map(v=>({
+      id:v.id, name:v.name,
+      ingredients:(v.inventory||[]).map(tagIng),
+      recipes:(v.recipes||[]).map(r=>({name:r.name, ingredients:(r.ingredients||[]).map(tagIng)}))
+    })),
+    secret_items: EMBEDDED.secret_items.map((s,ix)=>({
+      id:ix, name:s.name, venue:s.venue, description:s.description||"",
+      components:(s.components||[]).map(tagIng)
+    }))
+  };
+  DATA.venues.forEach(v=>{
+    const have = new Set(v.ingredients.map(i=>norm(i.name)));
+    MIXABLES.forEach(m=>{
+      if(!have.has(norm(m.name)) && m.bases.every(b=>have.has(norm(b))))
+        v.ingredients.push({name:m.name,category:m.category,subcategory:m.subcategory,gf:true,mix:m.bases.join(" + ")});
+    });
+    v.ingredients.forEach(i=>{ const k=norm(i.name); if(!ING_LOOKUP[k]) ING_LOOKUP[k]=i; });
+  });
+  const fill = i=>{ if(!i.category){ const t=ING_LOOKUP[norm(i.name)]; if(t){i.category=t.category;i.subcategory=t.subcategory;if(i.gf===undefined)i.gf=t.gf;} } };
+  DATA.venues.forEach(v=>v.recipes.forEach(r=>r.ingredients.forEach(fill)));
+  DATA.secret_items.forEach(s=>s.components.forEach(fill));
+  HOME = DATA.venues.find(v=>v.id===HOME_ID);
+}
+
+/* scoring, same weights as the main engine */
+function matchIngredient(w, venue){
+  const wn = norm(w.name);
+  let best = {status:"gap",score:0,got:null,inv:null};
+  for(const inv of venue.ingredients){
+    const iname = norm(inv.name);
+    const label = inv.mix ? inv.name+" (mix "+inv.mix+")" : inv.name;
+    if(iname===wn) return {status:"exact",score:1,got:label,inv};
+    if(w.subcategory && inv.subcategory===w.subcategory && best.score<0.85) best={status:"near",score:0.85,got:label,inv};
+    else if(w.category && inv.category===w.category && best.score<0.4) best={status:"partial",score:0.4,got:label,inv};
+  }
+  return best;
+}
+function scoreHere(components){
+  const rows = components.map(c=>Object.assign({want:c.name}, matchIngredient(c, HOME)));
+  const pct = Math.round(rows.reduce((a,r)=>a+r.score,0)/components.length*1000)/10;
+  return {pct, rows};
+}
+/* closest Jack in the Box menu item to start from, with adds and holds */
+function baseFor(rows){
+  const want = new Map();
+  rows.forEach(r=>{ if(r.inv && r.score>=0.4) want.set(norm(r.inv.name), r.inv.mix ? r.got : r.inv.name); });
+  let best = null;
+  HOME.recipes.forEach(rc=>{
+    const have = new Map(rc.ingredients.map(i=>[norm(i.name), i.name]));
+    let inter = 0; want.forEach((_,k)=>{ if(have.has(k)) inter++; });
+    const uni = new Set([...want.keys(), ...have.keys()]).size || 1;
+    const j = inter/uni;
+    if(inter>0 && (!best || j>best.j)) best = {rc, j, have};
+  });
+  if(!best || want.size<3) return null;
+  { let inter=0; want.forEach((_,k)=>{ if(best.have.has(k)) inter++; }); if(inter<2) return null; }
+  const adds = [...want].filter(([k])=>!best.have.has(k)).map(([,n])=>n);
+  const holds = [...best.have].filter(([k])=>!want.has(k)).map(([,n])=>n);
+  return {name:best.rc.name, adds, holds};
+}
+
+/* items from other chains, plus the house hack orders */
+let ITEMS = [];
+function buildItems(){
+  const isHome = n => norm(n)===norm(HOME.name);
+  DATA.venues.forEach(v=>{ if(v.id===HOME_ID) return;
+    v.recipes.forEach((r,i)=>{ if(r.ingredients.length) ITEMS.push({key:"o-"+v.id+"-"+i, name:r.name, venue:v.name, components:r.ingredients, kind:"menu", home:false}); });
+  });
+  DATA.secret_items.forEach(s=>{
+    ITEMS.push({key:"s-"+s.id, name:s.name, venue:isHome(s.venue)?HOME.name:s.venue, components:s.components, description:s.description, kind:"secret", home:isHome(s.venue)});
+  });
+  HOME.recipes.forEach((r,i)=>{ if(r.ingredients.length) ITEMS.push({key:"h-"+i, name:r.name, venue:HOME.name, components:r.ingredients, kind:"menu", home:true}); });
+  ITEMS.forEach(it=>{
+    it.s = it.components.length ? scoreHere(it.components) : null;
+    it.base = it.s ? baseFor(it.s.rows) : null;
+  });
+}
+
+/* helpers */
+const app = document.getElementById("app");
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function pctTxt(p){ return (p%1===0? p.toFixed(0) : p.toFixed(1))+"%"; }
+function statusClass(s){ return s==="gap" ? "gapc" : s; }
+const CATEGORY_COLOR = {
+  "Bun/Bread":"#C68642","Tortilla/Shell":"#D8B26E","Cheese":"#F4C430","Sauce/Condiment":"#E4572E",
+  "Produce":"#3E8E41","Fruit":"#E64980","Side":"#D9A441","Dairy/Frozen":"#7FC4E0","Fountain":"#1E6FD9",
+  "Coffee/Tea":"#6F4E37","Syrup/Flavoring":"#8E44AD","Juice":"#F39C12"
+};
+function catColor(c){ return (c&&c.indexOf("Protein")===0) ? "#A0522D" : (CATEGORY_COLOR[c]||"#B7C0C9"); }
+function catLabel(c){ return (c||"Other").replace("Protein/","Protein: "); }
+function sw(c){ return `<span class="sw" style="background:${catColor(c)}"></span>`; }
+function segbar(rows){ return `<div class="segbar">${rows.map(r=>`<div class="seg ${statusClass(r.status)}"></div>`).join("")}</div>`; }
+const LEGEND = `<div class="legend"><span><i class="exact"></i>exact</span><span><i class="near"></i>close swap</span><span><i class="partial"></i>loose swap</span><span><i class="gapc"></i>not stocked</span></div>`;
+function ringLines(it){
+  if(!it.s) return `<div class="ring miss">Recipe not on file yet.</div>`;
+  const miss = it.s.rows.filter(r=>r.status==="gap").map(r=>r.want);
+  const b = it.base;
+  return `<div class="ring">
+    ${b?`<div><span class="k">start from</span>${esc(b.name)}</div>`:`<div><span class="k">use</span>${esc([...new Set(it.s.rows.filter(r=>r.got).map(r=>r.got))].join(", ")||"nothing on hand")}</div>`}
+    ${b&&b.adds.length?`<div class="add"><span class="k">add</span>${esc(b.adds.join(", "))}</div>`:""}
+    ${b&&b.holds.length?`<div class="hold"><span class="k">hold</span>${esc(b.holds.join(", "))}</div>`:""}
+    ${miss.length?`<div class="miss"><span class="k">not stocked</span>${esc(miss.join(", "))}</div>`:""}
+  </div>`;
+}
+function itemRow(it){
+  return `<button class="row box press" data-go="item/${it.key}"><span class="vdot" style="background:${it.home?"#E4002B":"#1D5FD6"}"></span>
+    <div class="main"><div class="t">${esc(it.name)}</div>
+    <div class="s"><span>${esc(it.venue)}${it.kind==="secret"?" secret menu":""}</span>${it.base?`<span>from ${esc(it.base.name)}</span>`:""}</div>
+    ${it.s?segbar(it.s.rows):""}</div>
+    ${it.s?`<div class="score">${pctTxt(it.s.pct)}<small>here</small></div>`:""}</button>`;
+}
+function tabs(cur){
+  return `<div class="crewtabs">
+    <button class="chip" aria-pressed="${cur==="make"}" data-go="">Make it here</button>
+    <button class="chip" aria-pressed="${cur==="hacks"}" data-go="hacks">Hack orders</button>
+    <button class="chip" aria-pressed="${cur==="pantry"}" data-go="pantry">Pantry</button>
+  </div>`;
+}
+function setDeep(d){ document.body.classList.toggle("deep", d); }
+
+/* make it here */
+const MF = {chain:"", all:false, q:""};
+function viewMake(){
+  setDeep(false);
+  const others = ITEMS.filter(it=>!it.home && it.s);
+  const good = others.filter(it=>it.s.pct>=60).length;
+  const chains = [...new Set(others.map(it=>it.venue))].sort();
+  app.innerHTML = `
+    <div class="hero">
+      <span class="eyebrow">for the crew</span>
+      <h1>Crew Equivalency Engine for <em>Jack in the Box</em></h1>
+      <p class="sub">Other chains' menu items built from the Jack in the Box line, with the closest house item to ring, what to add and what to hold.</p>
+      <div class="stats">
+        <div><span class="num">${HOME.recipes.length}</span><small>house menu items</small></div>
+        <div><span class="num">${HOME.ingredients.filter(i=>!i.mix).length}</span><small>pantry items</small></div>
+        <div><span class="num">${good}</span><small>items at 60% or better</small></div>
+        <div><span class="num">${ITEMS.filter(i=>i.home&&i.kind==="secret").length}</span><small>hack orders</small></div>
+      </div>
+    </div>
+    ${tabs("make")}
+    <div style="margin-top:14px" class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="q" type="search" placeholder="Search items, ingredients, chains" autocomplete="off" aria-label="Search" value="${esc(MF.q)}"></div>
+    <div class="scroller" style="margin-top:12px">
+      <button class="chip" aria-pressed="${!MF.chain}" data-chain="">All chains</button>
+      ${chains.map(c=>`<button class="chip" aria-pressed="${MF.chain===c}" data-chain="${esc(c)}">${esc(c)}</button>`).join("")}
+    </div>
+    <div class="toggles"><button class="chip" aria-pressed="${MF.all}" data-all>Show lower matches too</button></div>
+    ${LEGEND}
+    <div id="mlist" class="list" style="margin-top:12px"></div>`;
+  const q = document.getElementById("q");
+  q.addEventListener("input", ()=>{ MF.q=q.value; renderMake(); });
+  renderMake();
+}
+function matchesQ(it,q){
+  if(!q) return true;
+  const n = norm(q);
+  return norm(it.name).includes(n) || norm(it.venue).includes(n) || it.components.some(c=>norm(c.name).includes(n));
+}
+function renderMake(){
+  let list = ITEMS.filter(it=>!it.home && it.s);
+  if(MF.chain) list = list.filter(it=>it.venue===MF.chain);
+  if(!MF.all) list = list.filter(it=>it.s.pct>=60);
+  list = list.filter(it=>matchesQ(it,MF.q));
+  list.sort((a,b)=>b.s.pct-a.s.pct || b.components.length-a.components.length || a.name.localeCompare(b.name));
+  const el = document.getElementById("mlist");
+  el.innerHTML = list.length ? list.map(itemRow).join("") : `<div class="empty">No items match. Turn on lower matches or clear the search.</div>`;
+}
+
+/* hack orders */
+function viewHacks(){
+  setDeep(false);
+  const hacks = ITEMS.filter(it=>it.home && it.kind==="secret");
+  app.innerHTML = `
+    <div class="hero" style="padding-top:20px"><span class="eyebrow">jack in the box secret menu</span><h1>Hack orders guests ask for.</h1>
+      <p class="sub">What each one means on the line, built from house stock.</p></div>
+    ${tabs("hacks")}
+    <div class="list" style="margin-top:14px">${hacks.map(it=>`<div class="box" style="padding:14px 16px">
+      <h3>${esc(it.name)}</h3>
+      ${ringLines(it)}
+      ${it.description?`<p class="sub" style="margin-top:8px">${esc(cleanDesc(it.description))}</p>`:""}
+      <div style="margin-top:10px"><button class="chip" data-go="item/${it.key}">Open the ticket</button></div>
+    </div>`).join("")}</div>`;
+}
+function cleanDesc(d){ return d.replace(/\s+/g," ").trim(); }
+
+/* pantry */
+function viewPantry(){
+  setDeep(false);
+  const groups = {};
+  HOME.ingredients.forEach(i=>{ const c=i.category||"Other"; (groups[c]=groups[c]||[]).push(i); });
+  const order = Object.keys(groups).sort();
+  app.innerHTML = `
+    <div class="hero" style="padding-top:20px"><span class="eyebrow">house stock</span><h1>The Jack in the Box pantry.</h1>
+      <p class="sub">Everything the matches above are built from. Mixed sauces are made from two or more items on hand.</p></div>
+    ${tabs("pantry")}
+    ${order.map(c=>`<div class="pgroup"><span class="eyebrow">${sw(c)}${esc(catLabel(c))}</span>
+      <div class="chips">${groups[c].map(i=>`<span class="chip">${esc(i.name)}${i.mix?` <span style="color:var(--ink-3)">(mix ${esc(i.mix)})</span>`:""}</span>`).join("")}</div></div>`).join("")}`;
+}
+
+/* one item */
+function viewItem(key){
+  setDeep(true);
+  const it = ITEMS.find(x=>x.key===key);
+  if(!it){ return viewMake(); }
+  app.innerHTML = `
+    <div class="ticket"><div class="stripe" style="background:${it.home?"#E4002B":"#1D5FD6"}"></div><div class="in">
+      <div class="hd"><span>${esc(it.venue)}</span><span>${it.kind==="secret"?"secret menu":"menu"}</span></div>
+      <h1>${esc(it.name)}</h1>
+      ${it.s?`<div class="foot"><span>made at Jack in the Box</span><span class="num" style="font-size:1.2rem;color:var(--blue-deep)">${pctTxt(it.s.pct)}</span></div>`:""}
+      <div class="dash"></div>
+      ${it.s?it.s.rows.map(r=>`<div class="line"><span class="sw" style="background:var(--${r.status==="gap"?"gap":r.status})"></span><span class="n">${esc(r.want)}</span><span class="c">${r.status==="exact"?"exact":r.got?"use "+esc(r.got):"not stocked"}</span></div>`).join(""):`<div class="desc">Recipe not on file yet.</div>`}
+      <div class="dash"></div>
+      ${ringLines(it)}
+      ${it.description?`<div class="dash"></div><div class="desc">${esc(cleanDesc(it.description))}</div>`:""}
+    </div></div>
+    <div style="margin-top:30px">${LEGEND}</div>`;
+}
+
+/* router */
+let NAV=-1;
+function route(){
+  NAV++;
+  const p=(location.hash||"#").slice(1).split("/").map(decodeURIComponent);
+  window.scrollTo(0,0);
+  if(p[0]==="hacks") return viewHacks();
+  if(p[0]==="pantry") return viewPantry();
+  if(p[0]==="item"&&p[1]) return viewItem(p[1]);
+  viewMake();
+}
+document.addEventListener("click", e=>{
+  const t=e.target.closest("[data-go],[data-back],[data-chain],[data-all]");
+  if(!t) return;
+  if(t.hasAttribute("data-back")){ if(NAV>0) history.back(); else location.hash=""; return; }
+  if(t.hasAttribute("data-chain")){ MF.chain=t.getAttribute("data-chain"); viewMake(); return; }
+  if(t.hasAttribute("data-all")){ MF.all=!MF.all; viewMake(); return; }
+  if(t.hasAttribute("data-go")){ location.hash=t.getAttribute("data-go"); }
+});
+window.addEventListener("hashchange",route);
+loadData(); buildItems(); route();
+</script>
+</body>
+</html>

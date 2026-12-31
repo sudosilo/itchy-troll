@@ -120,6 +120,11 @@
       if (m.earned) h += '<p>Earned: ' + usd(m.earned) + ', for a net cost of about ' + usd(m.net) + '</p>';
       h += '<p>Net cost per line of code: ' + usd(m.perLine) + '</p>';
       h += '<p>Net cost per 2016 build hour: ' + usd(m.perHour) + '</p>';
+      // ORANGE PHONE EDIT: 2016 shop cost at an assumed agency rate, and the discount against the amount spent
+      // ORANGE PHONE EDIT: true cost counts his own real coding hours at the same assumed rate
+      var MYRATE = (40 * 30 + 15 * 45) / 55 + 800 * 12 / (55 * 52), myTime = (d.realHours || 0) * MYRATE, trueCost = m.spent + myTime, shop16 = cocomo * 100, off16 = (Math.floor((1 - trueCost / Math.max(1, shop16)) * 10000) / 100).toFixed(2);
+      h += '<p>My own time, ' + fmt(d.realHours || 0) + ' real hours at $' + MYRATE.toFixed(2) + ' an hour, based on my current job pay with overtime and fuel coverage: ' + usd(myTime) + '. True cost, time plus spend: ' + usd(trueCost) + '.</p>';
+      h += '<p>A 2016 shop would charge about ' + usd(shop16) + ' for the same work, at an assumed blended agency rate of $100 an hour. That makes this ' + off16 + '% off the 2016 price.</p>';
       h += '<p style="font-size:13px">Each plan is counted from its own start date at today\'s prices, plus every usage bill listed, less any income. Every dollar counts against the code, including tokens that went into anything else.</p>';
     }
     h += '<h2>How This Is Figured</h2>';

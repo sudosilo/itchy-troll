@@ -1,3 +1,17 @@
+2026-12-31, v2026.12.31. Added the NPC gift series, five pixel art shirts: NPC, Background NPC, Quest Giver NPC and Shopkeeper NPC for the friends, and Protagonist for you. Each has an Etsy draft listing, a design pack and three ink screen print vectors. Build script designs/npc_series.py.
+
+2026-12-30, v2026.12.30e. Added 41 new pixel art gag shirts and built Dime Design T shirts volume 3: 80 designs for $8, the 39 game shirts that were waiting plus the 41 new ones, with listing-vol3.json at the repo root, two download parts under 20 MB, a contents PDF and three listing photos in bundles. The preview page shows a banner for volume 3.
+
+2026-12-30, v2026.12.30d. Finished the Orange game shirt series, 116 shirts, one per video game, and started Dime Design T shirts volume 2: 80 designs for $8 (Foil Potato, Caution Meal, Coffee's For Coders and the first 77 game shirts) with listing-vol2.json at the repo root, two download parts under 20 MB, a contents PDF and three listing photos in bundles. The other 39 game shirts wait for the next bundle. The preview page shows a banner for each volume.
+
+2026-12-30, v2026.12.30c. Started the Orange game shirt series: one pixel art shirt per video game, each with the game's title and a gag line in one of six layouts (badge, poster, game cartridge, retro screen, road sign, ticket stub), three inks, with an Etsy draft listing, a design pack and screen print vectors. Added Coffee's For Coders, front and back. The first 43 game shirts are in, the rest follow.
+
+2026-12-30, v2026.12.30d. Added four Blue game shirts from the bottom of the game list: Welcome to the Madness, Topo Wars, Topdown Pixeltown and Tanks & Zombies. Drafts, nothing for sale.
+
+2026-12-30, v2026.12.30c. Started the Blue game shirts, a set with full scenes, custom lettering and four flat inks each: Screen Door Submarine, Boaty McBoat Game, Cold Soup, Floor Scrubber Simulator and Ore Hauler, plus Coffee's For Coders, Crust Is For Closers. All drafts, nothing for sale. The board now shows a shirt on the color it was drawn for, and black is a shirt color. The art builds from designs/blue_games.
+
+2026-12-30, v2026.12.30b. Started Dime Design T shirts: the first 80 designs are sold together as one digital download bundle for $8, a dime a design, with its listing.json at the repo root, four download parts under 20 MB each, a contents PDF and three listing photos in bundles. Single design prices are gone. Every design pack now also has a 300 DPI PNG, one separation SVG per ink with registration marks and a 3D printable STL relief plaque. Foil Potato and Caution Meal wait for the next bundle.
+
 2026-12-30, v2026.12.30. Added Caution Meal, a food warning label front and back, two inks: CAUTION, this meal may cause death on the front, and risk of choking, risk of diabetes, risk of, I don't know, the gout on the back, with an Etsy draft listing, a one dollar design pack and screen print vectors.
 
 2026-12-27, v2026.12.27c. Redrew Foil Potato: crinkled foil with shine, a proper twisted end, a torn open end, steam rising off the potato, melting butter and cleaner toppings, with the listing, design pack and six ink screen print vectors updated to match.

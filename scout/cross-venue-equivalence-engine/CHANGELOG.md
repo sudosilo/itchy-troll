@@ -1,1 +1,2 @@
 2026-10-09, v2026.10.09. Version 2 of the equivalents engine. Menu items now show equivalents built from any venue's ingredients or from the venue's own stock.
+2026-12-31, v2026.12.31. Added the Crew Equivalency Engine for Jack in the Box at crew/jack-in-the-box/, linked from the home page. It shows other chains' items built from the Jack in the Box pantry with a house item to start from, adds and holds, plus the Jack in the Box hack orders.

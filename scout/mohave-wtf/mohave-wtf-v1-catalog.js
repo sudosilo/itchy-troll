@@ -3806,6 +3806,204 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-30-purple-pullup",
+  "url": "https://sudosilo.github.io/2026-12-30-purple-pullup/",
+  "line": "Entertainment Software",
+  "date": "2026-12-30",
+  "title": "Pull Up Glider Flight",
+  "tag": "Sling it. Tilt it. Land it.",
+  "blurb": "A low poly glider game with a slingshot launch. Fly a mountain map or a mall map by tilting your phone, switch camera views, and try the paper airplane or the jumbo jet.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Motion sensors, touchscreen",
+   "storage": "Saves on device",
+   "size": 76
+  }
+ },
+ {
+  "id": "2026-12-30-purple-roomcheck",
+  "url": "https://sudosilo.github.io/2026-12-30-purple-roomcheck/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-30",
+  "title": "Las Vegas Room Check",
+  "tag": "Know who owns it before you pay.",
+  "blurb": "A checklist page for renters in Clark County. Save a listing, enter the rent, the deposit and the parcel number, and answer yes or no checks to see whether the listing looks like a scam.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 13
+  }
+ },
+ {
+  "id": "2026-12-30-purple-pawn-shop",
+  "url": "https://sudosilo.github.io/2026-12-30-purple-pawn-shop/",
+  "line": "Entertainment Software",
+  "date": "2026-12-30",
+  "title": "Pawn Shop Deluxe",
+  "tag": "Four hundred dollars and a counter.",
+  "blurb": "A 3D shop game where you start with 400 dollars on day one and deal across the counter. Browse 25 models such as a teapot, a typewriter and a rotary phone, then work at the bench and the office.",
+  "ver": "",
+  "spec": {
+   "engine": "Hardware accelerated 3D (WebGL)",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 74
+  }
+ },
+ {
+  "id": "2026-12-30-purple-dry-cleaner",
+  "url": "https://sudosilo.github.io/2026-12-30-purple-dry-cleaner/",
+  "line": "Entertainment Software",
+  "date": "2026-12-30",
+  "title": "Dry Cleaner Counter",
+  "tag": "Take the ticket. Show the photo.",
+  "blurb": "A phone game set at the counter of a dry cleaning shop. Serve customers, show each one the photo of their order, and keep your star rating high.",
+  "ver": "",
+  "spec": {
+   "engine": "2D graphics",
+   "audio": "Web Audio sound",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen",
+   "storage": "Saves on device",
+   "size": 64
+  }
+ },
+ {
+  "id": "cipher-wars-v3",
+  "url": "https://cipher-wars-v3.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-18",
+  "title": "Cipher Wars",
+  "tag": "Pick a side in the secret war.",
+  "blurb": "A decision game set at turning points in the history of codes and ciphers. Choose a side and an era, make the call in each scenario, and build up intel as you go. A codex and a figures list explain who is who.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 188
+  }
+ },
+ {
+  "id": "defcon-trail",
+  "url": "https://defcon-trail.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-18",
+  "title": "DEF CON Trail",
+  "tag": "Survive hacker summer camp.",
+  "blurb": "A trail game about getting through a hacker conference week. Manage cash, phone battery and vibes, set your pace, then rest, talk, hunt for swag, shop, party or gamble along the way.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 92
+  }
+ },
+ {
+  "id": "repo-cloner",
+  "url": "https://repo-cloner-khaki.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-17",
+  "title": "Repo Cloner",
+  "tag": "Hunt licenses before you reskin.",
+  "blurb": "A tool for finding code projects you may reskin and sell. It includes a license guide that tells you which licenses allow it. Sign in with a Mohave Tech account, run hunts, keep a list of picks and read the log.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Needs an internet connection",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 50
+  }
+ },
+ {
+  "id": "lartte",
+  "url": "https://lartte.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-16",
+  "title": "lARTte",
+  "tag": "Pour the milk. Make the art.",
+  "blurb": "A latte art simulator. Pour milk with live foam physics, tilt the phone to pour harder, shake it to dust garnish, and follow a target design or let the art generator pour for you.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Runs entirely in the browser",
+   "hardware": "Motion sensors, touchscreen",
+   "storage": "Saves on device",
+   "size": 130
+  }
+ },
+ {
+  "id": "mobbyhill",
+  "url": "https://mobbyhill.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-14",
+  "title": "MobbyHill",
+  "tag": "Climb it without rolling over.",
+  "blurb": "A wireframe 4x4 climbing a wireframe hill. Drive from the driver seat, a chase view or the top, steer with an on screen wheel and lean your phone to shift your weight. Run times are tracked against your best.",
+  "ver": "14",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "Runs entirely in the browser",
+   "hardware": "Motion sensors, touchscreen",
+   "storage": "Saves on device",
+   "size": 25
+  }
+ },
+ {
+  "id": "raineurysm",
+  "url": "https://raineurysm.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-13",
+  "title": "Raineurysm",
+  "tag": "Water, jars and patience.",
+  "blurb": "A water drip toy with a simple mode, a machine mode and a puzzle mode with levels. Place pieces, empty the jars, submit your run score and see the high scores.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Sound effects",
+   "online": "Shared score board over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 131
+  }
+ },
+ {
+  "id": "delivery-twin-violet",
+  "url": "https://delivery-twin-violet.vercel.app",
+  "line": "Business Solutions",
+  "date": "2026-11-13",
+  "title": "Delivery Twin Violet",
+  "tag": "The parts ledger for the route.",
+  "blurb": "The inventory app of the Delivery Twin family. A clean ledger of parts and counts with barcode scanning, built to run on a phone.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "None",
+   "online": "Real time multiplayer sync",
+   "hardware": "Camera, touchscreen",
+   "storage": "Saves on device",
+   "size": 706
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",

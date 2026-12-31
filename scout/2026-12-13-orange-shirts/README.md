@@ -6,6 +6,6 @@ It tracks each shirt from idea to design to draft to live on a stage board, keep
 
 Live at sudosilo.github.io/2026-12-13-orange-shirts/
 
-Latest change. 2026-12-30, v2026.12.30. Added Caution Meal, a food warning label front and back, two inks: CAUTION, this meal may cause death on the front, and risk of choking, risk of diabetes, risk of, I don't know, the gout on the back, with an Etsy draft listing, a one dollar design pack and screen print vectors.
+Latest change. 2026-12-31, v2026.12.31. Added the NPC gift series, five pixel art shirts: NPC, Background NPC, Quest Giver NPC and Shopkeeper NPC for the friends, and Protagonist for you. Each has an Etsy draft listing, a design pack and three ink screen print vectors. Build script designs/npc_series.py.
 
 See CHANGELOG.md for the full history.
