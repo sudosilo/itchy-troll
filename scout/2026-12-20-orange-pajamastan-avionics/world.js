@@ -1,7 +1,7 @@
 /* PAJAMASTAN AVIONICS // world.js  ORANGE PHONE EDIT v2
    The desert, the airfield, the ring course and the national laundry line. */
-import { ground, RINGS, RING_N, RING_R, LINES, RW } from './sim.js?v=3';
-import { stripes } from './models.js?v=3';
+import { ground, RINGS, RING_N, RING_R, LINES, RW } from './sim.js?v=4';
+import { stripes } from './models.js?v=4';
 export const SKY = { top:'#5fb0d9', low:'#fbe7cf' };
 function canvas(T, w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
 export function makeWorld(T) {

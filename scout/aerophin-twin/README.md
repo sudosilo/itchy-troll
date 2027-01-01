@@ -8,6 +8,6 @@ aerophin-twin.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. Created the drawing set for two coffee machines and added parts lists for each part. Added a part drawings page with interactive 3D models.
+Latest change. Added the Aero Twin tab for the printed press, with its parts list, pull apart view and films.
 
 See CHANGELOG.md for the full history.

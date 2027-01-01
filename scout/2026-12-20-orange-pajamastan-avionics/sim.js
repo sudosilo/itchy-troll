@@ -1,7 +1,7 @@
 /* PAJAMASTAN AVIONICS // sim.js  ORANGE PHONE EDIT v2
    Six degree of freedom flight, landing gear, damage, and the autopilot.
    World axes: x east, y up, z south. Runway runs north, along minus z. */
-import { forces, thrustAt, clamp, RHO0, G, D2R } from './aero.js?v=3';
+import { forces, thrustAt, clamp, RHO0, G, D2R } from './aero.js?v=4';
 export const RW = { half:75, wide:7 };
 const wrap = a => { while (a > Math.PI) a -= 2*Math.PI; while (a < -Math.PI) a += 2*Math.PI; return a; };
 /* ---------- ground: flat field, a clear approach, then desert hills and mesas ---------- */
@@ -46,7 +46,7 @@ export class Sim {
     const tgt = { a:c.a*.42*T, e:M.trim.e*(S.trimK ?? 1) + c.e*.42*T, r:c.r*.45*T, f:c.f*.38 };
     if (S.fail.ail) tgt.a = .12; if (S.fail.elev) tgt.e = S.jam; if (S.fail.rud) tgt.r = .3;
     for (const a in tgt) u[a] += (clamp(tgt[a],-.7,.7)-u[a])*(a === 'f' ? k*.12 : k);
-    const th = S.fail.motor ? 0 : c.t; S.rpm += (th-S.rpm)*(1-Math.exp(-dt*(sp.jet ? 2.2 : 6)));
+    const th = S.fail.motor ? 0 : c.t; S.rpm += (th-S.rpm)*(1-Math.exp(-dt*(sp.spool ?? (sp.jet ? 2.2 : 6))));
     S.att(); const vx = Math.max(0, S.vb[0]), Tn = S.rpm < .02 && !vx ? 0 : thrustAt(sp, S.rpm, vx), Ad = Math.PI*sp.propR*sp.propR;
     const wash = sp.jet || Tn <= 0 ? 0 : (Math.sqrt(vx*vx + 2*Tn/(RHO0*Ad)) - vx)*.8, h = Math.max(.1, S.agl), r = 16*h/sp.span, ge = r*r/(1+r*r);
     const o = forces(M, S.vb, S.w, u, RHO0*Math.exp(-S.p[1]/8500), wash, ge, S.o), F = [o.F[0]+Tn, o.F[1], o.F[2]], N = [o.M[0] - (sp.jet ? 0 : Tn*sp.propR*.11), o.M[1], o.M[2] - Tn*M.prop[1]];

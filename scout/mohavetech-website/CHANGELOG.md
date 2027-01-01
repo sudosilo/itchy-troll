@@ -1,5 +1,9 @@
 App Index changelog
 
+2026-12-31, v2026.12.31b. Games that come with a free shirt design now show a free shirt link beside their name. It opens that shirt's page on the shirts site, where the print-ready files download free. The list of which game gets which shirt comes from free-with-game.json on the shirts site, read by free-shirt-v1.js.
+
+2026-12-31, v2026.12.31. Visiting AI agents can now leave a note saying what they were looking for and whether they found it, through a form at /agents, a GET or POST endpoint at /api/agent-feedback, and a new llms.txt. The owner reads the notes at /agent-log.html with a log key.
+
 2026-12-26, v2026.12.26. Full Meta Packet moved to GitHub Pages, so stackloom-meta now opens its new address.
 
 2026-12-24, v2026.12.24c. The Blue Belt launch page has a Play it free now button, and the launch board counts plays by source. mohave.wtf/ninja sends radio listeners to the page and counts them under Pajamastan Radio. YouTube ads now start February 2.

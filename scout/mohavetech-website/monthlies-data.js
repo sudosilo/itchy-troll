@@ -3,6 +3,88 @@
 // Before writing a monthly review, read mohavetech-goals-v1.md and report only the goals that were hit.
 var MONTHLIES = [
   {
+    id: "2026-year",
+    title: "2026 year in review",
+    subtitle: "Annual portfolio review",
+    published: "2026-12-31",
+    slides: [
+      { type: "title", kicker: "Mohave Technology Group", heading: "2026 in review",
+        body: "Nine months from the first vibe coded app on April 5 to a portfolio of 309 apps, four stores, a YouTube channel and a handheld. Sourced from mohave.wtf, the commit history of every sudosilo repository and the store, YouTube and host scans." },
+      { type: "stats", heading: "The year in four numbers", stats: [
+          { value: "309", label: "apps on mohave.wtf on December 31" },
+          { value: "319", label: "new repositories since April" },
+          { value: "621", label: "real hours of hands-on coding across 636 work sessions" },
+          { value: "3,757", label: "hands-on commits, bots and bulk pushes left out" } ] },
+      { type: "stats", heading: "Output and money", stats: [
+          { value: "345,096", label: "lines of code in the repositories created in 2026" },
+          { value: "51", label: "store listings on Shopify, Etsy, itch.io and Gumroad" },
+          { value: "$953", label: "spent: about $897 in subscriptions plus $55.91 in bills" },
+          { value: "$1.45", label: "net per real hour of coding after $52 earned" } ] },
+      { type: "bars", heading: "Real hours by month", note: "Hands-on coding. A work session is commits less than 45 minutes apart, plus 15 minutes of lead-in.", bars: [
+          { label: "Apr", value: 7 }, { label: "May", value: 3 }, { label: "Jun", value: 4 }, { label: "Jul", value: 1 }, { label: "Aug", value: 22 },
+          { label: "Sep", value: 30 }, { label: "Oct", value: 162 }, { label: "Nov", value: 218 }, { label: "Dec", value: 174 } ] },
+      { type: "bars", heading: "New repositories by month", note: "Repositories created each month.", bars: [
+          { label: "Apr", value: 8 }, { label: "May", value: 5 }, { label: "Jun", value: 5 }, { label: "Jul", value: 3 }, { label: "Aug", value: 6 },
+          { label: "Sep", value: 26 }, { label: "Oct", value: 83 }, { label: "Nov", value: 84 }, { label: "Dec", value: 98 } ] },
+      { type: "bars", heading: "Commits by month", note: "Hands-on commits across every repository.", bars: [
+          { label: "Aug", value: 79 }, { label: "Sep", value: 152 }, { label: "Oct", value: 901 }, { label: "Nov", value: 1347 }, { label: "Dec", value: 1214 } ] },
+      { type: "bars", heading: "Portfolio size", note: "Apps listed on mohave.wtf.", bars: [
+          { label: "Oct 1", value: 71 }, { label: "Nov 1", value: 144 }, { label: "Dec 1", value: 188 }, { label: "Dec 31", value: 309 } ] },
+      { type: "text", heading: "What got built",
+        body: "Games make up a third of the portfolio, with 48 arcade and action games, 26 tycoon and builder games and 26 puzzle and party games. There are 33 everyday and creative tools, 31 simulators, 25 music apps and visualizers, 21 dev and agent tools and 15 pedals and instruments." },
+      { type: "text", heading: "Milestones",
+        body: "The year went from a single Vercel app to a self-running hub. Pages took over new apps once Vercel filled up. The first store listings went live in November, and the YouTube channel posted 46 videos. In December, the Dick Deck put 26 games on a tiny ESP32-C6 handheld." },
+      { type: "text", heading: "The machine behind it",
+        body: "The hub now keeps itself current. Scans run every few hours for Vercel, Pages, Railway, Cloudflare, the stores, YouTube and the C6 games. An auto-sort files new apps into categories, and a weekly check flags broken addresses. Control Troll and the phone agents keep the commits coming." },
+      { type: "title", kicker: "Outlook", heading: "2027: from volume to revenue",
+        body: "2026 proved the output: 621 hours, 319 repositories and 309 live apps for under a thousand dollars. 2027 is about turning the stores, the channel and the Dick Deck into income." }
+    ]
+  },
+  {
+    id: "2026-12",
+    title: "December 2026",
+    subtitle: "Monthly portfolio review",
+    published: "2026-12-31",
+    slides: [
+      { type: "title", kicker: "Mohave Technology Group", heading: "December 2026 in review",
+        body: "The biggest month for new builds yet, with the Dick Deck handheld and a YouTube channel that started posting daily. Sourced from mohave.wtf, the commit history of every sudosilo repository and the store, YouTube and host scans." },
+      { type: "stats", heading: "The month in four numbers", stats: [
+          { value: "309", label: "apps on mohave.wtf, up from 188 on December 1" },
+          { value: "98", label: "new repositories, the most of any month" },
+          { value: "90%", label: "of apps updated in December (272 of 302)" },
+          { value: "1,214", label: "hands-on commits across all repositories" } ] },
+      { type: "stats", heading: "Time and money", stats: [
+          { value: "174", label: "real hours from 179 work sessions" },
+          { value: "102,936", label: "lines of code in the repositories created in December, the most of any month" },
+          { value: "$122", label: "spent on subscriptions, down from $206.91 in November" },
+          { value: "$0.70", label: "per real hour of coding, down from $0.83" } ] },
+      { type: "bars", heading: "Real hours", note: "Hands-on coding by month.", bars: [
+          { label: "October", value: 162 }, { label: "November", value: 218 }, { label: "December", value: 174 } ] },
+      { type: "bars", heading: "New repositories", note: "Repositories created each month.", bars: [
+          { label: "October", value: 83 }, { label: "November", value: 84 }, { label: "December", value: 98 } ] },
+      { type: "bars", heading: "Where the apps live", note: "As of December 31. GitHub Pages took over new apps once Vercel filled up.", bars: [
+          { label: "Vercel", value: 185 }, { label: "GitHub Pages", value: 117 }, { label: "Railway and Cloudflare", value: 7 } ] },
+      { type: "stack", heading: "Portfolio health by age", note: "Same colors as the index. As of December 31.", parts: [
+          { label: "Under 7 days", value: 147, color: "#2e9d4f" }, { label: "7 to 30 days", value: 125, color: "#d6b400" },
+          { label: "30 to 60 days", value: 10, color: "#e07b1a" }, { label: "60 to 90 days", value: 15, color: "#cc3333" },
+          { label: "Over 90 days", value: 12, color: "#888888" } ] },
+      { type: "text", heading: "Goals hit",
+        body: "Three December goals were met. Spending stayed under the $180 cap at $122. 90 percent of apps were updated during the month. Net cost came in at $0.70 per real hour, beating the $0.75 target, and at $1.19 per thousand new lines against a $2.12 target." },
+      { type: "text", heading: "On sale",
+        body: "Store listings grew from 30 to 51: 15 on Shopify, 14 on Etsy, 13 on itch.io and 9 on Gumroad. Store buttons now sit beside the search bar on the hub." },
+      { type: "text", heading: "YouTube",
+        body: "19 videos went up in December, bringing the channel to 46 and about an hour of finished video. 34 apps now carry a play button that opens their video. A 2016 editor working by hand would have needed roughly 100 hours to make the same videos." },
+      { type: "text", heading: "Hardware",
+        body: "The Dick Deck became the company's main project: a $40 handheld on the Waveshare ESP32-C6 Touch LCD 1.47 with its own store site. 26 games run on it, and 18 apps on the hub carry the green C6 mark. The hub got a Hardware category." },
+      { type: "text", heading: "The hub",
+        body: "Games and Tools were split into subcategories, and names drop their date after a week. A running app total, a New this week strip, produced-video stats, automatic sorting of new apps and a weekly broken address check were all added." },
+      { type: "text", heading: "January plan",
+        body: "Bring the 12 gray and 15 red apps up to date or retire them. Reach 60 store listings. Record the Railway bills and any December income so the cost of code is complete, and turn the store listings into the first steady sales." },
+      { type: "title", kicker: "Outlook", heading: "The handheld and the channel",
+        body: "December added more apps than any month before it, at the lowest cost per hour yet. The Dick Deck and the daily videos give January something to sell." }
+    ]
+  },
+  {
     id: "2026-11",
     title: "November 2026",
     subtitle: "Monthly portfolio review",

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<!-- ORANGE PHONE EDIT -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mic Array</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#2b2723;--soft:#6d645b;--line:#e2dad0;--hot:#c9530a;--bg:#fbf8f4}
+*{box-sizing:border-box;font-weight:400}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,sans-serif;padding:20px 18px 220px}
+main{max-width:560px;margin:0 auto}
+h1{font-size:30px;margin:0 0 4px;letter-spacing:-.02em}
+p{margin:0 0 14px;color:var(--soft)}
+section{border-top:1px solid var(--line);padding:20px 0}
+h2{font-size:21px;margin:0 0 8px}
+button,.btn,input,select{font:inherit;min-height:52px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px}
+button,.btn{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button:disabled{opacity:.45}
+.hot{background:var(--hot);border-color:var(--hot);color:#fff}
+.wide{display:block;width:100%;margin-bottom:10px;text-align:center}
+.row{display:flex;gap:10px;margin-bottom:10px}.row>*{min-width:0}.row input{flex:1;text-transform:uppercase;letter-spacing:.15em}
+#rec{min-height:84px;font-size:24px}
+#rec.on{background:#fff;color:var(--hot);border:3px solid var(--hot)}
+.code{font-size:44px;letter-spacing:.16em;color:var(--hot);margin:0 0 6px}
+.ph{padding:12px 0;border-bottom:1px solid var(--line)}
+.ph span{color:var(--soft)}
+.bar{height:10px;background:#eee6dc;border-radius:5px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--hot)}
+label.pick{display:flex;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--line)}
+label.pick input{min-height:0;width:24px;height:24px;accent-color:var(--hot)}
+audio{width:100%;margin:4px 0 14px}
+[hidden]{display:none!important}
+#msg{color:var(--hot)}
+select{width:100%;margin-bottom:10px}
+</style><script src="https://2026-10-30-orange-scores.vercel.app/visit.js" defer></script>
+</head><body><main>
+<h1>Mic Array</h1>
+<p id="msg" role="status">Record on several phones at once, then mix them into one clean track.</p>
+
+<section id="setup">
+<h2>Join the phones</h2>
+<button class="hot wide" id="host">This is the main phone</button>
+<p>Put the main phone closest to the voice. On every other phone, enter the code the main phone shows.</p>
+<div class="row"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Code" aria-label="Code from the main phone"><button id="join">Join</button></div>
+</section>
+
+<section id="live" hidden>
+<div id="hostbox"><p>Enter this code on the other phones.</p><div class="code" id="mycode"></div></div>
+<p id="guestbox">This phone is a microphone. The main phone starts and stops it.</p>
+<div id="phones"></div>
+<div style="height:16px"></div>
+<button class="hot wide" id="rec">Record</button>
+<p>Keep every screen on and this page open while recording.</p>
+<button class="wide" id="leave">Leave this session</button>
+</section>
+
+<section id="mixer" hidden>
+<h2>Mix</h2>
+<select id="takes" aria-label="Recording"></select>
+<p>Choose the phone that was closest to the voice. The others are used to remove noise.</p>
+<div id="tracks"></div><div style="height:14px"></div>
+<label class="btn wide">Add a sound or video file<input id="file" type="file" accept="audio/*,video/*" hidden></label>
+<button class="hot wide" id="mix">Mix and clean</button>
+<div id="out" hidden><p id="report"></p><p>Clean mix</p><audio id="aClean" controls></audio><p>Main phone before cleaning</p><audio id="aRaw" controls></audio>
+<button class="wide" id="save">Save the clean mix</button></div>
+<button class="wide" id="del">Delete this recording</button>
+</section>
+</main>
+<script src="peerjs.min.js"></script>
+<script>
+// ORANGE PHONE EDIT
+const $ = id => document.getElementById(id), say = t => $('msg').textContent = t;
+const store = { get(k) { try { return localStorage.getItem('micarray.' + k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('micarray.' + k) : localStorage.setItem('micarray.' + k, v); } catch {} } };
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+const me = store.get('me') || rid(); store.set('me', me);
+
+// storage: audio is written to the phone as it records, so a crash keeps what was captured
+let dbp; const db = () => dbp || (dbp = new Promise((ok, no) => { const r = indexedDB.open('micarray', 1); r.onupgradeneeded = () => { r.result.createObjectStore('tracks', { keyPath: 'id' }); r.result.createObjectStore('pcm'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+async function tx(s, mode, fn) { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(s, mode), r = fn(t.objectStore(s)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); }); }
+const putTrack = t => tx('tracks', 'readwrite', s => s.put(t)), allTracks = () => tx('tracks', 'readonly', s => s.getAll());
+const key = (id, i) => id + '/' + String(i).padStart(7, '0'), range = id => IDBKeyRange.bound(id + '/', id + '/~');
+const putPcm = (id, i, b) => tx('pcm', 'readwrite', s => s.put(b, key(id, i))), chunks = id => tx('pcm', 'readonly', s => s.getAll(range(id)));
+async function dropTrack(id) { await tx('pcm', 'readwrite', s => s.delete(range(id))); await tx('tracks', 'readwrite', s => s.delete(id)); }
+async function pcmOf(id) { const c = await chunks(id); let n = 0; for (const b of c) n += b.byteLength / 2; const o = new Int16Array(n); n = 0; for (const b of c) { o.set(new Int16Array(b), n); n += b.byteLength / 2; } return o; }
+
+// microphone
+let ctx, node, lock, recording = null, level = 0, seq = 0, writes = [], stopped;
+async function openMic() {
+  if (node) return;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  ctx = new AudioContext(); await ctx.resume(); await ctx.audioWorklet.addModule('rec-worklet.js');
+  const src = ctx.createMediaStreamSource(stream), mute = ctx.createGain(); mute.gain.value = 0;
+  node = new AudioWorkletNode(ctx, 'rec'); src.connect(node).connect(mute).connect(ctx.destination);
+  node.port.onmessage = e => {
+    if (e.data.level != null) { level = e.data.level; return; }
+    if (e.data.pcm && recording) { const w = putPcm(recording.id, seq++, e.data.pcm); w.catch(() => say('This phone ran out of storage, so part of the recording was not saved.')); writes.push(w); }
+    if (e.data.done && stopped) stopped();
+  };
+  stream.getAudioTracks()[0].onended = () => { node = null; say('The microphone was turned off by the phone. Reload this page to turn it back on.'); };
+  keepOn();
+}
+async function keepOn() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && node) { keepOn(); ctx.resume(); } });
+async function startRec(take) {
+  if (recording) return; seq = 0; writes = [];
+  const t = { id: take + '-' + me, take, name: role === 'host' ? 'Main phone' : 'Phone ' + me.slice(0, 2), sr: ctx.sampleRate, at: Date.now(), mine: true, sent: role === 'host' };
+  recording = t; try { await putTrack(t); } catch (e) { recording = null; throw e; }
+  await ctx.resume(); node.port.postMessage('start'); paint(); say('Recording.');
+}
+async function stopRec() {
+  if (!recording) return; const t = recording;
+  await new Promise(ok => { stopped = ok; node.port.postMessage('stop'); setTimeout(ok, 1500); }); stopped = null;
+  await Promise.allSettled(writes); recording = null; paint(); say('Saved on this phone.');
+  if (role === 'guest') sendAll(); await listTakes(t.take);
+}
+
+// phone to phone link
+let role = null, peer, conn, code, guests = new Map(), sending = false, retry;
+const NS = 'micarray-v1-', peerOpts = window.PEER_OPTS || {};
+function paint() {
+  const b = $('rec'); b.textContent = recording ? 'Stop' : 'Record'; b.classList.toggle('on', !!recording);
+  b.hidden = role === 'guest' && !recording; $('leave').disabled = !!recording;
+}
+function show(r) {
+  role = r; $('setup').hidden = !!r; $('live').hidden = !r; $('hostbox').hidden = r !== 'host'; $('guestbox').hidden = r !== 'guest'; store.set('role', r); store.set('code', r ? code : null);
+  if (r) { $('mycode').textContent = code; paint(); drawPhones(); }
+}
+function drawPhones() {
+  const rows = [['me', role === 'host' ? 'Main phone' : 'This phone', recording ? 'recording' : 'ready']];
+  for (const [id, g] of guests) rows.push([id, 'Phone ' + id.slice(0, 2), g.state]);
+  const box = $('phones');
+  for (const d of [...box.children]) if (!rows.some(r => r[0] === d.dataset.id)) d.remove();
+  for (const [id, n, s] of rows) {
+    let d = [...box.children].find(x => x.dataset.id === id);
+    if (!d) { d = document.createElement('div'); d.className = 'ph'; d.dataset.id = id; d.innerHTML = '<div></div><div class="bar"><i></i></div>'; box.append(d); }
+    const txt = n + ', ' + s; if (d.firstChild.textContent !== txt) d.firstChild.textContent = txt;
+    const l = id === 'me' ? level : guests.get(id).level || 0; d.querySelector('i').style.width = Math.max(0, Math.min(100, 100 + 20 * Math.log10(l + 1e-5) * 1.6)) + '%';
+  }
+}
+setInterval(() => { if (!role) return; drawPhones(); if (conn && conn.open) conn.send(JSON.stringify({ t: 'level', v: level, rec: !!recording })); }, 300);
+
+function startHost() {
+  clearTimeout(retry); if (peer) peer.destroy();
+  const p = peer = new Peer(NS + code, peerOpts);
+  p.on('open', () => say('Ready for the other phones.'));
+  p.on('connection', c => hostConn(c));
+  p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { if (peer === p && !p.destroyed) p.reconnect(); }, 2000); });
+  p.on('error', e => { if (peer !== p) return; if (['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) { say('Reconnecting. You can still record on this phone.'); retry = setTimeout(startHost, 5000); } });
+}
+function hostConn(c) {
+  let id = null, inT = null, i = 0, q = Promise.resolve();
+  const gone = () => { const g = guests.get(id); if (g && g.c === c) g.state = 'disconnected, still recording if it was'; };
+  c.on('close', gone); c.on('error', gone);
+  c.on('data', d => {
+    if (typeof d !== 'string') { if (inT) { const t = inT, n = i++; q = q.then(() => putPcm(t.id, n, d)); t.got += d.byteLength; guests.get(id).state = 'sending, ' + Math.floor(100 * t.got / t.bytes) + ' percent'; } return; }
+    const m = JSON.parse(d);
+    if (m.t === 'hi') { id = m.id; guests.set(id, { c, state: 'ready', level: 0 }); drawPhones(); if (recording) c.send(JSON.stringify({ t: 'start', take: recording.take })); }
+    const g = guests.get(id); if (!g) return;
+    if (m.t === 'level') { g.level = m.v; if (!inT) g.state = m.rec ? 'recording' : g.sent ? 'recording received' : 'ready'; if (m.rec) g.sent = false; }
+    if (m.t === 'take') { inT = { ...m.track, mine: false, sent: true, bytes: m.bytes || 1, got: 0 }; i = 0; const t = inT; q = q.then(() => dropTrack(t.id)); }
+    if (m.t === 'end' && inT) {
+      const t = inT; inT = null;
+      q = q.then(async () => { if (t.got !== m.bytes) throw 0; const { got, bytes, ...keep } = t; await putTrack(keep); c.send(JSON.stringify({ t: 'ack', id: t.id })); g.sent = true; g.state = 'recording received'; await listTakes(t.take); })
+        .catch(() => { g.state = 'could not be saved here'; say('A recording did not arrive whole. It is still safe on the other phone.'); q = Promise.resolve(); });
+    }
+  });
+}
+function startGuest() {
+  clearTimeout(retry); if (peer) peer.destroy(); conn = null; sending = false;
+  const p = peer = new Peer(peerOpts); let over = false;
+  const again = why => { if (over || peer !== p) return; over = true; conn = null; say(why); retry = setTimeout(startGuest, 4000); };
+  p.on('open', () => {
+    const c = p.connect(NS + code, { reliable: true, serialization: 'raw' });
+    setTimeout(() => { if (!c.open) again('Still trying to reach the main phone.'); }, 15000);
+    c.on('open', () => { conn = c; c.send(JSON.stringify({ t: 'hi', id: me })); say('Connected to the main phone.'); sendAll(); });
+    c.on('data', d => { const m = JSON.parse(d); if (m.t === 'start') startRec(m.take).catch(fail); if (m.t === 'stop') stopRec(); if (m.t === 'ack') acked(m.id); });
+    c.on('close', () => again('Lost the main phone. Trying again.'));
+  });
+  p.on('error', e => again(e.type === 'peer-unavailable' ? 'No main phone with that code yet. Trying again.' : 'Cannot connect yet. Trying again.'));
+}
+let ackWait;
+const acked = async id => { const t = (await allTracks()).find(x => x.id === id); if (t) { t.sent = true; await putTrack(t); } if (ackWait) ackWait(); };
+async function sendAll() {
+  if (sending || !conn || !conn.open) return; sending = true; const c = conn;
+  try {
+    for (const t of (await allTracks()).filter(t => t.mine && !t.sent && !(recording && recording.id === t.id))) {
+      const pcm = (await pcmOf(t.id)).buffer; if (!pcm.byteLength) { await dropTrack(t.id); continue; }
+      say('Sending the recording to the main phone. Keep this page open.');
+      c.send(JSON.stringify({ t: 'take', track: { id: t.id, take: t.take, name: t.name, sr: t.sr, at: t.at }, bytes: pcm.byteLength }));
+      for (let o = 0; o < pcm.byteLength; o += 16384) {
+        while (c.open && c.dataChannel.bufferedAmount > 1e6) await new Promise(r => setTimeout(r, 20));
+        if (!c.open) return; c.send(pcm.slice(o, o + 16384));
+      }
+      const done = new Promise((ok, no) => { ackWait = () => ok(1); setTimeout(no, 120000); });
+      c.send(JSON.stringify({ t: 'end', bytes: pcm.byteLength })); await done; say('The main phone has the recording.');
+    }
+  } catch { say('The recording is saved on this phone but the main phone did not confirm it.'); }
+  finally { if (conn === c) sending = false; }
+}
+
+// mixing
+let current = null, outBlob = null, urls = [];
+const when = take => new Date(+take.split('-')[0]).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+async function listTakes(sel) {
+  const ts = (await allTracks()).filter(t => !(recording && recording.id === t.id)), takes = [...new Set(ts.map(t => t.take))].sort((a, b) => parseInt(b) - parseInt(a));
+  $('mixer').hidden = !takes.length || role === 'guest'; if (!takes.length) { current = null; return; }
+  const keep = sel || current; if (!takes.includes(keep)) current = takes[0]; else { if (keep !== current) $('out').hidden = true; current = keep; }
+  $('takes').replaceChildren(...takes.map(t => new Option('Recorded ' + when(t), t, false, t === current)));
+  const list = ts.filter(t => t.take === current).sort((a, b) => (b.name === 'Main phone') - (a.name === 'Main phone')), was = document.querySelector('input[name=main]:checked'), pick = was && list.some(t => t.id === was.value) ? was.value : list[0].id;
+  $('tracks').replaceChildren(...list.map(t => { const l = document.createElement('label'), r = document.createElement('input'); l.className = 'pick'; r.type = 'radio'; r.name = 'main'; r.value = t.id; r.checked = t.id === pick; l.append(r, t.name); return l; }));
+}
+function wav(pcm, sr) {
+  const h = new DataView(new ArrayBuffer(44)), s = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); h.setUint32(4, 36 + pcm.length * 2, true); s(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, sr, true); h.setUint32(28, sr * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); s(36, 'data'); h.setUint32(40, pcm.length * 2, true);
+  return new Blob([h, pcm], { type: 'audio/wav' });
+}
+async function doMix() {
+  const take = current, main = document.querySelector('input[name=main]:checked').value, ts = (await allTracks()).filter(t => t.take === take); $('mix').disabled = true; $('out').hidden = true;
+  const end = () => { $('mix').disabled = false; $('mix').textContent = 'Mix and clean'; };
+  try {
+    const tracks = []; for (const t of ts) { const pcm = await pcmOf(t.id); if (pcm.length > t.sr) tracks.push({ id: t.id, name: t.name, sr: t.sr, pcm }); }
+    const mi = tracks.findIndex(t => t.id === main); if (mi < 0) throw new Error('The chosen recording is shorter than one second.');
+    const raw = wav(tracks[mi].pcm, tracks[mi].sr), w = new Worker('mix.js');
+    const r = await new Promise((ok, no) => { w.onmessage = e => { const d = e.data; if (d.result) ok(d.result); else if (d.error) no(new Error(d.error)); else $('mix').textContent = (d.s || 'Mixing') + ', ' + Math.round(d.p * 100) + ' percent'; }; w.onerror = e => no(new Error(e.message)); w.postMessage({ tracks, main: mi }, tracks.map(t => t.pcm.buffer)); }).finally(() => w.terminate());
+    urls.forEach(URL.revokeObjectURL); outBlob = wav(r.pcm, r.sr); urls = [outBlob, raw].map(b => URL.createObjectURL(b)); $('aClean').src = urls[0]; $('aRaw').src = urls[1];
+    const good = r.info.filter(i => i.ok).length, bad = r.info.filter(i => !i.ok).map(i => i.name);
+    $('report').textContent = (good ? 'Lined up with ' + good + (good === 1 ? ' other recording.' : ' other recordings.') : 'Cleaned from one phone alone.') + (bad.length ? ' Left out ' + bad.join(' and ') + ' because the sound did not match.' : '') + (r.filled ? ' Filled ' + r.filled.toFixed(1) + ' seconds of gaps.' : '');
+    $('out').hidden = false; say('The mix is ready.');
+  } catch (e) { say('The mix failed. ' + (e && e.message || e)); } end();
+}
+const fail = e => { console.error(e); say(e && e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this page, then tap again.' : 'The microphone could not start. ' + (e && e.message || e)); };
+$('host').onclick = async () => { try { await openMic(); code = rid(); show('host'); startHost(); listTakes(); } catch (e) { fail(e); } };
+$('join').onclick = async () => { const c = $('code').value.trim().toUpperCase(); if (c.length !== 6) return say('The code has six characters.'); try { await openMic(); code = c; show('guest'); startGuest(); listTakes(); } catch (e) { fail(e); } };
+$('rec').onclick = async () => {
+  if (recording) { for (const g of guests.values()) if (g.c.open) g.c.send(JSON.stringify({ t: 'stop' })); return stopRec(); }
+  const take = Date.now() + '-' + rid(); for (const g of guests.values()) if (g.c.open) { g.sent = false; g.c.send(JSON.stringify({ t: 'start', take })); }
+  startRec(take).catch(fail);
+};
+$('leave').onclick = () => { clearTimeout(retry); if (peer) peer.destroy(); peer = conn = null; guests.clear(); show(null); listTakes(); say('Left the session. Recordings are still on this phone.'); };
+$('takes').onchange = e => listTakes(e.target.value);
+$('mix').onclick = doMix;
+$('save').onclick = () => { const a = document.createElement('a'); a.href = urls[0]; a.download = 'micarray-' + new Date().toISOString().replace(/[:.TZ]/g, '-') + 'clean.wav'; a.click(); };
+let delArm; $('del').onclick = async () => {
+  const b = $('del'); if (!delArm) { b.textContent = 'Tap again to delete it for good'; delArm = setTimeout(() => { delArm = 0; b.textContent = 'Delete this recording'; }, 4000); return; }
+  clearTimeout(delArm); delArm = 0; b.textContent = 'Delete this recording'; for (const t of (await allTracks()).filter(t => t.take === current)) await dropTrack(t.id); $('out').hidden = true; listTakes(); say('Deleted.');
+};
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; say('Reading the file.');
+  try {
+    const c = new OfflineAudioContext(1, 1, 48000), a = await c.decodeAudioData(await f.arrayBuffer()), n = a.length, o = new Int16Array(n);
+    for (let k = 0; k < a.numberOfChannels; k++) { const d = a.getChannelData(k); for (let i = 0; i < n; i++) o[i] += Math.max(-1, Math.min(1, d[i])) * 32767 / a.numberOfChannels; }
+    const id = current + '-' + rid(); for (let i = 0, k = 0; i < n; i += 480000) await putPcm(id, k++, o.slice(i, i + 480000).buffer);
+    await putTrack({ id, take: current, name: f.name, sr: 48000, at: Date.now(), mine: false, sent: true }); await listTakes(current); say('Added the sound from the file.');
+  } catch { say('This file could not be read. It may be too large for the browser or have no sound.'); }
+};
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if (store.get('role') === 'guest' && store.get('code')) { $('code').value = store.get('code'); say('Tap Join to go back to your session.'); }
+listTakes();
+</script></body></html>

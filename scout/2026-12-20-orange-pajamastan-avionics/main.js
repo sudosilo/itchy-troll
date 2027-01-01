@@ -1,18 +1,18 @@
 /* PAJAMASTAN AVIONICS // main.js  ORANGE PHONE EDIT v2 : hangar, smoke tunnel, tabs */
-import { FRAMES, KNOBS, build, coeffs, polar, wind, surfaces, at, foil, clamp, D2R, G } from './aero.js?v=3';
-import { makeModel, pose, dispose, hull, SKINS } from './models.js?v=3';
-import { makeFly } from './fly.js?v=3';
+import { FRAMES, ENGINES, withEngine, KNOBS, build, coeffs, polar, wind, surfaces, at, foil, clamp, D2R, G } from './aero.js?v=4';
+import { makeModel, pose, dispose, hull, SKINS } from './models.js?v=4';
+import { makeFly } from './fly.js?v=4';
 const $ = id => document.getElementById(id), say = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pjav.'+k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pjav.'+k, JSON.stringify(v)); } catch {} } };
 let T; try { T = await import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'); } catch { try { T = await import('https://unpkg.com/three@0.180.0/build/three.module.min.js'); } catch { say($('x-name'), '3D parts did not load'); say($('x-kind'), 'Reload with a better signal. The 2D Lab still works.'); } }
 
 /* ---------- airplane state ---------- */
-const KEYS = KNOBS.map(k => k[0]), stock = id => ({ tailK:1, ...(FRAMES.find(f => f.id === id) || FRAMES[0]) });
-const clean = (o) => { const s = stock(o?.id); for (const [k,,a,b] of KNOBS) if (typeof o?.[k] === 'number' && isFinite(o[k])) s[k] = clamp(o[k], a, b); return s; };
+const KEYS = KNOBS.map(k => k[0]), stock = (id, eng) => withEngine({ tailK:1, ...(FRAMES.find(f => f.id === id) || FRAMES[0]) }, eng);   // ORANGE PHONE EDIT v4: engine aware
+const clean = (o) => { const s = stock(o?.id, o?.engine); for (const [k,,a,b] of KNOBS) if (typeof o?.[k] === 'number' && isFinite(o[k])) s[k] = clamp(o[k], a, b); return s; };
 let skin = store.get('skin', 0); if (!SKINS[skin]) skin = 0;
-const fromHash = () => { const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('p')) return null; const o = { id:q.get('p') }; for (const k of KEYS) if (q.has(k)) o[k] = +q.get(k); if (SKINS[+q.get('skin')]) skin = +q.get('skin'); return clean(o); };
+const fromHash = () => { const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('p')) return null; const o = { id:q.get('p'), engine:q.get('e') || undefined }; for (const k of KEYS) if (q.has(k)) o[k] = +q.get(k); if (SKINS[+q.get('skin')]) skin = +q.get('skin'); return clean(o); };
 const app = { T, store, spec:fromHash() || clean(store.get('plane', { id:'snoozer' })), M:null, view:'hangar', stage:null };
-const changed = () => { const s = stock(app.spec.id); return KEYS.filter(k => Math.abs(app.spec[k]-s[k]) > 1e-6); };
+const changed = () => { const s = stock(app.spec.id, app.spec.engine); return KEYS.filter(k => Math.abs(app.spec[k]-s[k]) > 1e-6); };
 app.M = build(app.spec);
 
 if (T) start(); else tabsOnly();
@@ -27,13 +27,16 @@ function start() {
   const table = new T.Mesh(new T.RingGeometry(1, 1.025, 72), new T.MeshBasicMaterial({ color:'#e4572e' })); table.rotation.x = -Math.PI/2; S.add(table);
   const rig = new T.Group(); S.add(rig); let model = null, orb = { a:.75, b:.34, d:1, va:0 }, tun = { al:4, be:0, V:15, a:0, e:0, r:0, f:0, smoke:true, bars:true, spin:false }, sweep = 0;
   function rebuild(keep) {
-    const [, col, cl] = SKINS[skin]; app.spec.paint = col || stock(app.spec.id).paint; app.spec.cloth = cl; store.set('skin', skin); [...$('x-skins').children].forEach((b, i) => b.classList.toggle('on', i === skin));   // ORANGE PHONE EDIT v3
-    app.M = build(app.spec); if (model) dispose(model); model = makeModel(T, app.M); rig.add(model); store.set('plane', Object.fromEntries([['id', app.spec.id], ...KEYS.map(k => [k, app.spec[k]])]));
-    floor.position.y = table.position.y = -app.M.gearH; table.scale.setScalar(Math.max(app.spec.span*.56, app.M.L*.72)); pol = null; dirty = 3; numbers(); if (!keep) knobs(); app.fly?.planeChanged();
+    const [, col, cl] = SKINS[skin]; app.spec.paint = col || stock(app.spec.id, app.spec.engine).paint; app.spec.cloth = cl; store.set('skin', skin); [...$('x-skins').children].forEach((b, i) => b.classList.toggle('on', i === skin));   // ORANGE PHONE EDIT v3
+    app.M = build(app.spec); if (model) dispose(model); model = makeModel(T, app.M); rig.add(model); store.set('plane', Object.fromEntries([['id', app.spec.id], ['engine', app.spec.engine], ...KEYS.map(k => [k, app.spec[k]])]));
+    floor.position.y = table.position.y = -app.M.gearH; table.scale.setScalar(Math.max(app.spec.span*.56, app.M.L*.72)); pol = null; dirty = 3; numbers(); if (!keep) knobs(); [...$('x-engine').children].forEach(b => b.classList.toggle('on', b.dataset.e === app.spec.engine)); say($('x-esay'), ENGINES.find(e => e.id === app.spec.engine).say); app.fly?.planeChanged();
   }
   app.rebuild = rebuild;
   /* ---------- hangar controls ---------- */
   const pick = $('x-pick'); pick.innerHTML = FRAMES.map(f => `<button data-id="${f.id}" style="--c:${f.paint[1]}">${f.name}<small>${f.kind}</small></button>`).join('');
+  const engs = $('x-engine'); engs.innerHTML = ENGINES.map(e => `<button data-e="${e.id}" style="--c:${e.col}">${e.name}<small>${e.kind}</small></button>`).join('');   // ORANGE PHONE EDIT v4
+  engs.onclick = e => { const b = e.target.closest('button'); if (b) { app.spec = stock(app.spec.id, b.dataset.e); rebuild(); } };
+  app.setEngine = id => { app.spec = stock(app.spec.id, id); rebuild(); }; app.setPlane = id => { app.spec = stock(id); rebuild(); };
   pick.onclick = e => { const b = e.target.closest('button'); if (b) { app.spec = stock(b.dataset.id); rebuild(); b.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' }); } };
   $('x-skins').innerHTML = SKINS.map((s, i) => `<button data-i="${i}" style="--c:${s[1] ? s[1][1] : '#1f6f8b'}">${s[0]}</button>`).join(''); $('x-skins').onclick = e => { const b = e.target.closest('button'); if (b) { skin = +b.dataset.i; rebuild(true); } };
   const shown = (k, v) => { const [, , , , st, u, m] = k, x = v*m; return (st*m >= 1 ? Math.round(x) : u === 'in' || u === 'oz' ? x.toFixed(x < 20 ? 1 : 0) : x.toFixed(st < .1 ? 2 : 1)) + (u && u !== '°' && u !== '%' ? ' ' : '') + u; };
@@ -41,9 +44,9 @@ function start() {
   const rows = [...$('x-knobs').children]; let pend = 0;
   rows.forEach((r, i) => r.children[1].oninput = e => { app.spec[KNOBS[i][0]] = +e.target.value; say(r.children[2], shown(KNOBS[i], +e.target.value)); if (!pend) pend = requestAnimationFrame(() => { pend = 0; rebuild(true); }); });
   function knobs() { rows.forEach((r, i) => { const v = app.spec[KNOBS[i][0]]; r.children[1].value = v; say(r.children[2], shown(KNOBS[i], v)); r.classList.toggle('hidden', KNOBS[i][0] === 'tailK' && app.spec.wingOnly && false); }); }
-  $('x-stock').onclick = () => { app.spec = stock(app.spec.id); rebuild(); };
-  $('x-dice').onclick = () => { const s = stock(app.spec.id); for (const [k,,a,b,st] of KNOBS) if (Math.random() < .7) s[k] = clamp(Math.round((s[k] + (Math.random()-.5)*(b-a)*.42)/st)*st, a, b); app.spec = s; rebuild(); };
-  $('x-share').onclick = async e => { const q = new URLSearchParams({ p:app.spec.id }); for (const k of changed()) q.set(k, +app.spec[k].toFixed(3)); if (skin) q.set('skin', skin); const u = location.href.split('#')[0]+'#'+q; history.replaceState(null, '', '#'+q); let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; } say(e.target, ok ? 'Link copied' : 'The link is in the address bar'); setTimeout(() => say(e.target, 'Copy a link to this airplane'), 2500); };
+  $('x-stock').onclick = () => { app.spec = stock(app.spec.id, app.spec.engine); rebuild(); };
+  $('x-dice').onclick = () => { const s = stock(app.spec.id, app.spec.engine); for (const [k,,a,b,st] of KNOBS) if (Math.random() < .7) s[k] = clamp(Math.round((s[k] + (Math.random()-.5)*(b-a)*.42)/st)*st, a, b); app.spec = s; rebuild(); };
+  $('x-share').onclick = async e => { const q = new URLSearchParams({ p:app.spec.id, e:app.spec.engine }); for (const k of changed()) q.set(k, +app.spec[k].toFixed(3)); if (skin) q.set('skin', skin); const u = location.href.split('#')[0]+'#'+q; history.replaceState(null, '', '#'+q); let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; } say(e.target, ok ? 'Link copied' : 'The link is in the address bar'); setTimeout(() => say(e.target, 'Copy a link to this airplane'), 2500); };
   $('x-loadwing').onclick = () => __labLoad({ camber:Math.round(app.spec.camber), campos:app.spec.pos, thick:Math.round(app.spec.thick) });
   $('x-loadplane').onclick = () => __labLoad({ w:Math.round(app.spec.mass*35.274), area:Math.round(app.M.area*1550), clmax:app.M.clmax.toFixed(2) });
   addEventListener('hashchange', () => { const s = fromHash(); if (s) { app.spec = s; rebuild(); } });
@@ -62,7 +65,7 @@ function start() {
     return ['var(--good)', FRAMES.find(f => f.id === s.id).say];
   }
   function numbers() {
-    const M = app.M, s = app.spec; say($('x-name'), s.name + (changed().length ? ' (modified)' : '')); say($('x-kind'), s.kind); say($('x-tname'), s.name); [...pick.children].forEach(b => b.classList.toggle('on', b.dataset.id === s.id));
+    const M = app.M, s = app.spec; say($('x-name'), s.name + (changed().length ? ' (modified)' : '')); say($('x-kind'), s.kind + ', ' + ENGINES.find(e => e.id === s.engine).name); say($('x-tname'), s.name); [...pick.children].forEach(b => b.classList.toggle('on', b.dataset.id === s.id));
     $('x-nums').innerHTML = cell('Stall speed', (M.vs*mph).toFixed(0), 'mph') + cell('Top speed', (M.vmax*mph).toFixed(0), 'mph') + cell('Best glide', M.ld.toFixed(1), 'to 1') + cell('Wing area', (M.area*1550).toFixed(0), 'sq in') + cell('Loading', (s.mass*35.274/(M.area*10.764)).toFixed(0), 'oz/sq ft') + cell('Thrust', (M.tw*100).toFixed(0), '% of weight') + cell('Aspect ratio', M.ar.toFixed(1)) + cell('Balance point', ((M.xcg-s.wingX)*39.37).toFixed(1), 'in back') + cell('Max lift coeff', M.clmax.toFixed(2));
     const [k, w] = verdict(); $('x-word').style.setProperty('--k', k); say($('x-word'), w);
   }
@@ -133,7 +136,7 @@ function start() {
   /* ---------- one loop for everything ---------- */
   let last = performance.now(), slow = 0; const tq = new T.Quaternion(), tq2 = new T.Quaternion(), Zz = new T.Vector3(0,0,1), zero = { a:0, e:0, r:0, f:0 }; let tilt = 0, yaw = 0;
   function frame(t) {
-    requestAnimationFrame(frame); let dt = Math.min(.05, (t-last)/1000); const raw = t-last; last = t; if (document.hidden || app.view === 'lab') return; if (app.w !== app.stage.clientWidth || app.h !== app.stage.clientHeight) size();
+    requestAnimationFrame(frame); let dt = Math.min(.05, (t-last)/1000); const raw = t-last; last = t; if (document.hidden || app.view === 'lab' || app.view === 'engines') return; if (app.w !== app.stage.clientWidth || app.h !== app.stage.clientHeight) size();
     slow = raw > 27 && raw < 200 ? slow+1 : Math.max(0, slow-.5); if (slow > 45 && dpr > 1) { dpr = Math.max(1, dpr-.35); R.setPixelRatio(dpr); size(); slow = 0; }
     if (app.view === 'fly') return app.fly.frame(dt, R);
     const inT = app.view === 'tunnel', sp = app.spec, M = app.M; if (inT && sweep) { tset('al', Math.min(26, +(tun.al+dt*4).toFixed(2))); $('tkal').nextElementSibling.textContent = tun.al.toFixed(0)+'°'; if (tun.al >= 22) sweep = 0; }

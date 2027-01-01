@@ -6,6 +6,6 @@ A pixel crow flies across phones lined up in a row, and the wall can also run ra
 
 Live at rainbow-run-ochre.vercel.app
 
-Latest change. 2026-11-10, v2026.11.10. Added a play a song feature. The song and its chiptune now drive the Spectral Engine and Screensaver scenes the way the microphone does.
+Latest change. 2026-12-26, v2026.12.26. Added a Dick Deck page with a flasher for the game deck board. The board firmware now handles markers and a wireless bridge between boards, and a first firmware build is included.
 
 The full history is in CHANGELOG.md.

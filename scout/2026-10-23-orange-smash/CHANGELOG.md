@@ -1,5 +1,7 @@
 Smash Director changelog
 
+2026-12-31, v2026.12.31. Added a turntable deck look for Live smash, switched with Classic and Turntables at the top of that tab. It has two decks with crates, a crossfader, voice and beat sliders, cue buttons, an offset knob in beats, and a master volume.
+
 2026-10-30, v2026.10.30. Added Send to Smash Bender, which posts the instrumental and acapella to the processing server from Smash and from saved samples. Sends go through the phone relay, and songs are named by artist and song. Both clips now start lined up at the drop or the sample. The samples list shows song names on their own line with the buttons wrapped below.
 
 2026-10-29, v2026.10.29. Added quadro smash with two beats and two vocals, and a swap button that trades the roles of the two songs. Typing a tempo now searches saved songs. Track bars are seekable, and the layout stays inside the screen.

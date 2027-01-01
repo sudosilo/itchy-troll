@@ -39,12 +39,43 @@ export const FRAMES = [
   { id:'redeye', name:'Red Eye', kind:'Ducted fan jet', say:'Arrives before its luggage.',
     span:1.05, chord:.32, taper:.45, sweep:28, dihedral:0, twist:-1.5, camber:1, pos:4, thick:10,
     wingX:.5, wingY:.0, inc:1, len:1.32, tailX:1.12, tailSpan:.5, tailChord:.17, tailY:.02, finH:.22, finC:.23, tailSweep:28,
-    mass:2.0, sm:10, thrust:21, vp:66, propR:.05, body:'jet', r:.075, jet:true, paint:['#eef3f7','#d7263d','#1d2b45'] },
+    mass:2.0, sm:10, thrust:21, vp:66, propR:.05, body:'jet', r:.075, jet:true, engine:'edf', paint:['#eef3f7','#d7263d','#1d2b45'] },
   { id:'wrong', name:'Wrong Side', kind:'Canard pusher', say:'Got out of bed backwards and committed to it.',
     span:1.45, chord:.27, taper:.6, sweep:18, dihedral:1, twist:-1, camber:2, pos:4, thick:12, canard:true,
     wingX:.68, wingY:.02, inc:1, len:1.1, tailX:.1, tailSpan:.5, tailChord:.12, tailY:-.01, finH:.22, finC:.18,
-    mass:1.5, sm:13, thrust:15, vp:33, propR:.13, body:'canard', r:.058, pusher:true, paint:['#f7f2e6','#2a9d8f','#f2a900'] }
+    mass:1.5, sm:13, thrust:15, vp:33, propR:.13, body:'canard', r:.058, pusher:true, paint:['#f7f2e6','#2a9d8f','#f2a900'] },
+  /* ORANGE PHONE EDIT v4: airframes built around the engines. Numbers are for the airplane's own engine. */
+  { id:'bedtime', name:'Bedtime Story', kind:'Utility hauler', say:'Carries everything. Lands wherever it is told.',
+    span:1.9, chord:.3, taper:.8, sweep:0, dihedral:3, twist:-1, camber:3, pos:4, thick:13,
+    wingX:.34, wingY:.09, inc:2, len:1.35, tailX:1.12, tailSpan:.62, tailChord:.19, tailY:.03, finH:.26, finC:.2,
+    mass:2.9, sm:13, thrust:20, vp:47, propR:.16, body:'round', r:.075, engine:'turboprop', paint:['#f3efe4','#1f6f8b','#e4572e'] },
+  { id:'napduster', name:'Nap Duster', kind:'Crop sprayer', say:'Low, slow and very sure of itself.',
+    span:1.6, chord:.34, taper:.9, sweep:0, dihedral:2, twist:-1, camber:3, pos:4, thick:14,
+    wingX:.3, wingY:-.04, inc:2, len:1.15, tailX:.97, tailSpan:.5, tailChord:.17, tailY:.02, finH:.28, finC:.22,
+    mass:2.4, sm:12, thrust:20, vp:28, propR:.19, body:'round', r:.075, engine:'piston', paint:['#fff0b8','#2a9d8f','#c1272d'] },
+  { id:'alarm', name:'Alarm Clock', kind:'Fast jet', say:'Goes off at the worst possible time.',
+    span:.95, chord:.36, taper:.4, sweep:38, dihedral:-1, twist:-1, camber:0, pos:4, thick:8,
+    wingX:.46, wingY:-.01, inc:.5, len:1.3, tailX:1.1, tailSpan:.42, tailChord:.16, tailY:.03, finH:.22, finC:.23, tailSweep:30,
+    mass:2.2, sm:9, thrust:27, vp:92, propR:.05, body:'jet', r:.07, engine:'turbojet', paint:['#dfe6ee','#f2a900','#1d2b45'] },
+  { id:'cabin', name:'Sleeper Cabin', kind:'Business jet', say:'Quiet upstairs. Very loud for everyone below.',
+    span:1.45, chord:.34, taper:.42, sweep:24, dihedral:2, twist:-1.5, camber:1, pos:4, thick:10,
+    wingX:.5, wingY:-.02, inc:1, len:1.5, tailX:1.27, tailSpan:.5, tailChord:.18, tailY:.03, finH:.26, finC:.25, tailSweep:24,
+    mass:3.0, sm:10, thrust:22, vp:73, propR:.06, body:'jet', r:.085, engine:'turbofan', paint:['#fbf6ea','#1f6f8b','#d7263d'] }
 ];
+/* ORANGE PHONE EDIT v4: the engine catalogue. Every value is relative to the electric motor and propeller. */
+export const ENGINES = [
+  { id:'electric', name:'Electric motor', kind:'Battery and propeller', say:'Instant power and almost no noise. The baseline for the others.', col:'#1f6f8b', jet:false, tk:1, vk:1, dm:0, pk:1, spool:6, blades:2 },
+  { id:'piston', name:'Piston engine', kind:'Fuel and propeller', say:'A little more thrust than electric, heavier, and slower to answer the throttle.', col:'#c1272d', jet:false, tk:1.12, vk:1.05, dm:.16, pk:1.08, spool:3.4, blades:2 },
+  { id:'turboprop', name:'Turboprop', kind:'Gas turbine and propeller', say:'The strongest pull of any propeller, and it keeps pulling at speed. Heavy and slow to spool up.', col:'#e4572e', jet:false, tk:1.3, vk:1.75, dm:.12, pk:.92, spool:1.3, blades:4 },
+  { id:'turbojet', name:'Turbojet', kind:'Pure jet', say:'Thrust barely fades with speed, so it keeps accelerating long after a propeller runs out. Heavier and slow to spool up.', col:'#1d2b45', jet:true, tk:1.1, vk:3.4, dm:.1, pk:.3, spool:1.6, blades:2 },
+  { id:'turbofan', name:'Turbofan', kind:'Jet with a big fan', say:'Gives up a little thrust to the turbojet and weighs more, but holds it well at speed.', col:'#5b7f5a', jet:true, tk:.95, vk:2.7, dm:.14, pk:.3, spool:2, blades:2 },
+  { id:'edf', name:'Ducted fan', kind:'Electric fan in a tube', say:'A jet sound from a battery. Light, and it answers the throttle fast.', col:'#f2a900', jet:true, tk:1, vk:2.4, dm:0, pk:.35, spool:2.2, blades:2 }
+];
+/* put an engine on a frame. A frame's own numbers belong to its native engine, so the native engine changes nothing. */
+export function withEngine(f, id) {
+  const E = x => ENGINES.find(e => e.id === x) || ENGINES[0], n = E(f.engine), e = E(id || f.engine);
+  return { ...f, engine:e.id, jet:e.jet, spool:e.spool, blades:e.blades, thrust:clamp(f.thrust*e.tk/n.tk, 0, 45), vp:f.vp*e.vk/n.vk, mass:clamp(f.mass*(1+e.dm)/(1+n.dm), .4, 5), propR:f.propR*e.pk/n.pk };
+}
 /* sliders the hangar exposes: key, label, min, max, step, unit text */
 export const KNOBS = [
   ['span','Wingspan',.7,3.2,.05,'in',39.37],['chord','Root chord',.12,.45,.01,'in',39.37],['taper','Taper',.25,1,.05,'',1],

@@ -1,6 +1,6 @@
 /* PAJAMASTAN AVIONICS // models.js  ORANGE PHONE EDIT v2
    Builds the 3D airplane from the same surfaces the solver flies. Control surfaces hinge for real. */
-import { surfaces, at } from './aero.js?v=3';
+import { surfaces, at } from './aero.js?v=4';
 const TAU = Math.PI*2;
 export function stripes(T, a, b, n = 8, w = .32) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 8; const g = c.getContext('2d'); g.fillStyle = a; g.fillRect(0,0,256,8); g.fillStyle = b;
@@ -86,10 +86,10 @@ export function makeModel(T, M, ghost) {
   } else { const win = add(new T.BoxGeometry(L*.17, r*.62, r*1.84), ghost || mat({ color:'#86bdd4', roughness:.12 })); win.position.copy(B(.37, .95)); }
   /* power */
   if (!sp.jet) {
-    const P = new T.Group(); P.position.set(...M.prop); G.add(P); const sg = new T.ConeGeometry(r*.42, r*.9, 16); sg.rotateZ(sp.pusher ? Math.PI/2 : -Math.PI/2); add(sg, solid, P);
-    for (const k of [0,1]) { const g = new T.BoxGeometry(.006, sp.propR, .026); g.translate(0, sp.propR/2, 0); g.rotateY(.5); g.rotateX(k*Math.PI); add(g, dark, P); }
+    const P = new T.Group(); P.position.set(...M.prop); G.add(P); const sg = new T.ConeGeometry(r*.42, r*(sp.engine === 'turboprop' ? 1.5 : sp.engine === 'piston' ? .6 : .9), 16); sg.rotateZ(sp.pusher ? Math.PI/2 : -Math.PI/2); add(sg, solid, P);
+    const nb = sp.blades || 2; for (let k = 0; k < nb; k++) { const g = new T.BoxGeometry(.006, sp.propR, nb > 2 ? .02 : .026); g.translate(0, sp.propR/2, 0); g.rotateY(.5); g.rotateX(k*TAU/nb); add(g, dark, P); }
     const disc = add(new T.CircleGeometry(sp.propR, 36), ghost || new T.MeshBasicMaterial({ color:'#5b6576', transparent:true, opacity:0, side:T.DoubleSide, depthWrite:false }), P); disc.rotation.y = Math.PI/2; disc.castShadow = false; parts.spin = P; parts.disc = disc;
-  } else { for (const z of [-1,1]) { const i = add(new T.CylinderGeometry(r*.5, r*.56, L*.28, 18), solid); i.rotation.z = Math.PI/2; i.scale.z = .62; i.position.copy(B(.42, 0, z*1.05)); const m = add(new T.CircleGeometry(r*.44, 18), dark); m.rotation.y = Math.PI/2; m.scale.x = .62; m.position.copy(B(.42, 0, z*1.05)); m.position.x += L*.141; } const n = add(new T.CylinderGeometry(r*.6, r*.6, .02, 20), dark); n.rotation.z = Math.PI/2; n.position.copy(B(.995, .05)); }
+  } else { for (const z of [-1,1]) { const i = add(new T.CylinderGeometry(r*.5, r*.56, L*.28, 18), solid); i.rotation.z = Math.PI/2; i.scale.z = .62; i.position.copy(B(.42, 0, z*1.05)); const m = add(new T.CircleGeometry(r*.44, 18), dark); m.rotation.y = Math.PI/2; m.scale.x = .62; m.position.copy(B(.42, 0, z*1.05)); m.position.x += L*.141; } const nr = sp.engine === 'turbofan' ? .78 : sp.engine === 'turbojet' ? .5 : .6, n = add(new T.CylinderGeometry(r*nr, r*nr, .02, 20), dark); n.rotation.z = Math.PI/2; n.position.copy(B(.995, .05)); }
   if (sp.second) for (const z of [-1,1]) for (const x of [.2,.72]) { const h = -sp.second.dy, y0 = sp.wingY-M.ycg, dx = M.xcg-sp.wingX-x*sp.chord, st = add(new T.CylinderGeometry(.004, .004, Math.hypot(h, sp.second.dx), 6), solid); st.position.set(dx-sp.second.dx/2, y0-h/2+.02, z*sp.span*.36); st.rotation.z = -Math.atan2(sp.second.dx, h); }
   if (sp.wingY > r*1.2 && !sp.second || sp.second) for (const z of [-1,1]) for (const x of [.2,.7]) { const s = add(new T.CylinderGeometry(.004,.004,sp.wingY*.7,6), dark); s.position.copy(new T.Vector3(M.xcg-sp.wingX-x*sp.chord, sp.wingY*.66-M.ycg, z*r*.5)); }
   /* wheels */

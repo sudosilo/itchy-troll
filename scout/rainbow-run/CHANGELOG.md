@@ -1,5 +1,7 @@
 Rainbow Run changelog
 
+2026-12-26, v2026.12.26. Added a Dick Deck page with a flasher for the game deck board. The board firmware now handles markers and a wireless bridge between boards, and a first firmware build is included.
+
 2026-11-10, v2026.11.10. Added a play a song feature. The song and its chiptune now drive the Spectral Engine and Screensaver scenes the way the microphone does.
 
 2026-11-09, v2026.11.09. Added a train window scene to the wall, where Stompbox notes and pedals become passing scenery.

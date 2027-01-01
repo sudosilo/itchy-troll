@@ -4004,6 +4004,222 @@ var MOHAVE_CATALOG = [
   }
  },
  {
+  "id": "2026-12-31-blue-phonepower",
+  "url": "https://sudosilo.github.io/2026-12-31-blue-phonepower/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-31",
+  "title": "Phone Power Fleet Manager",
+  "tag": "Put the old phones to work.",
+  "blurb": "Add every old phone you own to one fleet and watch a live meter of what they can do together. Each phone runs a short speed test and reports its battery, and you can test, pause or resume the whole fleet.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "Live fleet sync over the internet",
+   "hardware": "Touchscreen, battery sensor",
+   "storage": "Saves on device",
+   "size": 36
+  }
+ },
+ {
+  "id": "2026-12-27-orange-micarray",
+  "url": "https://sudosilo.github.io/2026-12-27-orange-micarray/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-31",
+  "title": "Mic Array Studio",
+  "tag": "Many phones, one clean take.",
+  "blurb": "Join several phones with a code and record with all of them at once. Pick the phone closest to the voice and the others are used to clean up the noise, then save the mix.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Multi phone recording and mixing",
+   "online": "Phone to phone connection",
+   "hardware": "Microphone, touchscreen",
+   "storage": "Saves on device",
+   "size": 20
+  }
+ },
+ {
+  "id": "2026-12-31-blue-blueplot",
+  "url": "https://sudosilo.github.io/2026-12-31-blue-blueplot/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-31",
+  "title": "Blue Plot Drafting Desk",
+  "tag": "Sketch it, measure it, print it.",
+  "blurb": "A drawing tool for parts and plans. Spin, measure and mark your items, pull them apart, switch to a blueprint with cut views and materials, draw circuit and piping diagrams, and save a PDF.",
+  "ver": "3",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "None",
+   "online": "None required",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 14
+  }
+ },
+ {
+  "id": "2026-12-31-purple-phaistos-disc",
+  "url": "https://sudosilo.github.io/2026-12-31-purple-phaistos-disc/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-31",
+  "title": "Phaistos Disc Workbench",
+  "tag": "Read the disc that nobody can read.",
+  "blurb": "A workbench for the clay disc found on Crete. Flip it, view photo, blemish and X-ray layers, read the signs as pictures, and add your own opinions grouped into theories. A video page is included.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "None",
+   "online": "None required",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 73
+  }
+ },
+ {
+  "id": "2026-12-31-orange-autodirector",
+  "url": "https://sudosilo.github.io/2026-12-31-orange-autodirector/",
+  "line": "Productivity and Utilities",
+  "date": "2026-12-31",
+  "title": "Auto Director Live",
+  "tag": "Let the app cut the show.",
+  "blurb": "Phones join a room as cameras and the app scores their activity to pick the best view. A director page has manual controls and an OBS view for streaming.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Live camera and microphone",
+   "online": "Live room connection over the internet",
+   "hardware": "Camera, microphone, touchscreen",
+   "storage": "Saves on device",
+   "size": 31
+  }
+ },
+ {
+  "id": "2026-12-26-green-binder",
+  "url": "https://sudosilo.github.io/2026-12-26-green-binder/",
+  "line": "Multimedia and Audio",
+  "date": "2026-12-26",
+  "title": "Binder Verse Studio",
+  "tag": "Paint a verse with words.",
+  "blurb": "Turn words into painted blocks and move them around a bar. Twist a saying, weld two together, trade front sounds, look up rhymes, and play back your verse. Sign in to enter rap battles that people vote on.",
+  "ver": "5",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Voice recording and playback",
+   "online": "Shared battles over the internet",
+   "hardware": "Microphone, touchscreen",
+   "storage": "Saves on device",
+   "size": 248
+  }
+ },
+ {
+  "id": "artifactium",
+  "url": "https://artifactium.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-13",
+  "title": "Artifactium Archive",
+  "tag": "Catalog the things you find.",
+  "blurb": "An archive of found objects shown as a flowchart tree you can explore. Contributors sign in with an emailed code and add records. Reference pieces are modeled in 3D with a slice view and an STL download.",
+  "ver": "7",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "Sound effects",
+   "online": "Shared archive over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 256
+  }
+ },
+ {
+  "id": "thanks-for-watching",
+  "url": "https://thanks-for-watching.vercel.app",
+  "line": "Productivity and Utilities",
+  "date": "2026-11-12",
+  "title": "Thanks For Watching Shuffle Player",
+  "tag": "Upload it. Shuffle it.",
+  "blurb": "Upload clips and play them back in a shuffle bucket. It has profiles, badges and flags, email code sign in, and a trim editor that removes dead air or lets you cut by hand.",
+  "ver": "3",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Media playback and editing",
+   "online": "Accounts over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 37
+  }
+ },
+ {
+  "id": "delivery-twin",
+  "url": "https://delivery-twin.vercel.app",
+  "line": "Business Solutions",
+  "date": "2026-11-11",
+  "title": "Delivery Twin Route Log",
+  "tag": "Every stop on the map.",
+  "blurb": "A phone friendly field log for drivers. See your entries on a map, log receipts and mileage, drag dropoff pins, and switch on a food spots layer with links to rewards.",
+  "ver": "",
+  "spec": {
+   "engine": "Map graphics",
+   "audio": "Sound effects",
+   "online": "Live data sync over the internet",
+   "hardware": "Location, camera, touchscreen",
+   "storage": "Saves on device",
+   "size": 443
+  }
+ },
+ {
+  "id": "mail-ionaire",
+  "url": "https://mail-ionaire.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-11",
+  "title": "Mail-ionaire Tycoon",
+  "tag": "Stuff the envelopes. Own the mail room.",
+  "blurb": "A tycoon game where a small mail shop grows into a big one. Fill the floor with a wide format printer, cut plotter, inserter, press, guillotine, sorter and folder, and chase the high score.",
+  "ver": "",
+  "spec": {
+   "engine": "3D graphics",
+   "audio": "Sound effects",
+   "online": "Shared score board over the internet",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 300
+  }
+ },
+ {
+  "id": "city-seek",
+  "url": "https://city-seek.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-10",
+  "title": "City Seek Deluxe",
+  "tag": "Somewhere in there is a hat.",
+  "blurb": "Zoom into a huge generated city and find the hidden items on your tray. Pick easy, normal or hard, use the hint button, and load a city code to replay a city. Music mode turns the city into a beat synced show.",
+  "ver": "",
+  "spec": {
+   "engine": "2D canvas graphics",
+   "audio": "Music and sound effects",
+   "online": "None required",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 27
+  }
+ },
+ {
+  "id": "flipcount-game",
+  "url": "https://flipcount-game.vercel.app",
+  "line": "Entertainment Software",
+  "date": "2026-11-08",
+  "title": "FLIPCOUNT Number Toys",
+  "tag": "Eight ways to count.",
+  "blurb": "A set of counting toys in eight tabs. Play with a counter, a bit matching game, an overflow demo, a flip dot display, a gray code wheel, an abacus, a Mayan number page and a languages tab with spoken words.",
+  "ver": "",
+  "spec": {
+   "engine": "Standard HTML interface",
+   "audio": "Spoken words",
+   "online": "None required",
+   "hardware": "Touchscreen or mouse",
+   "storage": "Saves on device",
+   "size": 86
+  }
+ },
+ {
   "id": "mohave-wtf",
   "url": "https://mohave-wtf.vercel.app",
   "line": "Mohave Labs",
